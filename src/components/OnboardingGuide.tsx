@@ -24,8 +24,8 @@ export function OnboardingPanel() {
     >
       <h2
         id="onboarding-title"
-        className="pixel"
-        style={{ fontSize: 9, color: 'var(--lblue)', margin: 0 }}
+        className="heading"
+        style={{ fontSize: 14, color: 'var(--blue)', margin: 0 }}
       >
         {t.title.toUpperCase()}
       </h2>
@@ -34,7 +34,7 @@ export function OnboardingPanel() {
       </p>
       {SECTIONS.map(([titleKey, bodyKey]) => (
         <div key={titleKey} style={{ marginTop: 14 }}>
-          <div className="pixel" style={{ fontSize: 7, color: 'var(--muted)' }}>
+          <div className="heading" style={{ fontSize: 14, color: 'var(--muted)' }}>
             {t[titleKey].toUpperCase()}
           </div>
           <p style={{ color: 'var(--text)', fontSize: 13, lineHeight: 1.55, margin: '6px 0 0' }}>
@@ -47,7 +47,13 @@ export function OnboardingPanel() {
 }
 
 /** Modal re-openable via HUD "?" (arcade showTutorial pattern). */
-export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function OnboardingModal({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
   const { locale } = useLocale();
   if (!open) return null;
   const t = onboardingCopy(locale);
@@ -59,7 +65,7 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,.65)',
+        background: 'rgba(43, 33, 70, .55)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -75,15 +81,15 @@ export function OnboardingModal({ open, onClose }: { open: boolean; onClose: () 
       >
         <h2
           id="onboarding-modal-title"
-          className="pixel"
-          style={{ fontSize: 12, color: 'var(--lblue)', marginTop: 0 }}
+          className="heading"
+          style={{ fontSize: 18, color: 'var(--blue)', marginTop: 0 }}
         >
           {t.title.toUpperCase()}
         </h2>
         <p style={{ color: 'var(--text)', fontSize: 14, lineHeight: 1.55 }}>{t.intro}</p>
         {SECTIONS.map(([titleKey, bodyKey]) => (
           <div key={titleKey} style={{ marginTop: 14 }}>
-            <div className="pixel" style={{ fontSize: 7, color: 'var(--muted)' }}>
+            <div className="heading" style={{ fontSize: 14, color: 'var(--muted)' }}>
               {t[titleKey].toUpperCase()}
             </div>
             <p style={{ color: 'var(--text)', fontSize: 13, lineHeight: 1.55, margin: '6px 0 0' }}>

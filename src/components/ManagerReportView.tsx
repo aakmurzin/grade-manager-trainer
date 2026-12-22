@@ -13,12 +13,13 @@ import {
   type AxisConfidence,
   type ManagerReportResult,
 } from '@/game/report/computeManagerReport';
+import { translateMoment } from '@/i18n/moments';
 import { useLocale } from '@/i18n/LocaleProvider';
 
 function confidenceColor(c: AxisConfidence): string {
-  if (c === 'high') return 'var(--green)';
-  if (c === 'medium') return 'var(--lblue)';
-  if (c === 'low') return 'var(--yellow)';
+  if (c === 'high') return 'var(--green-ink)';
+  if (c === 'medium') return 'var(--blue)';
+  if (c === 'low') return 'var(--amber)';
   return 'var(--muted)';
 }
 
@@ -58,24 +59,24 @@ export function ManagerReportView({
   return (
     <div>
       <h2
-        className="pixel"
+        className="heading"
         style={{
-          fontSize: emphasize ? 14 : 12,
-          color: emphasize ? '#fff' : 'var(--lblue)',
+          fontSize: emphasize ? 24 : 18,
+          color: emphasize ? 'var(--navy)' : 'var(--blue)',
         }}
       >
         {title ?? t('report.title')}
       </h2>
       <p style={{ color: 'var(--muted)', fontSize: 13 }}>
         {t('report.archetype')}{' '}
-        <strong style={{ color: '#fff' }}>{archetypeLabel}</strong>
+        <strong style={{ color: 'var(--navy)' }}>{archetypeLabel}</strong>
         {report.archetype === 'insufficient_data' && (
-          <span style={{ color: 'var(--yellow)', marginLeft: 8 }}>
+          <span style={{ color: 'var(--amber)', marginLeft: 8 }}>
             {t('report.insufficientHint')}
           </span>
         )}
         {report.archetype === 'inactive' && (
-          <span style={{ color: 'var(--yellow)', marginLeft: 8 }}>
+          <span style={{ color: 'var(--amber)', marginLeft: 8 }}>
             {t('report.inactiveHint')}
           </span>
         )}
@@ -91,10 +92,10 @@ export function ManagerReportView({
 
       <div style={{ width: '100%', height: emphasize ? 360 : 320, marginTop: 12 }}>
         <ResponsiveContainer>
-          <RadarChart data={data}>
-            <PolarGrid stroke="#2a3d52" />
-            <PolarAngleAxis dataKey="axis" tick={{ fill: '#9fb3c8', fontSize: 11 }} />
-            <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: '#5a6b7d', fontSize: 10 }} />
+          <RadarChart data={data} outerRadius="54%">
+            <PolarGrid stroke="#D5E6F7" />
+            <PolarAngleAxis dataKey="axis" tick={{ fill: '#5C738C', fontSize: 11 }} />
+            <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: '#5C738C', fontSize: 10 }} />
             <Radar
               name="Score"
               dataKey="score"
@@ -117,17 +118,17 @@ export function ManagerReportView({
       >
         {Object.entries(report.scores).map(([key, value]) => (
           <div key={key} className="panel" style={{ padding: 12 }}>
-            <div className="pixel" style={{ fontSize: 7, color: 'var(--muted)' }}>
+            <div className="heading" style={{ fontSize: 12, color: 'var(--muted)' }}>
               {axisLabel(key).toUpperCase()}
             </div>
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
               {value.score == null ? t('report.na') : value.score}
             </div>
             <div
-              className="pixel"
-              style={{ fontSize: 7, marginTop: 6, color: confidenceColor(value.confidence) }}
+              className="heading"
+              style={{ fontSize: 12, marginTop: 6, color: confidenceColor(value.confidence) }}
             >
-              {t(`report.confidence.${value.confidence}`)}
+              {t(`report.confidence.${value.confidence === 'n/a' ? 'none' : value.confidence}`)}
               {value.n > 0 ? ` · n=${value.n}` : ''}
             </div>
           </div>
@@ -136,7 +137,7 @@ export function ManagerReportView({
 
       {report.flaggedMoments.length > 0 && (
         <div style={{ marginTop: 24 }}>
-          <h3 className="pixel" style={{ fontSize: 9, color: 'var(--yellow)' }}>
+          <h3 className="heading" style={{ fontSize: 14, color: 'var(--amber)' }}>
             {t('report.flagged')}
           </h3>
           <ul style={{ paddingLeft: 18, color: 'var(--text)', lineHeight: 1.6 }}>
@@ -145,7 +146,7 @@ export function ManagerReportView({
                 <span style={{ color: 'var(--muted)' }}>
                   {t('report.week', { week: m.week })}
                 </span>{' '}
-                {m.description}
+                {translateMoment(locale, m.description)}
               </li>
             ))}
           </ul>

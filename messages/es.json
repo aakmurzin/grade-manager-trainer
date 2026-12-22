@@ -1,0 +1,33 @@
+{
+  "report": {
+    "archetypes": {
+      "hoarder": "Proteges el presupuesto muy bien, pero esa seguridad que acumulas no se convierte en crecimiento. Un equipo sin trabajo cuesta tanto como el riesgo, solo que más despacio y sin que se note.",
+      "generalist": "No te inclinas con fuerza hacia ningún lado: ni grandes riesgos, ni defensa cerrada, ni un enfoque profundo. No es malo en sí, pero revisa si es un equilibrio buscado o si nunca llegaste a elegir un foco.",
+      "firefighter": "Reaccionas a crisis que ya estallaron más a menudo de lo que las previenes. El equipo y el presupuesto reciben atención cuando ya es tarde: la próxima vez responde a las primeras señales, no al incendio.",
+      "cautious_builder": "Mantienes el presupuesto a salvo casi todo el tiempo, y se nota. La pregunta es si pagas esa seguridad con crecimiento perdido: la cautela extrema cuesta tanto como el riesgo, solo que es más difícil de ver.",
+      "gambler": "Vas por apuestas grandes: crecimiento rápido y poco margen de seguridad. A veces sale de maravilla y a veces cuesta mucho. Antes de repetirlo en una empresa real, pregúntate si el riesgo fue decidido o si solo tenías prisa.",
+      "people_first": "Tu equipo está bien: la moral es alta y casi nadie se va. Pero mira tus números de crecimiento y de flujo de caja: ¿estás cambiando velocidad y crecimiento por comodidad más de lo necesario?",
+      "specialist": "Te mantienes en un sector o nicho y ahí construyes una buena reputación. Funciona, hasta que ese nicho se enfría. ¿Es hora de pensar en diversificar o todavía es pronto?",
+      "insufficient_data": "Es pronto para juzgar: aún no has tomado suficientes decisiones para una lectura fiable. Juega un poco más antes de sacar conclusiones.",
+      "inactive": "Hubo poca actividad en esta sesión: la puntuación queda limitada hasta que contrates, asignes y entregues con más constancia."
+    }
+  },
+  "onboarding": {
+    "title": "Cómo jugar",
+    "intro": "Diriges una empresa. Contrata gente, acepta trabajo de clientes, mantén viva la empresa y hazla crecer durante 4 trimestres.",
+    "hiringTitle": "Contratación",
+    "hiring": "Cada candidato tiene un rol y un nivel (Junior/Middle/Senior). Los niveles altos cuestan más, pero rinden mejor. Si nadie te convence, puedes renovar la lista de candidatos.",
+    "assigningTitle": "Asignar trabajo",
+    "assigning": "Cada lead y cada proyecto necesita a la persona adecuada; algunos piden una especialidad concreta. Si nadie disponible encaja, puedes asignarlo igual o esperar a alguien mejor. Ambas opciones son válidas, y esperar también tiene un costo.",
+    "teamTitle": "Equipo",
+    "team": "Los empleados tienen moral. Un bono la sube. Si la descuidas demasiado tiempo, la gente se va. También puedes despedir a quien no funcione, pagando su indemnización.",
+    "riskTitle": "Riesgo",
+    "risk": "Algunos sectores están más regulados que otros. Durante la partida puede haber revisiones de cumplimiento, y pueden acabar en una multa.",
+    "growthTitle": "Crecimiento",
+    "growth": "Compra escritorios, abre nuevas salas y amplía el equipo a medida que los ingresos lo permitan.",
+    "endTitle": "Al final",
+    "end": "Recibirás dos informes: los resultados financieros de tu empresa (P&L) y un Manager Report, que analiza cómo tomaste tus decisiones y no solo cuál fue el resultado.",
+    "gotIt": "ENTENDIDO",
+    "help": "?"
+  }
+}

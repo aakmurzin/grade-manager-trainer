@@ -1,11 +1,12 @@
 import en from '../../messages/en.json';
+import es from '../../messages/es.json';
 import ru from '../../messages/ru.json';
 import ua from '../../messages/ua.json';
 import type { ManagerArchetype } from '@/game/report/computeManagerReport';
 
-export type AppLocale = 'en' | 'ru' | 'ua';
+export type AppLocale = 'en' | 'ru' | 'ua' | 'es';
 
-const CATALOG = { en, ru, ua } as const;
+const CATALOG = { en, ru, ua, es } as const;
 
 /** Default UI language until full next-intl switcher lands (addendum-61). */
 export const DEFAULT_LOCALE: AppLocale = 'en';
@@ -14,12 +15,13 @@ export const LOCALE_OPTIONS: { value: AppLocale; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'ru', label: 'Русский' },
   { value: 'ua', label: 'Українська' },
+  { value: 'es', label: 'Español' },
 ];
 
 const LOCALE_STORAGE_KEY = 'grade.locale';
 
 export function isAppLocale(value: string): value is AppLocale {
-  return value === 'en' || value === 'ru' || value === 'ua';
+  return Object.hasOwn(CATALOG, value);
 }
 
 export function readStoredLocale(): AppLocale | null {
@@ -30,6 +32,18 @@ export function readStoredLocale(): AppLocale | null {
   } catch {
     return null;
   }
+}
+
+/** `?lang=es` in a link wins, then the saved choice, then Spanish for Spanish-speaking browsers. */
+export function initialLocale(): AppLocale {
+  const asked = new URLSearchParams(window.location.search).get('lang');
+  if (asked && isAppLocale(asked)) {
+    writeStoredLocale(asked);
+    return asked;
+  }
+  return (
+    readStoredLocale() ?? (navigator.language.toLowerCase().startsWith('es') ? 'es' : DEFAULT_LOCALE)
+  );
 }
 
 export function writeStoredLocale(locale: AppLocale) {

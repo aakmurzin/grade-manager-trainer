@@ -56,7 +56,7 @@ export default function SignupPage() {
       <div style={{ marginTop: 20 }}>
         <BrandLogo size="sm" alt={t('home.brand')} />
       </div>
-      <h1 className="pixel" style={{ fontSize: 14, color: 'var(--lblue)', marginTop: 16 }}>
+      <h1 className="heading" style={{ fontSize: 24, color: 'var(--blue)', marginTop: 16 }}>
         {t('auth.signUp')}
       </h1>
       <p style={{ color: 'var(--muted)', fontSize: 13 }}>{t('auth.signupHint')}</p>

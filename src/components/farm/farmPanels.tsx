@@ -1,0 +1,552 @@
+'use client';
+
+import { useState } from 'react';
+import { duration } from '@/components/farm/farmUi';
+import { Face, TierTag } from '@/components/play/Face';
+import { fieldLabel, money, roleLabel } from '@/components/play/format';
+import type { RoleId } from '@/game';
+import {
+  COFFEE,
+  DEAL,
+  DECOR,
+  DECOR_KINDS,
+  ENERGY,
+  PROJECTS,
+  SUPPORT,
+  type DecorKind,
+  type Goods,
+} from '@/game/farm/catalog';
+import {
+  canLetGo,
+  candidateRefreshCost,
+  closeChance,
+  comfortOf,
+  crewFor,
+  dealMs,
+  dealOf,
+  deskCount,
+  deskOffer,
+  energyOf,
+  freeDesk,
+  heldBy,
+  hireCost,
+  isFree,
+  leadCap,
+  projectMs,
+  roomOffer,
+  salesFor,
+  trainingFor,
+  type FarmAction,
+  type FarmState,
+  type Lead,
+  type Staff,
+} from '@/game/farm/engine';
+import { useLocale } from '@/i18n/LocaleProvider';
+import { decorKey, pxUrl } from '@/render/pixelArt';
+
+type PanelProps = { state: FarmState; now: number; act: (action: FarmAction) => void };
+
+function useFarmText() {
+  const { t, locale } = useLocale();
+  return {
+    t,
+    fmt: (n: number) => money(n, locale),
+    time: (ms: number) => duration(t, ms),
+    crew: (roles: readonly RoleId[]) => roles.map((r) => roleLabel(t, r)).join(' + '),
+  };
+}
+
+/* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
+function Head({ lead, value }: { lead: Pick<Lead, 'kind' | 'domain'>; value: string }) {
+  const { t, crew } = useFarmText();
+  return (
+    <div className="card-head">
+      <img className="px project-icon" src={pxUrl(`ui/project_${lead.kind}`)} alt="" />
+      <div>
+        <strong>{t(`farm.projects.${lead.kind}`)}</strong>
+        <span className="meta">
+          {fieldLabel(lead.domain)} · {crew(PROJECTS[lead.kind].crew)}
+        </span>
+      </div>
+      <span className="money">{value}</span>
+    </div>
+  );
+}
+
+function Bar({ from, to, now, kind }: { from: number; to: number; now: number; kind: string }) {
+  const pct = Math.max(0, Math.min(100, ((now - from) / (to - from)) * 100));
+  return (
+    <div className={`work-progress ${kind}`} aria-hidden>
+      <i style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
+  return (
+    <span className="goods">
+      {(['design', 'code'] as const)
+        .filter((g) => goods[g] > 0)
+        .map((g) => (
+          <span key={g} className={have && have[g] < goods[g] ? 'short' : undefined}>
+            <img className="px" src={pxUrl(`ui/good_${g}`)} alt={g} />
+            {have ? `${Math.min(have[g], goods[g])}/${goods[g]}` : `+${goods[g]}`}
+          </span>
+        ))}
+    </span>
+  );
+}
+
+export function LeadsPanel({ state, now, act }: PanelProps) {
+  const { t, fmt, time } = useFarmText();
+  const cap = leadCap(state);
+  return (
+    <>
+      <p className="hint">
+        {state.nextLeadAt == null
+          ? t('farm.leads.full', { cap })
+          : t('farm.leads.next', {
+              time: time(state.nextLeadAt - now),
+              have: state.leads.length,
+              cap,
+            })}
+      </p>
+      <div className="cards">
+        {state.leads.map((lead) => {
+          const seller = dealOf(state, lead.id);
+          const best = seller ? undefined : salesFor(state, lead, now)[0];
+          const task = seller?.task?.kind === 'deal' ? seller.task : null;
+          return (
+            <div key={lead.id} className="card">
+              <Head lead={lead} value={fmt(lead.price)} />
+              {seller && task ? (
+                <>
+                  <span className="meta">
+                    {t(task.round > 1 ? 'farm.leads.again' : 'farm.leads.talking', {
+                      name: seller.name,
+                      round: task.round,
+                      rounds: DEAL.rounds,
+                      time: time(task.to - now),
+                    })}
+                  </span>
+                  <Bar {...task} now={now} kind="lead" />
+                </>
+              ) : (
+                <div className="row tight">
+                  <button
+                    type="button"
+                    className="btn grow"
+                    disabled={!best}
+                    onClick={() => act({ type: 'SELL', leadId: lead.id })}
+                  >
+                    {best
+                      ? t('farm.leads.sell', {
+                          name: best.name,
+                          pct: Math.round(closeChance(state, best, lead) * 100),
+                          time: time(dealMs(state, best, lead, now)),
+                        })
+                      : t('farm.leads.busy')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    aria-label={t('farm.leads.decline')}
+                    title={t('farm.leads.decline')}
+                    onClick={() => act({ type: 'DECLINE_LEAD', leadId: lead.id })}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+const ORDER = { done: 0, ready: 1, doing: 2 };
+
+export function ProjectsPanel({
+  state,
+  now,
+  act,
+  onCollect,
+}: PanelProps & { onCollect: (invoiceId: string) => void }) {
+  const { t, fmt, time, crew } = useFarmText();
+  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  if (!projects.length && !state.invoices.length) {
+    return <p className="empty">{t('farm.work.empty')}</p>;
+  }
+  return (
+    <div className="cards">
+      {[...state.invoices]
+        .sort((a, b) => a.dueAt - b.dueAt)
+        .map((i) => (
+          <div key={i.id} className="card">
+            <div className="card-head">
+              <img className="px project-icon" src={pxUrl(`ui/project_${i.kind}`)} alt="" />
+              <div>
+                <strong>{t(`farm.projects.${i.kind}`)}</strong>
+                <span className="meta">
+                  {i.dueAt <= now
+                    ? t('farm.work.paid')
+                    : t('farm.work.paying', { time: time(i.dueAt - now) })}
+                </span>
+              </div>
+              {i.dueAt <= now ? (
+                <button type="button" className="btn btn-reward" onClick={() => onCollect(i.id)}>
+                  +{fmt(i.amount)}
+                </button>
+              ) : (
+                <span className="money">{fmt(i.amount)}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      {projects.map((p) => {
+        const team = state.staff.filter((x) => p.crew.includes(x.id));
+        const task = team[0]?.task;
+        const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
+        return (
+          <div key={p.id} className="card">
+            <Head lead={p} value={fmt(p.price)} />
+            {p.status === 'doing' && task && (
+              <>
+                <span className="meta">
+                  {team.map((x) => x.name).join(', ')} · {time(task.to - now)}
+                </span>
+                <Bar {...task} now={now} kind="project" />
+              </>
+            )}
+            {p.status === 'done' &&
+              (p.bugs > 0 ? (
+                <button
+                  type="button"
+                  className="btn block bug"
+                  onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
+                >
+                  {t('farm.work.fix', { n: p.bugs })}
+                </button>
+              ) : (
+                <>
+                  <GoodsLine goods={PROJECTS[p.kind].gives} />
+                  <button
+                    type="button"
+                    className="btn block"
+                    onClick={() => act({ type: 'RELEASE', projectId: p.id })}
+                  >
+                    {t('farm.work.release')}
+                  </button>
+                </>
+              ))}
+            {plan && (
+              <button
+                type="button"
+                className="btn block"
+                disabled={plan.missing.length > 0}
+                onClick={() => act({ type: 'START', projectId: p.id })}
+              >
+                {plan.missing.length
+                  ? t('farm.work.missing', { crew: crew(plan.missing) })
+                  : t('farm.work.start', {
+                      names: plan.crew.map((x) => x.name).join(', '),
+                      time: time(projectMs(state, p, plan.crew, now)),
+                    })}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function OrdersPanel({ state, now, act }: PanelProps) {
+  const { t, fmt, time } = useFarmText();
+  return (
+    <>
+      <p className="hint">{t('farm.orders.hint')}</p>
+      <div className="cards">
+        {state.orders.map(({ order: o, readyAt }, slot) =>
+          o ? (
+            <div key={o.id} className="card">
+              <div className="card-head">
+                <div>
+                  <strong>{t(`farm.clients.${o.client}`)}</strong>
+                  <GoodsLine goods={o.need} have={state.goods} />
+                </div>
+                <span className="money">
+                  {fmt(o.money)}
+                  <br />
+                  <small>+{o.xp} XP</small>
+                </span>
+              </div>
+              <div className="row tight">
+                <button
+                  type="button"
+                  className="btn grow"
+                  disabled={state.goods.design < o.need.design || state.goods.code < o.need.code}
+                  onClick={() => act({ type: 'DELIVER', slot })}
+                >
+                  {t('farm.orders.deliver')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  aria-label={t('farm.orders.skip')}
+                  title={t('farm.orders.skip')}
+                  onClick={() => act({ type: 'SKIP_ORDER', slot })}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div key={slot} className="card">
+              <span className="meta">{t('farm.orders.wait', { time: time(readyAt - now) })}</span>
+            </div>
+          ),
+        )}
+      </div>
+    </>
+  );
+}
+
+function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
+  const { t, fmt, time } = useFarmText();
+  const energy = Math.round(energyOf(state, p, now));
+  const step = trainingFor(p);
+  const free = isFree(state, p);
+  const task = p.task;
+  const status = task
+    ? `${t(`farm.team.${task.kind}`)} · ${time(task.to - now)}`
+    : t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free');
+  const coffeeWait = p.coffeeAt - now;
+  const helper = !!SUPPORT[p.role];
+  return (
+    <div className="card">
+      <div className="card-head">
+        <Face role={p.role} name={p.name} />
+        <div>
+          <strong>
+            {p.name} · {roleLabel(t, p.role)}
+          </strong>
+          <span className="meta">
+            <TierTag tier={p.tier} />{' '}
+            {helper ? t(`farm.support.${p.role}`) : fieldLabel(p.domain)}
+            <br />
+            {status}
+          </span>
+        </div>
+      </div>
+      <div className="energy">
+        <span className="meta">{t('farm.team.energy')}</span>
+        <div
+          className={`work-progress energy-bar${energy < ENERGY.tiredBelow ? ' low' : ''}`}
+          aria-hidden
+        >
+          <i style={{ width: `${energy}%` }} />
+        </div>
+        <b>{energy}</b>
+      </div>
+      {step && !step.ready && !helper && (
+        <span className="meta">
+          {t('farm.team.practice', { have: p.tasks, need: step.tasks, tier: t(`tiers.${step.to}`) })}
+        </span>
+      )}
+      <div className="row tight">
+        <button
+          type="button"
+          className="btn-ghost grow"
+          disabled={!!task || coffeeWait > 0 || energy >= 100 || state.money < COFFEE.cost}
+          onClick={() => act({ type: 'COFFEE', id: p.id })}
+        >
+          {coffeeWait > 0
+            ? t('farm.team.coffeeWait', { time: time(coffeeWait) })
+            : t('farm.team.coffee', { amount: fmt(COFFEE.cost) })}
+        </button>
+        {step?.ready && (
+          <button
+            type="button"
+            className="btn grow"
+            disabled={!free || state.money < step.cost}
+            onClick={() => act({ type: 'TRAIN', id: p.id })}
+          >
+            {t('farm.team.train', {
+              tier: t(`tiers.${step.to}`),
+              amount: fmt(step.cost),
+              time: time(step.ms),
+            })}
+          </button>
+        )}
+        {canLetGo(state, p) && (
+          <button
+            type="button"
+            className="btn-ghost danger"
+            aria-label={t('farm.team.letGo')}
+            title={t('farm.team.letGo')}
+            onClick={() => {
+              if (window.confirm(t('farm.team.letGoConfirm', { name: p.name }))) {
+                act({ type: 'LET_GO', id: p.id });
+              }
+            }}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FarmTeamPanel({ state, now, act }: PanelProps) {
+  const { t, fmt, time } = useFarmText();
+  const seat = freeDesk(state);
+  const [view, setView] = useState<'staff' | 'hire'>(seat ? 'hire' : 'staff');
+  const refresh = candidateRefreshCost(state);
+  return (
+    <>
+      <div className="row tight segments">
+        {(['staff', 'hire'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={`chip grow${view === v ? ' is-active' : ''}`}
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
+          >
+            {t(`farm.team.${v}`)} {v === 'staff' ? `${state.staff.length}/${deskCount(state)}` : ''}
+          </button>
+        ))}
+      </div>
+      {view === 'staff' ? (
+        <div className="cards">
+          {state.staff.map((p) => (
+            <StaffCard key={p.id} p={p} state={state} now={now} act={act} />
+          ))}
+        </div>
+      ) : (
+        <>
+          <p className="hint">
+            {seat
+              ? t('farm.team.newIn', { time: time(state.candidatesAt - now) })
+              : t('farm.team.noDesk')}
+          </p>
+          <div className="cards">
+            {state.candidates.map((c) => {
+              const cost = hireCost(state, c);
+              return (
+                <div key={c.id} className="card">
+                  <div className="card-head">
+                    <Face role={c.role} name={c.name} />
+                    <div>
+                      <strong>
+                        {c.name} · {roleLabel(t, c.role)}
+                      </strong>
+                      <span className="meta">
+                        <TierTag tier={c.tier} />{' '}
+                        {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : fieldLabel(c.domain)}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn block"
+                    disabled={!seat || state.money < cost}
+                    onClick={() => act({ type: 'HIRE', id: c.id })}
+                  >
+                    {t('farm.team.hireFor', { amount: fmt(cost) })}
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              className="btn-ghost block"
+              disabled={state.money < refresh}
+              onClick={() => act({ type: 'REFRESH_CANDIDATES' })}
+            >
+              {t('farm.team.refresh', { amount: fmt(refresh) })}
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function OfficePanel({
+  state,
+  act,
+  onPickDecor,
+}: PanelProps & { onPickDecor: (kind: DecorKind) => void }) {
+  const { t, fmt } = useFarmText();
+  const desk = deskOffer(state);
+  const room = roomOffer(state);
+  return (
+    <>
+      <h3>{t('build.space')}</h3>
+      <div className="cards">
+        <div className="card">
+          {!desk.full && (
+            <button
+              type="button"
+              className="btn block"
+              disabled={!!desk.needLevel || state.money < desk.cost}
+              onClick={() => act({ type: 'BUY_DESK' })}
+            >
+              {desk.needLevel
+                ? `${t('build.desk')} · ${t('farm.needLevel', { level: desk.needLevel })}`
+                : `${t('build.desk')} · ${fmt(desk.cost)}`}
+            </button>
+          )}
+          {room && (
+            <button
+              type="button"
+              className="btn-ghost block"
+              disabled={!!room.needLevel || state.money < room.cost}
+              onClick={() => act({ type: 'BUY_ROOM' })}
+            >
+              {room.needLevel
+                ? `${t('build.newRoom')} · ${t('farm.needLevel', { level: room.needLevel })}`
+                : `${t('build.newRoom')} · ${fmt(room.cost)}`}
+            </button>
+          )}
+          <span className="meta">
+            {t('farm.team.staff')}: {state.staff.length}/{deskCount(state)}
+          </span>
+        </div>
+      </div>
+      <h3>{t('build.decor')}</h3>
+      <p className="hint">
+        {t('farm.decorHint', {
+          pct: Math.round(Math.min(ENERGY.comfortMax * 100, comfortOf(state))),
+          max: ENERGY.comfortMax * 100,
+        })}
+      </p>
+      <div className="shop">
+        {DECOR_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className="shop-item"
+            disabled={state.money < DECOR[kind].cost}
+            onClick={() => onPickDecor(kind)}
+          >
+            <span className="shop-art">
+              <img className="px" src={pxUrl(decorKey(kind))} alt="" />
+            </span>
+            <b>{t(`decor.${kind}`)}</b>
+            <span className="money">{fmt(DECOR[kind].cost)}</span>
+            <span className="meta">
+              +{DECOR[kind].comfort} {t('build.comfort')}
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+

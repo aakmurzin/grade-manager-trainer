@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
+    "assets:pixel": "node scripts/art/build.mjs",
     "assets:extract": "python3 scripts/extract_stitch_assets.py",
     "playtest:batch": "tsx --tsconfig tsconfig.json scripts/playtest/run-batch.ts",
     "playtest:trainee": "PLAYTEST_SCOPE=trainee PLAYTEST_N=12 PLAYTEST_AGENT=reasonable tsx --tsconfig tsconfig.json scripts/playtest/run-batch.ts",

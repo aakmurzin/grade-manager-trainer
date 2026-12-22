@@ -1,0 +1,124 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#cfe9ff">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const W = 1200, H = 900;
+const R = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+R.setSize(W, H); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+R.toneMapping = T.NoToneMapping;
+document.body.append(R.domElement);
+R.domElement.style.width = '100%'; R.domElement.style.height = 'auto';
+
+function make(style) {
+  const low = style === 'lowpoly', vox = style === 'voxel', soft = style === 'soft';
+  const S = new T.Scene(); S.background = new T.Color(low ? '#f1dfc9' : vox ? '#bfe3fb' : '#cfe6ff');
+  const mat = (c, o = {}) => soft
+    ? new T.MeshPhysicalMaterial({ color: c, roughness: .5, clearcoat: .25, clearcoatRoughness: .5, ...o })
+    : new T.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true, ...o });
+  const add = (g, geo, c, x, y, z, o) => { const m = new T.Mesh(geo, mat(c, o)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const box = (g, w, h, d, c, x, y, z, r = .06, o) => add(g, soft ? new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.05, h / 2.05, d / 2.05)) : new T.BoxGeometry(w, h, d), c, x, y, z, o);
+  const ball = (g, r, c, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = add(g, vox ? new T.BoxGeometry(r * 1.7, r * 1.7, r * 1.7) : low ? new T.IcosahedronGeometry(r, 1) : new T.SphereGeometry(r, 32, 24), c, x, y, z); m.scale.set(sx, sy, sz); return m; };
+  const cyl = (g, a, b, h, c, x, y, z) => add(g, vox ? new T.BoxGeometry(a * 1.8, h, a * 1.8) : new T.CylinderGeometry(a, b, h, low ? 7 : 32), c, x, y, z);
+  const at = (x, z, ry = 0, s = 1) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; g.scale.setScalar(s); S.add(g); return g; };
+
+  // lights
+  S.add(new T.HemisphereLight('#ffffff', low ? '#e0b890' : '#a9b7d8', low ? 1.7 : 1.9));
+  const sun = new T.DirectionalLight(low ? '#ffe2b8' : '#fff3df', low ? 2.6 : 2.1);
+  sun.position.set(-3, 11, 7); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = soft ? 9 : 3; sun.shadow.normalBias = .03;
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11 }); S.add(sun);
+
+  // ground, slab, floor
+  const G = at(0, 0); const N = 6;
+  box(G, 60, .1, 60, low ? '#a9cf6a' : vox ? '#93d267' : '#a4dd7f', 0, -.5, 0, .01);
+  box(G, N + .3, .4, N + .3, low ? '#c99763' : vox ? '#2b3644' : '#f3d9b6', 0, -.22, 0, .12);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const c = low ? ['#edcf9f', '#e6c48f'] : vox ? ['#d9ac74', '#cf9f66'] : ['#ffe9c9', '#ffe0b6'];
+    box(G, soft ? .97 : 1, .06, soft ? .97 : 1, c[(i + j) % 2], i - N / 2 + .5, 0, j - N / 2 + .5, .025);
+  }
+  // back walls with windows
+  const frame = low ? '#f4e6cf' : vox ? '#1f2a36' : '#ffffff', trim = low ? '#e08a55' : vox ? '#e6c98b' : '#ff9e73', wall = low ? '#f0dcbc' : vox ? '#243140' : '#fff1da';
+  for (const side of [0, 1]) {
+    const g = new T.Group(); g.rotation.y = side ? Math.PI / 2 : 0; S.add(g);
+    const z = -N / 2 - .1, dir = side ? -1 : 1;
+    box(g, N + .3, .6, .2, wall, 0, .3, z); box(g, N + .3, .22, .3, trim, 0, 2.42, z, .1); 
+    for (let i = 0; i <= 3; i++) box(g, .2, 2.3, .2, frame, (i - 1.5) * 2 * dir, 1.2, z);
+    for (let i = 0; i < 3; i++) { const gl = box(g, 1.8, 1.7, .06, low ? '#8fc3dc' : vox ? '#79b9dc' : '#9fd6ff', (i - 1) * 2 * dir, 1.45, z, .02, { transparent: true, opacity: .8, roughness: .15 }); gl.castShadow = false; box(g, .06, 1.7, .1, frame, (i - 1) * 2 * dir, 1.45, z); }
+  }
+
+  const skinOf = { a: '#f6c39d', b: '#a86b45', c: '#f0b58a' };
+  // characters face +z of their group
+  function person(x, z, ry, o) {
+    const g = at(x, z, ry, 1.0), sit = o.sit, dy = sit ? -.02 : 0, skin = skinOf[o.skin];
+    const bw = soft ? .42 : .4, hy = 1.12 + dy;
+    if (sit) { for (const s of [-1, 1]) { box(g, .16, .16, .42, o.leg, s * .1, .45, .2, .07); box(g, .15, .4, .15, o.leg, s * .1, .22, .36, .06); box(g, .17, .1, .26, o.shoe, s * .1, .08, .41, .05); } }
+    else for (const s of [-1, 1]) { box(g, .16, .42, .17, o.leg, s * .11, .25, 0, .07); box(g, .18, .11, .28, o.shoe, s * .11, .08, .04, .05); }
+    if (low) { const t = cyl(g, .19, .25, .52, o.top, 0, .7 + dy, 0); t.scale.z = .8; } else box(g, bw, .5, .28, o.top, 0, .7 + dy, 0, .13);
+    if (o.tie) { box(g, .15, .2, .03, '#ffffff', 0, .84 + dy, low ? .16 : .14, .01); box(g, .06, .25, .03, '#e5484d', 0, .79 + dy, low ? .18 : .16, .01); }
+    if (o.stripe && !low) box(g, bw + .015, .08, .295, '#ffffff', 0, .7 + dy, 0, .03);
+    for (const s of [-1, 1]) {
+      const p = new T.Group(); p.position.set(s * (bw / 2 + .06), .89 + dy, 0); p.rotation.x = sit ? -1.15 : o.wave && s === 1 ? -2.7 : -.12; p.rotation.z = s * .1; g.add(p);
+      box(p, .13, .42, .14, o.top, 0, -.17, 0, .065); ball(p, .075, skin, 0, -.41, 0);
+    }
+    // head
+    if (vox) box(g, .4, .38, .37, skin, 0, hy + .06, 0); else ball(g, soft ? .29 : .25, skin, 0, hy + .1, 0, 1, soft ? .93 : 1.05, .95);
+    const f = vox ? .19 : soft ? .262 : .232, ey = hy + (vox ? .07 : .1);
+    if (!low) for (const s of [-1, 1]) { if (vox) box(g, .05, .07, .02, '#1d2733', s * .09, ey, f, .01); else { const e = ball(g, .034, '#1d2733', s * .105, ey, f, 1, 1.35, .6); const h = ball(g, .011, '#ffffff', s * .105 + .012, ey + .018, f + .021); h.castShadow = false; } }
+    if (soft) { for (const s of [-1, 1]) ball(g, .042, '#ff9c8a', s * .175, ey - .075, f - .035, 1, .65, .35); const m = add(g, new T.TorusGeometry(.045, .011, 8, 20, Math.PI), '#8a4335', 0, ey - .07, f + .015); m.rotation.z = Math.PI; }
+    // hair
+    if (vox) { box(g, .44, .14, .42, o.hair, 0, hy + .28, -.01); box(g, .44, .3, .12, o.hair, 0, hy + .12, -.16); if (o.bun) box(g, .18, .16, .18, o.hair, 0, hy + .42, -.08); }
+    else {
+      const r = soft ? .305 : .27; const geo = low ? new T.IcosahedronGeometry(r, 1) : new T.SphereGeometry(r, 32, 20, 0, 6.3, 0, 1.45);
+      const h = add(g, geo, o.hair, 0, hy + (low ? .19 : .125), low ? -.06 : -.025); h.rotation.x = -.38; if (low) h.scale.set(1.02, .8, 1);
+      if (soft && !o.curly) { ball(g, .27, o.hair, 0, hy + .12, -.075, 1.06, 1, .9); for (const k of [-1, 0, 1]) ball(g, .1, o.hair, k * .115 + .02, hy + .285 - Math.abs(k) * .025, .185, 1.15, .62, .6); }
+      if (o.bun) ball(g, .12, o.hair, 0, hy + .48, -.1);
+      if (o.curly) for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; ball(g, .105, o.hair, Math.cos(a) * .2, hy + .3 + (i % 2) * .04, Math.sin(a) * .18 - .06); }
+    }
+    if (o.glasses && !low) for (const s of [-1, 1]) { if (vox) box(g, .13, .12, .015, '#111820', s * .09, ey, f + .004), box(g, .08, .07, .02, '#cfeaff', s * .09, ey, f + .008); else add(g, new T.TorusGeometry(.075, .012, 8, 28), '#26323f', s * .105, ey, f + .025); }
+    return g;
+  }
+  function desk(x, z, ry) {
+    const g = at(x, z, ry), top = low ? '#c98d55' : vox ? '#38424f' : '#ffffff', leg = low ? '#8a5a35' : vox ? '#222b35' : '#d8e4f0';
+    box(g, 1.5, .09, .75, top, 0, .72, 0, .045);
+    for (const s of [-1, 1]) box(g, .09, .68, .65, leg, s * .66, .36, 0, .03);
+    box(g, .4, .5, .6, vox ? '#2c3642' : low ? '#a96f42' : '#eaf2fb', .42, .42, 0, .05);
+    // monitor: back towards viewer (+z), sitter is at -z
+    box(g, .1, .2, .08, '#8b98a6', -.12, .85, .12); box(g, .3, .03, .2, '#8b98a6', -.12, .78, .12);
+    box(g, .72, .44, .06, vox ? '#141b23' : low ? '#4a5a6b' : '#f4f8fc', -.12, 1.1, .12, .04);
+    box(g, .1, .1, .02, '#0351ff', -.12, 1.1, .16, .02);
+    cyl(g, .055, .05, .13, low ? '#d9603c' : '#ff7a4d', .5, .83, .15);
+    box(g, .4, .03, .15, '#cfd9e4', -.12, .78, -.15, .01);
+    // chair
+    const c = at(0, 0); S.remove(c); g.add(c); c.position.z = -.62; const cc = low ? '#4f7f8c' : vox ? '#5d6a79' : '#4d86ff';
+    box(c, .5, .1, .48, cc, 0, .36, 0, .05); box(c, .48, .62, .09, cc, 0, .74, -.27, .045); cyl(c, .05, .05, .3, '#39444f', 0, .18, 0); box(c, .42, .05, .42, '#39444f', 0, .06, 0, .02);
+    return g;
+  }
+  const dev = { skin: 'b', hair: '#2a1f1a', curly: 1, glasses: 1, top: '#2563eb', leg: '#46566a', shoe: '#f7f7f7' };
+  const des = { skin: 'c', hair: '#d8623d', bun: 1, stripe: 1, top: '#f7bd35', leg: '#2f7d6b', shoe: '#ffffff' };
+  const sal = { skin: 'a', hair: '#4b3022', tie: 1, wave: 1, top: '#2a4164', leg: '#22344f', shoe: '#6a432e' };
+  const hr = { skin: 'c', hair: '#3a2a20', top: '#1f9d78', leg: '#3e4d61', shoe: '#fff' };
+  desk(-1.3, -1.1, 0); person(-1.3, -1.72, 0, { ...dev, sit: 1 });
+  desk(.95, -1.1, 0); person(.95, -1.72, 0, { ...hr, sit: 1 });
+  person(.1, 1.25, .75, sal); person(1.25, 1.0, .35, des);
+
+  // sofa
+  { const g = at(-2.3, 1.2, Math.PI / 2), c = low ? '#c65f3c' : vox ? '#e2703f' : '#ff8f6b'; box(g, 1.7, .32, .75, c, 0, .28, 0, .12); box(g, 1.7, .5, .22, c, 0, .62, -.3, .1); for (const s of [-1, 1]) box(g, .22, .36, .75, c, s * .76, .52, 0, .1); box(g, .34, .32, .12, '#ffd36b', -.35, .58, -.1, .06).rotation.x = -.25; }
+  // server rack
+  { const g = at(2.45, -2.4); box(g, .75, 1.75, .7, '#2a3543', 0, .92, 0, .07); for (let i = 0; i < 6; i++) { box(g, .58, .17, .03, '#121a23', 0, .32 + i * .25, .36, .01); box(g, .07, .05, .02, i % 2 ? '#4ade80' : '#6fc1ff', -.18, .32 + i * .25, .385, .01); box(g, .07, .05, .02, '#ffc83d', .16, .32 + i * .25, .385, .01); } }
+  // plant
+  function plant(x, z) { const g = at(x, z); cyl(g, .22, .16, .36, low ? '#c96b43' : '#ff9466', 0, .22, 0); const n = vox ? 7 : 8; for (let i = 0; i < n; i++) { const a = i / n * 6.28, c = ['#3f9d5c', '#58b86c', '#2f8450'][i % 3]; const m = vox ? box(g, .16, .5, .16, c, Math.cos(a) * .17, .65 + (i % 3) * .1, Math.sin(a) * .17) : ball(g, .13, c, Math.cos(a) * .17, .68 + (i % 2) * .1, Math.sin(a) * .17, .8, 2.3, .8); m.rotation.z = -Math.cos(a) * .5; m.rotation.x = Math.sin(a) * .5; } }
+  plant(2.5, .1); plant(-2.5, -2.5);
+  // trees outside
+  function tree(x, z, s, c1, c2) { const g = at(x, z, x, s); g.position.y = -.45; cyl(g, .1, .15, 1, '#8a5c3a', 0, .5, 0); if (vox) { box(g, 1.2, .8, 1.2, c1, 0, 1.3, 0); box(g, .8, .5, .8, c2, 0, 1.9, 0); } else { ball(g, .68, c1, 0, 1.5, 0, 1, 1.1, 1); ball(g, .46, c2, .42, 1.2, .2); ball(g, .44, c1, -.4, 1.25, .15); } }
+  tree(-1.4, 4.35, .8, low ? '#8fb84a' : '#69c464', low ? '#a9cc5a' : '#86d77b'); tree(4.4, .6, .95, low ? '#e8923f' : '#5bb85c', low ? '#f0ab4f' : '#7acb70'); tree(4.3, 2.7, .65, low ? '#7faa45' : '#69c464', low ? '#98c155' : '#86d77b');
+
+  const cam = new T.OrthographicCamera(-5.5, 5.5, 4.125, -4.125, .1, 60); cam.position.set(12, 9.9, 12); cam.lookAt(0, .55, 0);
+  R.render(S, cam);
+  return R.domElement.toDataURL('image/png');
+}
+window.make = make;
+const pick = new URLSearchParams(location.search).get('s');
+if (pick) make(pick);
+else for (const s of ['lowpoly', 'voxel', 'soft']) await fetch('/save/' + s, { method: 'POST', body: make(s) });
+document.title = 'ready';
+</script>
