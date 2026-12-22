@@ -87,7 +87,7 @@ export default function HistoryPage() {
       <div style={{ marginTop: 16 }}>
         <BrandLogo size="sm" alt={t('home.brand')} />
       </div>
-      <h1 className="pixel" style={{ fontSize: 14, color: 'var(--lblue)', marginTop: 16 }}>
+      <h1 className="heading" style={{ fontSize: 24, color: 'var(--blue)', marginTop: 16 }}>
         {t('history.title')}
       </h1>
 
@@ -114,7 +114,7 @@ export default function HistoryPage() {
       {primaryArchetype && finished.length >= 3 && (
         <p style={{ marginTop: 16, color: 'var(--muted)', fontSize: 13 }}>
           {t('history.primaryArchetype')}{' '}
-          <strong style={{ color: '#fff' }}>
+          <strong style={{ color: 'var(--navy)' }}>
             {t(`report.archetypes.${primaryArchetype}`)}
           </strong>
         </p>
@@ -137,14 +137,14 @@ export default function HistoryPage() {
       )}
 
       <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2 className="pixel" style={{ fontSize: 10, color: 'var(--muted)' }}>
+        <h2 className="heading" style={{ fontSize: 16, color: 'var(--muted)' }}>
           {t('history.allRuns')}
         </h2>
         {rows.map((s) => (
           <div key={s.id} className="panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
               <strong>{t(`companies.${s.companyType}`)}</strong>
-              <span style={{ color: s.bankrupt ? 'var(--red)' : 'var(--green)' }}>
+              <span style={{ color: s.bankrupt ? 'var(--red)' : 'var(--green-ink)' }}>
                 {s.finalBudget != null
                   ? `$${Number(s.finalBudget).toFixed(0)}`
                   : t('history.inProgress')}

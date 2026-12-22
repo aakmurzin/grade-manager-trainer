@@ -3,198 +3,98 @@
 import { useEffect, useRef } from 'react';
 /** Static browser env — avoids Pixi dynamic `import('./browserAll')` which breaks under Next webpack (`.split` on undefined chunk id). */
 import 'pixi.js/browser';
-import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { GameState, RoleId } from '@/game';
-import {
-  coffeePropSlot,
-  deskSlot,
-  depthZ,
-  isoToScreen,
-  plantPropSlot,
-  seatOffset,
-  workSeatOffset,
-  TILE_SPRITE_H,
-  TILE_W,
-} from '@/render/iso';
+import { Application, Container, Graphics, Sprite } from 'pixi.js';
+import { DECOR, type DecorKind } from '@/game/farm/catalog';
+import { deskSlot, roomGridSize } from '@/game/layout';
+import type { Earned, OfficeScene, OfficeTier, ScenePerson } from '@/render/scene';
+import { findPath, isoToScreen, screenToIso, tileCorner, type Point } from '@/render/iso';
+import { PixelTextures, decorKey, spriteBox, type PersonFrame } from '@/render/pixelArt';
 
-const CHAR_ROLES: RoleId[] = [
-  'sales',
-  'dev',
-  'designer',
-  'hr',
-  'recruiter',
-  'marketer',
-  'lead_gen',
-  'team_lead',
-  'accountant',
-];
+const ROOM_GAP_X = 14;
+const DESK_LOOKS = 6;
+const CHAIR_LOOKS = 3;
 
-type FrameKind = 'idle' | 'walk0' | 'walk1' | 'walk2' | 'walk3' | 'work0' | 'work1';
+/** Furniture being placed: where it may go, and the item being moved, if any. */
+export type Placing = {
+  movingId?: string;
+  allowed: (roomId: string, gx: number, gy: number) => boolean;
+};
 
-const ASSET_V = '26';
+type View = {
+  scene: OfficeScene;
+  /** Room index to show, or null for the whole company. */
+  focusRoom: number | null;
+  tier: OfficeTier;
+  placing: Placing | null;
+  /** Pixels at the top covered by overlays (goal card, room switcher). */
+  topInset: number;
+};
 
-/** Work frames that already include a chair + mini-desk — hide furniture desk while working. */
-const WORK_BAKES_DESK = new Set<RoleId>(['sales']);
-
-/** Pixel height of drawn back walls. */
-const WALL_H = 40;
-const WALL_N = 0x1c2c3e;
-const WALL_W = 0x152434;
-const WALL_TOP = 0x7ec4d8;
-const WALL_BASE = 0x4a7a92;
-const WALL_WIN = 0x8ec8e0;
-
-function charUrl(role: RoleId, kind: FrameKind): string {
-  return `/assets/chars/${role}_${kind}_sm.png?v=${ASSET_V}`;
-}
-
-function fallbackRole(role: RoleId): RoleId {
-  if (CHAR_ROLES.includes(role)) return role;
-  return 'dev';
-}
-
-function sceneKey(state: GameState): string {
-  return state.rooms
-    .map(
-      (r) =>
-        `${r.id}:${r.desks.map((d) => d.employeeId ?? '-').join(',')}`,
-    )
+function sceneKey(v: View, w: number, h: number): string {
+  const rooms = v.scene.rooms
+    .map((r) => {
+      const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}`).join(',');
+      return `${r.id}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}`;
+    })
     .join('|');
+  // Allowed tiles depend on the layout above and on which item is in hand.
+  const placing = v.placing ? (v.placing.movingId ?? 'new') : '';
+  return [rooms, placing, v.focusRoom, v.tier, v.topInset, w, h].join('#');
 }
 
-/**
- * Extrude an isometric wall face upward from a base edge on the floor.
- * Base runs along a room perimeter; top gets a cyan cap like the prototype art.
- */
-function drawWallFace(
-  g: Graphics,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  fill: number,
-  windows: boolean,
-) {
-  g.poly([
-    { x: x0, y: y0 },
-    { x: x1, y: y1 },
-    { x: x1, y: y1 - WALL_H },
-    { x: x0, y: y0 - WALL_H },
-  ]);
-  g.fill({ color: fill });
-
-  // Top rail
-  g.moveTo(x0, y0 - WALL_H);
-  g.lineTo(x1, y1 - WALL_H);
-  g.stroke({ width: 2.5, color: WALL_TOP });
-
-  // Base rail (sits on floor edge)
-  g.moveTo(x0, y0);
-  g.lineTo(x1, y1);
-  g.stroke({ width: 1.5, color: WALL_BASE });
-
-  if (!windows) return;
-
-  const segs = 4;
-  for (let i = 0; i < segs; i++) {
-    if (i % 2 === 0) continue;
-    const t0 = (i + 0.25) / segs;
-    const t1 = (i + 0.75) / segs;
-    const ax = x0 + (x1 - x0) * t0;
-    const ay = y0 + (y1 - y0) * t0;
-    const bx = x0 + (x1 - x0) * t1;
-    const by = y0 + (y1 - y0) * t1;
-    const top = 10;
-    const bot = 18;
-    g.poly([
-      { x: ax, y: ay - WALL_H + top },
-      { x: bx, y: by - WALL_H + top },
-      { x: bx, y: by - WALL_H + bot },
-      { x: ax, y: ay - WALL_H + bot },
-    ]);
-    g.fill({ color: WALL_WIN, alpha: 0.55 });
-  }
-}
-
-/** Back walls grounded on the north + west floor perimeter (prototype layout). */
-function buildRoomWalls(ox: number, oy: number, grid: number): Graphics {
-  const g = new Graphics();
-  // Grid corners just outside the floor diamond — coincides with tile tips
-  const corner = isoToScreen(ox - 0.5, oy - 0.5);
-  const northEnd = isoToScreen(ox + grid - 0.5, oy - 0.5);
-  const westEnd = isoToScreen(ox - 0.5, oy + grid - 0.5);
-
-  // Pull base 1px onto the floor so the rail kisses the tile edge
-  const lift = 1;
-  drawWallFace(
-    g,
-    corner.x,
-    corner.y + lift,
-    northEnd.x,
-    northEnd.y + lift,
-    WALL_N,
-    true,
-  );
-  drawWallFace(
-    g,
-    corner.x,
-    corner.y + lift,
-    westEnd.x,
-    westEnd.y + lift,
-    WALL_W,
-    false,
-  );
-  g.roundPixels = true;
-  return g;
-}
-
-export function OfficeCanvas({ state }: { state: GameState }) {
+export function OfficeCanvas({
+  scene,
+  focusRoom,
+  tier,
+  placing = null,
+  topInset = 0,
+  earned,
+  onTile,
+  onDecor,
+  onPerson,
+}: {
+  scene: OfficeScene;
+  focusRoom: number | null;
+  tier: OfficeTier;
+  placing?: Placing | null;
+  topInset?: number;
+  /** Changes when money comes in; floats up from whoever earned it. */
+  earned?: Earned | null;
+  onTile?: (roomId: string, gx: number, gy: number) => void;
+  /** Tapped decor item, or null when the tap hit nothing. */
+  onDecor?: (decorId: string | null) => void;
+  /** Tapped somebody with a bubble. */
+  onPerson?: (id: string) => void;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const appRef = useRef<Application | null>(null);
+  const floatsRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<Container | null>(null);
-  const texturesRef = useRef<Record<string, Texture>>({});
-  const animRef = useRef(0);
-  const stateRef = useRef(state);
-  const keyRef = useRef('');
-  const readyRef = useRef(false);
-  stateRef.current = state;
+  const viewRef = useRef<View>({ scene, focusRoom, tier, placing, topInset });
+  viewRef.current = { scene, focusRoom, tier, placing, topInset };
 
   useEffect(() => {
     let destroyed = false;
+    let ready = false;
     const host = hostRef.current;
     if (!host) return;
 
     const app = new Application();
-    appRef.current = app;
+    const textures = new PixelTextures();
+    // Pixi's resizeTo only follows window resizes; the scene also changes when a sheet opens.
+    const ro = new ResizeObserver(() => {
+      if (ready && host.clientWidth > 0 && host.clientHeight > 0) {
+        app.renderer.resize(host.clientWidth, host.clientHeight);
+      }
+    });
 
     (async () => {
-      // Wait until flex layout gives the host real size (avoids blank/tiny first paint).
-      await new Promise<void>((resolve) => {
-        if (host.clientWidth > 0 && host.clientHeight > 40) {
-          resolve();
-          return;
-        }
-        const ro = new ResizeObserver(() => {
-          if (host.clientWidth > 0 && host.clientHeight > 40) {
-            ro.disconnect();
-            resolve();
-          }
-        });
-        ro.observe(host);
-        window.setTimeout(() => {
-          ro.disconnect();
-          resolve();
-        }, 600);
-      });
-      if (destroyed) return;
-
       try {
         await app.init({
-          background: '#0a141e',
-          antialias: false,
-          resolution: Math.min(window.devicePixelRatio || 1, 2),
+          backgroundAlpha: 0,
+          resolution: Math.min(window.devicePixelRatio || 1, 3),
           autoDensity: true,
-          resizeTo: host,
+          width: Math.max(1, host.clientWidth),
+          height: Math.max(1, host.clientHeight),
           preference: 'webgl',
           skipExtensionImports: true,
         });
@@ -206,355 +106,411 @@ export function OfficeCanvas({ state }: { state: GameState }) {
         app.destroy(true);
         return;
       }
-      while (host.firstChild) host.removeChild(host.firstChild);
-      host.appendChild(app.canvas);
-
-      const urls = [
-        `/assets/tiles/tile_t1_sm.png?v=${ASSET_V}`,
-        `/assets/furniture/desk_sm.png?v=${ASSET_V}`,
-        `/assets/furniture/plant_sm.png?v=${ASSET_V}`,
-        `/assets/furniture/coffee_sm.png?v=${ASSET_V}`,
-        ...CHAR_ROLES.flatMap((role) =>
-          (['idle', 'walk0', 'walk1', 'walk2', 'walk3', 'work0', 'work1'] as FrameKind[]).map(
-            (k) => charUrl(role, k),
-          ),
-        ),
-      ];
-
-      const textures: Record<string, Texture> = {};
-      await Promise.all(
-        urls.map(async (url) => {
-          try {
-            const tex = await Assets.load(url);
-            if (tex?.source) {
-              tex.source.scaleMode = 'nearest';
-              tex.source.autoGenerateMipmaps = false;
-            }
-            textures[url] = tex;
-          } catch {
-            /* missing frame */
-          }
-        }),
-      );
-      if (destroyed) return;
-      texturesRef.current = textures;
+      ready = true;
+      host.replaceChildren(app.canvas);
+      ro.observe(host);
 
       const world = new Container();
       worldRef.current = world;
       app.stage.addChild(world);
-      readyRef.current = true;
-      keyRef.current = '';
+      let key = '';
 
       app.ticker.add((ticker) => {
-        if (!readyRef.current || !worldRef.current) return;
-        animRef.current += 0.08 * (ticker.deltaTime || 1);
-        const s = stateRef.current;
-        const key = sceneKey(s);
-        const rebuild = key !== keyRef.current;
-        if (rebuild) keyRef.current = key;
-        paint(
-          worldRef.current,
-          texturesRef.current,
-          s,
-          animRef.current,
-          app.screen.width,
-          app.screen.height,
-          rebuild,
-          ticker.deltaMS || 16,
-        );
+        const v = viewRef.current;
+        const { width, height } = app.screen;
+        const nextKey = sceneKey(v, width, height);
+        if (nextKey !== key) {
+          key = nextKey;
+          build(world, textures, v, width, height, app.renderer.resolution);
+        }
+        animate(world, textures, v.scene.people, ticker.deltaMS || 16);
       });
     })();
 
     return () => {
       destroyed = true;
-      readyRef.current = false;
-      try {
-        appRef.current?.destroy(true, { children: true });
-      } catch {
-        /* already destroyed */
-      }
-      appRef.current = null;
+      ro.disconnect();
       worldRef.current = null;
+      if (ready) app.destroy(true, { children: true });
+      textures.destroy();
     };
   }, []);
 
+  useEffect(() => {
+    const world = worldRef.current;
+    const layer = floatsRef.current;
+    if (!earned || !world || !layer) return;
+    const at = scenes.get(world)?.chars.find((c) => c.id === earned.by);
+    const el = document.createElement('div');
+    el.className = 'scene-float';
+    el.textContent = `+$${Math.round(earned.amount).toLocaleString('en-US')}`;
+    el.style.left = `${at ? world.x + at.x * world.scale.x : layer.clientWidth / 2}px`;
+    el.style.top = `${at ? world.y + (at.y - 60) * world.scale.y : layer.clientHeight / 2}px`;
+    el.addEventListener('animationend', () => el.remove());
+    layer.appendChild(el);
+  }, [earned]);
+
+  const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const world = worldRef.current;
+    const built = world && scenes.get(world);
+    if (!world || !built || (!onTile && !onDecor && !onPerson)) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left - world.x) / world.scale.x;
+    const y = (e.clientY - box.top - world.y) / world.scale.y;
+
+    if (placing) {
+      const { gx, gy } = screenToIso(x, y);
+      for (const room of built.rooms) {
+        const cx = Math.round(gx - room.ox);
+        const cy = Math.round(gy);
+        if (cx >= 0 && cy >= 0 && cx < room.grid && cy < room.grid) {
+          onTile?.(room.id, cx, cy);
+          return;
+        }
+      }
+      return;
+    }
+    const caller = built.chars
+      .filter((c) => c.bubble.visible && Math.abs(x - c.x) < 20 && y < c.y + 4 && y > c.bubble.y - 30)
+      .sort((a, b) => b.sprite.zIndex - a.sprite.zIndex)[0];
+    if (caller) {
+      onPerson?.(caller.id);
+      return;
+    }
+    // Front-most sprite under the finger, with a little slack for small items.
+    const hit = built.decor
+      .filter(({ box: b }) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4)
+      .sort((a, b) => b.sprite.zIndex - a.sprite.zIndex)[0];
+    onDecor?.(hit?.id ?? null);
+  };
+
   return (
-    <div
-      ref={hostRef}
-      style={{
-        width: '100%',
-        height: '100%',
-        minHeight: 320,
-        borderRadius: 2,
-        overflow: 'hidden',
-        imageRendering: 'pixelated',
-      }}
-    />
+    <div className="scene-canvas" onClick={onTap}>
+      <div ref={hostRef} className="scene-canvas-host" />
+      <div ref={floatsRef} className="scene-floats" aria-hidden />
+    </div>
   );
 }
 
+type Tile = [number, number];
+
 type CharNode = {
   sprite: Sprite;
-  deskSpr: Sprite | null;
-  empId: string;
-  role: RoleId;
-  deskIndex: number;
-  homeX: number;
-  homeY: number;
-  workX: number;
-  workY: number;
+  bar: Graphics;
+  barValue: number;
+  stress: Sprite;
+  bubble: Sprite;
+  id: string;
+  seat: Point;
+  seatZ: number;
+  /** Tile next to the chair where one sits down and gets up. */
+  door: Tile;
+  tile: Tile;
+  path: Tile[];
+  goal: 'seat' | 'walk';
+  seated: boolean;
   x: number;
   y: number;
-  tx: number;
-  ty: number;
-  walking: boolean;
-  nextWander: number;
+  walked: number;
+  back: boolean;
+  flip: boolean;
+  nextMove: number;
+  blinkAt: number;
   roomOx: number;
-  roomOy: number;
   grid: number;
+  blocked: Set<string>;
 };
 
-const runtimeChars = new WeakMap<Container, CharNode[]>();
+type Prop = { sprite: Sprite; key: string };
+
+type Scene = {
+  chars: CharNode[];
+  props: Prop[];
+  decor: { id: string; sprite: Sprite; box: { x: number; y: number; w: number; h: number } }[];
+  rooms: { id: string; ox: number; grid: number }[];
+};
+
+const scenes = new WeakMap<Container, Scene>();
 
 function randRange(a: number, b: number): number {
   return a + Math.random() * (b - a);
 }
 
-function randomWanderScreen(c: CharNode): { x: number; y: number } {
-  const margin = 1.2;
-  const gx = c.roomOx + margin + Math.random() * (c.grid - margin * 2);
-  const gy = c.roomOy + margin + Math.random() * (c.grid - margin * 2);
-  const p = isoToScreen(gx, gy);
-  const jitter = (c.deskIndex % 5) * 3;
-  return { x: p.x + jitter, y: p.y + (jitter % 7) };
-}
-
-function paint(
-  world: Container,
-  textures: Record<string, Texture>,
-  state: GameState,
-  anim: number,
-  viewW: number,
-  viewH: number,
-  rebuild: boolean,
-  deltaMs: number,
-) {
-  if (rebuild) {
-    const prevById = new Map((runtimeChars.get(world) ?? []).map((c) => [c.empId, c]));
-    world.removeChildren();
-
-    const v = ASSET_V;
-    const floorTex = textures[`/assets/tiles/tile_t1_sm.png?v=${v}`];
-    const deskTex = textures[`/assets/furniture/desk_sm.png?v=${v}`];
-    const plantTex = textures[`/assets/furniture/plant_sm.png?v=${v}`];
-    const coffeeTex = textures[`/assets/furniture/coffee_sm.png?v=${v}`];
-
-    // Walls → floor → furniture (sorted) → characters (always above furniture).
-    const wallLayer = new Container();
-    const floorLayer = new Container();
-    const propLayer = new Container();
-    const spriteLayer = new Container();
-    world.addChild(wallLayer, floorLayer, propLayer, spriteLayer);
-
-    type DrawItem = { z: number; node: Sprite };
-    const props: DrawItem[] = [];
-    const chars: CharNode[] = [];
-    const roomGapX = 14;
-    const floorAnchorY = 10 / TILE_SPRITE_H;
-    const now = performance.now();
-
-    state.rooms.forEach((room, roomIndex) => {
-      const ox = roomIndex * roomGapX;
-      const oy = 0;
-      const grid = 8 + Math.min(4, Math.floor(room.desks.length / 3));
-
-      wallLayer.addChild(buildRoomWalls(ox, oy, grid));
-
-      if (floorTex) {
-        for (let y = 0; y < grid; y++) {
-          for (let x = 0; x < grid; x++) {
-            const { x: sx, y: sy } = isoToScreen(ox + x, oy + y);
-            const spr = new Sprite(floorTex);
-            spr.anchor.set(0.5, floorAnchorY);
-            spr.width = TILE_W;
-            spr.height = TILE_SPRITE_H;
-            spr.x = sx;
-            spr.y = sy;
-            spr.roundPixels = true;
-            spr.zIndex = depthZ(ox + x, oy + y);
-            floorLayer.addChild(spr);
-          }
-        }
+function buildHighlights(v: View, room: { id: string; ox: number; grid: number }): Graphics {
+  const g = new Graphics();
+  if (!v.placing) return g;
+  for (let y = 0; y < room.grid; y++) {
+    for (let x = 0; x < room.grid; x++) {
+      if (!v.placing.allowed(room.id, x, y)) continue;
+      const p = isoToScreen(room.ox + x, y);
+      // Drawn in pixel rows, so the marker sits on the same grid as the floor.
+      for (let r = -9; r < 9; r++) {
+        const w = 2 * Math.min(r + 10, 9 - r);
+        g.rect(p.x - w, p.y + r, w * 2, 1);
       }
-
-      room.desks.forEach((desk, di) => {
-        const slot = deskSlot(di);
-        const gx = ox + slot.gx;
-        const gy = oy + slot.gy;
-        const screen = isoToScreen(gx, gy);
-
-        let deskSpr: Sprite | null = null;
-        if (deskTex) {
-          deskSpr = new Sprite(deskTex);
-          deskSpr.anchor.set(0.5, 0.82);
-          deskSpr.x = screen.x;
-          deskSpr.y = screen.y + 4;
-          const deskH = 52;
-          if (deskSpr.texture.height > 0) {
-            deskSpr.scale.set(deskH / deskSpr.texture.height);
-          }
-          deskSpr.roundPixels = true;
-          props.push({ z: depthZ(gx + 0.2, gy + 0.55, 1), node: deskSpr });
-        }
-
-        const emp = state.employees.find((e) => e.id === desk.employeeId);
-        if (emp) {
-          const seat = seatOffset(gx, gy);
-          const work = workSeatOffset(gx, gy);
-          const seatScreen = isoToScreen(seat.gx, seat.gy);
-          const workScreen = isoToScreen(work.gx, work.gy);
-          const homeX = seatScreen.x;
-          const homeY = seatScreen.y + 2;
-          const workX = workScreen.x;
-          const workY = workScreen.y + 2;
-          const role = fallbackRole(emp.role);
-          const tex =
-            textures[charUrl(role, 'idle')] ?? textures[charUrl('dev', 'idle')];
-          if (tex) {
-            const prev = prevById.get(emp.id);
-            const char = new Sprite(tex);
-            char.anchor.set(0.5, 1);
-            char.scale.set(0.92);
-            char.roundPixels = true;
-            const meta: CharNode = {
-              sprite: char,
-              deskSpr,
-              empId: emp.id,
-              role,
-              deskIndex: di,
-              homeX,
-              homeY,
-              workX,
-              workY,
-              x: prev?.x ?? homeX,
-              y: prev?.y ?? homeY,
-              tx: prev?.tx ?? homeX,
-              ty: prev?.ty ?? homeY,
-              walking: prev?.walking ?? false,
-              nextWander: prev?.nextWander ?? now + randRange(800, 2200),
-              roomOx: ox,
-              roomOy: oy,
-              grid,
-            };
-            char.x = meta.x;
-            char.y = meta.y;
-            chars.push(meta);
-            spriteLayer.addChild(char);
-          }
-        }
-      });
-
-      if (roomIndex === 0) {
-        if (plantTex) {
-          const slot = plantPropSlot(grid);
-          const pgx = ox + slot.gx;
-          const pgy = oy + slot.gy;
-          const p = isoToScreen(pgx, pgy);
-          const plant = new Sprite(plantTex);
-          plant.anchor.set(0.5, 1);
-          plant.x = p.x;
-          plant.y = p.y;
-          if (plant.texture.height > 0) {
-            plant.scale.set(48 / plant.texture.height);
-          }
-          plant.roundPixels = true;
-          props.push({ z: depthZ(pgx, pgy, 2), node: plant });
-        }
-        if (coffeeTex) {
-          const slot = coffeePropSlot(grid);
-          const cgx = ox + slot.gx;
-          const cgy = oy + slot.gy;
-          const p = isoToScreen(cgx, cgy);
-          const coffee = new Sprite(coffeeTex);
-          coffee.anchor.set(0.5, 1);
-          coffee.x = p.x;
-          coffee.y = p.y;
-          if (coffee.texture.height > 0) {
-            coffee.scale.set(52 / coffee.texture.height);
-          }
-          coffee.roundPixels = true;
-          props.push({ z: depthZ(cgx, cgy, 2), node: coffee });
-        }
-      }
-    });
-
-    floorLayer.sortableChildren = true;
-    props.sort((a, b) => a.z - b.z);
-    for (const it of props) propLayer.addChild(it.node);
-    runtimeChars.set(world, chars);
-
-    const bounds = world.getLocalBounds();
-    if (bounds.width > 0 && bounds.height > 0) {
-      world.x = viewW / 2 - (bounds.x + bounds.width / 2);
-      world.y = Math.max(24, viewH / 2 - (bounds.y + bounds.height / 2) - 20);
+      g.fill({ color: 0x0351ff, alpha: 0.42 });
     }
   }
+  return g;
+}
 
-  const chars = runtimeChars.get(world) ?? [];
+function build(
+  world: Container,
+  textures: PixelTextures,
+  v: View,
+  viewW: number,
+  viewH: number,
+  resolution: number,
+) {
+  const prevById = new Map((scenes.get(world)?.chars ?? []).map((c) => [c.id, c]));
+  for (const child of world.removeChildren()) child.destroy({ children: true });
+
+  const shells = new Container();
+  const highlights = new Container();
+  const things = new Container();
+  things.sortableChildren = true;
+  world.addChild(shells, highlights, things);
+
+  const scene: Scene = { chars: [], props: [], decor: [], rooms: [] };
+  const now = performance.now();
+  const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+
+  /** Sprite whose origin is the back corner of a tile; depth is its footprint centre. */
+  const prop = (parent: Container, key: string, gx: number, gy: number, depth: number) => {
+    const { ox, oy, w, h } = spriteBox(key);
+    const at = tileCorner(gx, gy);
+    const sprite = new Sprite();
+    sprite.position.set(at.x - ox, at.y - oy);
+    sprite.zIndex = at.y + depth;
+    parent.addChild(sprite);
+    scene.props.push({ sprite, key });
+    return { sprite, box: { x: at.x - ox, y: at.y - oy, w, h } };
+  };
+
+  const visible = v.scene.rooms
+    .map((room, index) => ({ room, index }))
+    .filter(({ index }) => v.focusRoom == null || index === v.focusRoom);
+
+  visible.forEach(({ room, index }, i) => {
+    const ox = i * ROOM_GAP_X;
+    const grid = roomGridSize(room.desks.length);
+    const info = { id: room.id, ox, grid };
+    scene.rooms.push(info);
+
+    const { box } = prop(shells, `rooms/t${v.tier}_${grid}`, ox, 0, 0);
+    bounds.x0 = Math.min(bounds.x0, box.x);
+    bounds.y0 = Math.min(bounds.y0, box.y);
+    bounds.x1 = Math.max(bounds.x1, box.x + box.w);
+    bounds.y1 = Math.max(bounds.y1, box.y + box.h);
+    highlights.addChild(buildHighlights(v, info));
+
+    const blocked = new Set<string>();
+    const put = (kind: DecorKind, gx: number, gy: number) => {
+      const { w, h } = DECOR[kind];
+      for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) blocked.add(`${x}:${y}`);
+      return prop(things, decorKey(kind), ox + gx, gy, (w + h) * 6);
+    };
+    for (const item of room.decor) {
+      const placed = put(item.kind, item.gx, item.gy);
+      if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.45;
+      scene.decor.push({ id: item.id, ...placed });
+    }
+
+    room.desks.forEach((_, di) => {
+      const { gx, gy } = deskSlot(di);
+      blocked.add(`${gx}:${gy}`).add(`${gx + 1}:${gy}`);
+      prop(things, `decor/chair${(di + index) % CHAIR_LOOKS}`, ox + gx, gy - 1, 14);
+      prop(things, `decor/desk${(di * 5 + index) % DESK_LOOKS}`, ox + gx, gy, 18);
+    });
+
+    room.desks.forEach((id, di) => {
+      if (!id) return;
+      const { gx, gy } = deskSlot(di);
+      const seat = tileCorner(ox + gx, gy - 1, 12, 5, 13);
+      const seen = prevById.get(id);
+      // Switching rooms moves the origin — only keep positions from the same layout.
+      const prev = seen?.roomOx === ox && seen.grid === grid ? seen : undefined;
+      const sprite = new Sprite();
+      sprite.anchor.set(0.5, 1);
+      const bar = new Graphics();
+      bar.zIndex = 1e6;
+      const stress = new Sprite();
+      stress.anchor.set(0.5, 1);
+      stress.zIndex = 1e6;
+      const bubble = new Sprite();
+      bubble.anchor.set(0.5, 1);
+      bubble.zIndex = 1e6 + 1;
+      bubble.visible = false;
+      things.addChild(sprite, bar, stress, bubble);
+      scene.props.push({ sprite: stress, key: 'ui/stress' });
+      const door: Tile = [gx, gy - 1];
+      scene.chars.push({
+        sprite,
+        bar,
+        barValue: -1,
+        stress,
+        bubble,
+        id,
+        seat,
+        seatZ: tileCorner(ox + gx, gy - 1).y + 17,
+        door,
+        tile: prev?.tile ?? door,
+        path: [],
+        goal: prev?.seated === false ? 'walk' : 'seat',
+        seated: prev?.seated ?? true,
+        x: prev?.x ?? seat.x,
+        y: prev?.y ?? seat.y,
+        walked: 0,
+        back: prev?.back ?? false,
+        flip: prev?.flip ?? false,
+        nextMove: prev?.nextMove ?? now + randRange(800, 4000),
+        blinkAt: now + randRange(500, 4000),
+        roomOx: ox,
+        grid,
+        blocked,
+      });
+    });
+  });
+
+  scenes.set(world, scene);
+
+  // Fit the building into whatever space the layout gives us; snap to whole device pixels
+  // per sprite pixel when that costs little size.
+  const w = bounds.x1 - bounds.x0;
+  const h = bounds.y1 - bounds.y0;
+  const room = viewH - v.topInset;
+  const fit = Math.min(3, (viewW - 8) / w, (room - 12) / h) * resolution;
+  const whole = Math.floor(fit);
+  const scale = Math.max(0.05, whole >= 1 && whole / fit > 0.93 ? whole : fit) / resolution;
+  const snap = (n: number) => Math.round(n * resolution) / resolution;
+  world.scale.set(scale);
+  world.position.set(
+    snap(viewW / 2 - (bounds.x0 + w / 2) * scale),
+    snap(v.topInset + room / 2 - (bounds.y0 + h / 2) * scale),
+  );
+}
+
+function percent(p: ScenePerson['progress']): number {
+  if (p == null) return -1;
+  const value = typeof p === 'number' ? p : ((Date.now() - p.from) / (p.to - p.from)) * 100;
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function sendTo(c: CharNode, goal: CharNode['goal'], to: Tile) {
+  if (c.seated) {
+    c.seated = false;
+    c.tile = c.door;
+    const p = isoToScreen(c.roomOx + c.door[0], c.door[1]);
+    c.x = p.x;
+    c.y = p.y;
+  }
+  c.goal = goal;
+  c.path = findPath(c.grid, c.blocked, c.tile, to);
+  // Walled in by furniture: rather teleport to the chair than stand there forever.
+  if (goal === 'seat' && c.path.length === 0) c.tile = to;
+}
+
+function animate(
+  world: Container,
+  textures: PixelTextures,
+  people: ScenePerson[],
+  deltaMs: number,
+) {
+  const scene = scenes.get(world);
+  if (!scene) return;
   const now = performance.now();
   const stepScale = Math.min(2.5, deltaMs / 16.67);
 
-  for (const c of chars) {
-    const emp = state.employees.find((e) => e.id === c.empId);
-    if (!emp) continue;
+  for (const p of scene.props) {
+    const tex = textures.sprite(p.key);
+    if (tex && p.sprite.texture !== tex) p.sprite.texture = tex;
+  }
 
-    const bakesDesk = WORK_BAKES_DESK.has(c.role);
-    if (emp.status === 'working') {
-      c.tx = bakesDesk ? c.workX : c.homeX;
-      c.ty = bakesDesk ? c.workY : c.homeY;
-    } else if (now > c.nextWander) {
-      if (Math.random() < 0.35) {
-        c.tx = c.homeX + randRange(-4, 4);
-        c.ty = c.homeY + randRange(-2, 4);
+  for (const c of scene.chars) {
+    const person = people.find((p) => p.id === c.id);
+    if (!person) continue;
+    const { busy, tired } = person;
+
+    if (busy) {
+      if (!c.seated && c.goal !== 'seat') sendTo(c, 'seat', c.door);
+    } else if (now > c.nextMove && c.path.length === 0) {
+      c.nextMove = now + randRange(3500, 9000);
+      if (Math.random() < 0.4) {
+        if (!c.seated) sendTo(c, 'seat', c.door);
       } else {
-        const t = randomWanderScreen(c);
-        c.tx = t.x;
-        c.ty = t.y;
+        const free: Tile[] = [];
+        for (let x = 0; x < c.grid; x++) {
+          for (let y = 0; y < c.grid; y++) if (!c.blocked.has(`${x}:${y}`)) free.push([x, y]);
+        }
+        const to = free[Math.floor(Math.random() * free.length)];
+        if (to) sendTo(c, 'walk', to);
       }
-      c.nextWander = now + randRange(2800, 6000);
     }
 
-    const dx = c.tx - c.x;
-    const dy = c.ty - c.y;
-    const dist = Math.hypot(dx, dy);
-    const speed = (emp.status === 'working' ? 0.55 : 0.38) * stepScale;
-    if (dist > 1.4) {
-      c.x += (dx / dist) * speed;
-      c.y += (dy / dist) * speed;
-      c.walking = true;
-    } else {
-      c.x = c.tx;
-      c.y = c.ty;
-      c.walking = false;
+    let walking = false;
+    const next = c.path[0];
+    if (next) {
+      const to = isoToScreen(c.roomOx + next[0], next[1]);
+      const dx = to.x - c.x;
+      const dy = to.y - c.y;
+      const dist = Math.hypot(dx, dy);
+      const speed = (busy ? 1.2 : tired ? 0.35 : 0.6) * stepScale;
+      if (dist <= speed) {
+        c.x = to.x;
+        c.y = to.y;
+        c.tile = next;
+        c.path.shift();
+      } else {
+        c.x += (dx / dist) * speed;
+        c.y += (dy / dist) * speed;
+        c.back = dy < -0.01;
+        c.flip = dx < 0;
+      }
+      c.walked += speed;
+      walking = true;
+    } else if (!c.seated && c.goal === 'seat') {
+      c.seated = true;
+      c.x = c.seat.x;
+      c.y = c.seat.y;
+      c.back = false;
+      c.flip = false;
+    } else if (!c.seated) {
+      c.back = false;
     }
-    c.sprite.x = Math.round(c.x);
-    c.sprite.y = Math.round(c.y);
 
-    if (c.deskSpr) {
-      // Sales work sprite already has chair + laptop — hide the empty furniture desk.
-      c.deskSpr.visible = !(emp.status === 'working' && bakesDesk && !c.walking);
-    }
+    if (now > c.blinkAt + 140) c.blinkAt = now + randRange(1800, 5000);
+    const typing = person.progress != null && c.seated ? Math.floor(now / 180) % 2 : 0;
+    let frame: PersonFrame;
+    if (walking) frame = `${c.back ? 'back' : 'walk'}${Math.floor(c.walked / 7) % 4}` as PersonFrame;
+    else if (c.seated) frame = `${tired ? 'sitTired' : 'sit'}${typing}` as PersonFrame;
+    else frame = tired ? 'tired' : now > c.blinkAt ? 'blink' : 'idle';
 
-    let kind: FrameKind = 'idle';
-    if (emp.status === 'working' && !c.walking) {
-      kind = Math.floor(anim) % 2 === 0 ? 'work0' : 'work1';
-    } else if (c.walking) {
-      kind = (['walk0', 'walk1', 'walk2', 'walk3'] as const)[Math.floor(anim + c.deskIndex) % 4]!;
-    }
-    const tex =
-      textures[charUrl(c.role, kind)] ??
-      textures[charUrl(c.role, 'idle')] ??
-      textures[charUrl('dev', 'idle')];
+    const tex = textures.person(person.role, person.name)?.[frame];
     if (tex && c.sprite.texture !== tex) c.sprite.texture = tex;
+    c.sprite.scale.x = c.flip ? -1 : 1;
+    c.sprite.position.set(Math.round(c.x), Math.round(c.y));
+    c.sprite.zIndex = c.seated ? c.seatZ : c.y;
+
+    const top = c.sprite.y - (c.seated ? 33 : 48);
+    const progress = c.seated ? percent(person.progress) : -1;
+    c.bar.position.set(c.sprite.x, top - 6);
+    if (progress !== c.barValue) {
+      c.barValue = progress;
+      c.bar.clear();
+      if (progress >= 0) {
+        c.bar.rect(-13, 0, 26, 6).fill({ color: 0x2b2146 });
+        c.bar.rect(-12, 1, 24, 4).fill({ color: 0xfff6df });
+        c.bar.rect(-12, 1, Math.max(1, Math.round(24 * (progress / 100))), 4).fill({ color: 0x0351ff });
+      }
+    }
+    const hop = Math.floor(now / 400) % 2;
+    const bubble = person.bubble && textures.sprite(`ui/bubble_${person.bubble}`);
+    c.bubble.visible = !!bubble;
+    if (bubble) {
+      c.bubble.texture = bubble;
+      c.bubble.position.set(c.sprite.x, top + 4 - hop * 2);
+    }
+    c.stress.visible = tired && !bubble;
+    c.stress.position.set(c.sprite.x, top - (progress >= 0 ? 8 : 1) - hop);
   }
 }

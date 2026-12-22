@@ -1,0 +1,188 @@
+import type { DomainId, RoleId, SkillTier } from '@/game/decisionLog/types';
+
+/**
+ * Every number of the farm (Free Play). The trainer's economy lives in catalog/balance.ts and
+ * shares nothing with this file. Tuned with scratch bots, not yet with real players.
+ */
+
+export const SEC = 1000;
+export const MIN = 60 * SEC;
+export const HOUR = 60 * MIN;
+
+export const START_MONEY = 400;
+/** Being away longer than this earns a "while you were away" summary. */
+export const AWAY_MS = 3 * MIN;
+
+export type ProjectKind = 'card' | 'landing' | 'bot' | 'brand' | 'shop' | 'app';
+export type Goods = { design: number; code: number };
+
+export interface ProjectSpec {
+  /** Who has to be free to start it, one entry per person. */
+  crew: ('dev' | 'designer')[];
+  ms: number;
+  price: number;
+  xp: number;
+  gives: Goods;
+  level: number;
+  energy: number;
+}
+
+export const PROJECTS: Record<ProjectKind, ProjectSpec> = {
+  card: { crew: ['designer'], ms: 45 * SEC, price: 60, xp: 6, gives: { design: 1, code: 0 }, level: 1, energy: 3 },
+  landing: { crew: ['dev'], ms: 5 * MIN, price: 150, xp: 14, gives: { design: 0, code: 2 }, level: 1, energy: 6 },
+  bot: { crew: ['dev'], ms: 30 * MIN, price: 400, xp: 34, gives: { design: 0, code: 5 }, level: 3, energy: 12 },
+  brand: { crew: ['designer'], ms: 2 * HOUR, price: 900, xp: 70, gives: { design: 9, code: 0 }, level: 4, energy: 22 },
+  shop: { crew: ['dev', 'designer'], ms: 4 * HOUR, price: 2_400, xp: 150, gives: { design: 7, code: 8 }, level: 6, energy: 32 },
+  app: { crew: ['dev', 'dev', 'designer'], ms: 8 * HOUR, price: 5_600, xp: 300, gives: { design: 10, code: 18 }, level: 9, energy: 45 },
+};
+export const PROJECT_KINDS = Object.keys(PROJECTS) as ProjectKind[];
+
+export const FARM_DOMAINS: DomainId[] = ['ecommerce', 'fintech', 'healthtech', 'gaming'];
+
+/** Per tier: how long work takes, chance to close a deal, chance of bugs, share of the price they keep. */
+export const TIER: Record<
+  SkillTier,
+  { time: number; close: number; bugs: number; share: number; commission: number; hire: number }
+> = {
+  junior: { time: 1, close: 0.65, bugs: 0.35, share: 0.15, commission: 0.05, hire: 1 },
+  middle: { time: 0.8, close: 0.82, bugs: 0.15, share: 0.2, commission: 0.07, hire: 3 },
+  senior: { time: 0.65, close: 0.95, bugs: 0.05, share: 0.25, commission: 0.1, hire: 8 },
+};
+/** Working in a familiar industry. */
+export const MATCH_CLOSE_BONUS = 0.15;
+export const MATCH_BUGS_FACTOR = 0.5;
+/** The first deals always close and ship clean, so nobody starts with bad luck. */
+export const LUCKY_START = 3;
+
+/** A failed round is not the end: the client thinks and the same Sales tries again, `rounds` times in all. */
+export const DEAL = { share: 0.15, min: 12 * SEC, max: 45 * MIN, energy: 3, rounds: 3 };
+export const INVOICE = { share: 0.1, min: 10 * SEC, max: 30 * MIN };
+
+export const LEADS = { every: 4 * MIN, base: 3, perLevel: 0.5, max: 12 };
+export const CANDIDATES = { count: 4, every: 3 * HOUR, refreshCost: 40, middleLevel: 5, seniorLevel: 10 };
+export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5, comfortMax: 0.6 };
+export const COFFEE = { cost: 25, energy: 30, every: 2 * HOUR };
+
+export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number; cost: number; ms: number }>> = {
+  junior: { to: 'middle', tasks: 6, cost: 700, ms: 2 * HOUR },
+  middle: { to: 'senior', tasks: 30, cost: 4_500, ms: 8 * HOUR },
+};
+
+export const HIRE_COST: Record<RoleId, number> = {
+  sales: 200,
+  designer: 220,
+  dev: 260,
+  lead_gen: 700,
+  hr: 800,
+  marketer: 900,
+  accountant: 900,
+  recruiter: 1_000,
+  team_lead: 1_600,
+};
+export const ROLE_LEVEL: Record<RoleId, number> = {
+  sales: 1,
+  designer: 1,
+  dev: 1,
+  lead_gen: 3,
+  hr: 4,
+  marketer: 5,
+  accountant: 6,
+  recruiter: 7,
+  team_lead: 8,
+};
+/** Support roles help everyone from their desk; only the strongest of each role counts. */
+export const SUPPORT: Partial<Record<RoleId, Record<SkillTier, number>>> = {
+  /** Leads arrive faster. */
+  lead_gen: { junior: 0.2, middle: 0.35, senior: 0.5 },
+  /** Energy comes back faster. */
+  hr: { junior: 0.2, middle: 0.35, senior: 0.5 },
+  /** Projects pay more. */
+  marketer: { junior: 0.06, middle: 0.1, senior: 0.15 },
+  /** Clients pay sooner. */
+  accountant: { junior: 0.3, middle: 0.5, senior: 0.7 },
+  /** Hiring costs less. */
+  recruiter: { junior: 0.1, middle: 0.2, senior: 0.3 },
+  /** Projects take less time. */
+  team_lead: { junior: 0.08, middle: 0.12, senior: 0.18 },
+};
+
+export const DESKS_PER_ROOM = 12;
+export const ROOM = { max: 4, level: [0, 10, 16, 22], cost: [0, 18_000, 90_000, 300_000], desks: 3 };
+export const deskCost = (owned: number) => Math.round((250 * (owned - 2) ** 1.5 + 3 * (owned - 2) ** 3) / 10) * 10;
+export const deskCap = (level: number) => 3 + level;
+
+/** Total experience needed to reach a level. */
+export const xpFor = (level: number) => Math.round(12 * (level - 1) ** 2 + 0.35 * (level - 1) ** 4);
+export const levelReward = (level: number) => 50 * level;
+export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level >= 6 ? 2 : 1);
+
+export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
+export const CLIENTS = ['cafe', 'university', 'hosting', 'studio', 'fund'] as const;
+export type ClientId = (typeof CLIENTS)[number];
+
+export type DecorKind =
+  | 'flowers'
+  | 'plant'
+  | 'tree'
+  | 'cooler'
+  | 'coffee'
+  | 'bookshelf'
+  | 'sofa'
+  | 'server'
+  | 'arcade'
+  | 'conference';
+
+/** Footprint is in tiles. Sprites share the kind's name. */
+export const DECOR: Record<DecorKind, { cost: number; comfort: number; w: number; h: number }> = {
+  flowers: { cost: 100, comfort: 1, w: 1, h: 1 },
+  plant: { cost: 250, comfort: 2, w: 1, h: 1 },
+  tree: { cost: 500, comfort: 3, w: 1, h: 1 },
+  cooler: { cost: 800, comfort: 4, w: 1, h: 1 },
+  coffee: { cost: 1_300, comfort: 6, w: 1, h: 1 },
+  bookshelf: { cost: 1_600, comfort: 6, w: 1, h: 1 },
+  sofa: { cost: 2_400, comfort: 8, w: 2, h: 1 },
+  server: { cost: 3_000, comfort: 5, w: 1, h: 1 },
+  arcade: { cost: 4_500, comfort: 11, w: 1, h: 1 },
+  conference: { cost: 6_000, comfort: 12, w: 2, h: 2 },
+};
+export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
+export const DECOR_REFUND = 0.5;
+
+export type GoalMetric =
+  | 'won'
+  | 'released'
+  | 'collected'
+  | 'devs'
+  | 'orders'
+  | 'desks'
+  | 'decor'
+  | 'level'
+  | 'trained'
+  | 'team'
+  | 'comfort'
+  | 'apps'
+  | 'rooms';
+
+/** Claimed strictly in order; the first ones double as the tutorial. */
+export const GOALS: { metric: GoalMetric; target: number; reward: number }[] = [
+  { metric: 'won', target: 1, reward: 30 },
+  { metric: 'released', target: 1, reward: 40 },
+  { metric: 'collected', target: 1, reward: 50 },
+  { metric: 'devs', target: 1, reward: 150 },
+  { metric: 'released', target: 5, reward: 200 },
+  { metric: 'orders', target: 1, reward: 250 },
+  { metric: 'desks', target: 4, reward: 200 },
+  { metric: 'decor', target: 3, reward: 200 },
+  { metric: 'level', target: 4, reward: 300 },
+  { metric: 'trained', target: 1, reward: 400 },
+  { metric: 'team', target: 6, reward: 600 },
+  { metric: 'released', target: 40, reward: 800 },
+  { metric: 'comfort', target: 25, reward: 1_000 },
+  { metric: 'level', target: 8, reward: 1_500 },
+  { metric: 'orders', target: 15, reward: 1_500 },
+  { metric: 'apps', target: 1, reward: 2_500 },
+  { metric: 'team', target: 12, reward: 3_000 },
+  { metric: 'rooms', target: 2, reward: 5_000 },
+  { metric: 'comfort', target: 70, reward: 6_000 },
+  { metric: 'level', target: 15, reward: 10_000 },
+];

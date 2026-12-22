@@ -12,7 +12,7 @@ import {
 import {
   DEFAULT_LOCALE,
   type AppLocale,
-  readStoredLocale,
+  initialLocale,
   writeStoredLocale,
 } from '@/i18n/archetypes';
 import { UI_CATALOG, type UiMessages } from '@/i18n/uiCatalog';
@@ -58,8 +58,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const stored = readStoredLocale();
-    if (stored) setLocaleState(stored);
+    setLocaleState(initialLocale());
     setReady(true);
   }, []);
 

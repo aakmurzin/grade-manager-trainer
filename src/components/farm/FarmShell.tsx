@@ -1,0 +1,452 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { Away } from '@/components/farm/FarmApp';
+import { duration, farmScene, unlocksAt } from '@/components/farm/farmUi';
+import {
+  FarmTeamPanel,
+  LeadsPanel,
+  OfficePanel,
+  OrdersPanel,
+  ProjectsPanel,
+} from '@/components/farm/farmPanels';
+import { money } from '@/components/play/format';
+import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
+import { useTopInset } from '@/components/play/useTopInset';
+import {
+  DECOR,
+  levelReward,
+  officeTier,
+  xpFor,
+  type DecorKind,
+  type GoalMetric,
+} from '@/game/farm/catalog';
+import {
+  canPlaceDecor,
+  comfortOf,
+  crewFor,
+  currentGoal,
+  dealOf,
+  decorRefund,
+  heldBy,
+  isFree,
+  levelOf,
+  salesFor,
+  trainingFor,
+  type FarmAction,
+  type FarmState,
+} from '@/game/farm/engine';
+import { GradeLink } from '@/components/GradeLink';
+import { useLocale } from '@/i18n/LocaleProvider';
+import { OfficeCanvas } from '@/render/OfficeCanvas';
+import { pxUrl } from '@/render/pixelArt';
+import type { Earned } from '@/render/scene';
+
+const TABS = ['leads', 'projects', 'orders', 'team', 'office'] as const;
+type Tab = (typeof TABS)[number];
+const TAB_ICON: Record<Tab, string> = {
+  leads: 'nav_sales',
+  projects: 'nav_tasks',
+  orders: 'nav_orders',
+  team: 'nav_team',
+  office: 'nav_build',
+};
+/** Where the current goal gets done. */
+const GOAL_TAB: Record<GoalMetric, Tab> = {
+  won: 'leads',
+  released: 'projects',
+  collected: 'projects',
+  apps: 'projects',
+  level: 'projects',
+  orders: 'orders',
+  devs: 'team',
+  team: 'team',
+  trained: 'team',
+  desks: 'office',
+  decor: 'office',
+  comfort: 'office',
+  rooms: 'office',
+};
+const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
+
+/* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
+export function FarmShell({
+  state,
+  now,
+  act,
+  away,
+  onAwayClose,
+  onRestart,
+}: {
+  state: FarmState;
+  now: number;
+  act: (action: FarmAction) => void;
+  away: Away | null;
+  onAwayClose: () => void;
+  onRestart: () => void;
+}) {
+  const { t, locale } = useLocale();
+  const fmt = (n: number) => money(n, locale);
+  const [tab, setTab] = useState<Tab>('leads');
+  /** Phone only: whether the action sheet is open. The desktop sidebar ignores it. */
+  const [open, setOpen] = useState(true);
+  const [help, setHelp] = useState(false);
+  const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [earned, setEarned] = useState<Earned | null>(null);
+  const { topRef, topInset } = useTopInset();
+  const [focusRoom, setFocusRoom] = useFocusRoom(state.rooms.length);
+
+  const level = levelOf(state);
+  const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
+  const seenLevel = useRef(level);
+  useEffect(() => {
+    const from = seenLevel.current;
+    seenLevel.current = level;
+    if (level > from) setLevelUp((l) => ({ from: l?.from ?? from, to: level }));
+  }, [level]);
+
+  // News pops up for a few seconds; whatever is already there on load is old.
+  const note = state.note;
+  const [toastId, setToastId] = useState<number | null>(null);
+  const seenNote = useRef(note?.id);
+  useEffect(() => {
+    if (!note || note.id === seenNote.current) return;
+    seenNote.current = note.id;
+    setToastId(note.id);
+    const id = window.setTimeout(() => setToastId(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [note]);
+
+  const goal = currentGoal(state);
+  const selected = state.decor.find((d) => d.id === selectedId);
+  const badges: Partial<Record<Tab, number>> = {
+    leads: state.leads.filter((l) => !dealOf(state, l.id) && salesFor(state, l, now).length).length,
+    projects:
+      state.invoices.filter((i) => i.dueAt <= now).length +
+      state.projects.filter(
+        (p) =>
+          p.status === 'done' || (p.status === 'ready' && !crewFor(state, p, now).missing.length),
+      ).length,
+    orders: state.orders.filter(
+      ({ order: o }) =>
+        o && state.goods.design >= o.need.design && state.goods.code >= o.need.code,
+    ).length,
+    team: state.staff.filter((p) => {
+      const step = trainingFor(p);
+      return step?.ready && isFree(state, p) && state.money >= step.cost;
+    }).length,
+  };
+
+  const collect = (invoiceId: string) => {
+    const invoice = state.invoices.find((i) => i.id === invoiceId);
+    if (!invoice || invoice.dueAt > now) return;
+    act({ type: 'COLLECT', invoiceId });
+    setEarned({ id: Date.now(), by: invoice.staffId, amount: invoice.amount });
+  };
+  const tapPerson = (id: string) => {
+    const project = heldBy(state, id);
+    if (project) {
+      act({ type: project.bugs > 0 ? 'FIX_BUG' : 'RELEASE', projectId: project.id });
+      return;
+    }
+    const invoice = state.invoices.find((i) => i.staffId === id && i.dueAt <= now);
+    if (invoice) collect(invoice.id);
+  };
+  const placeAt = (roomId: string, gx: number, gy: number) => {
+    if (!placing || !canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId)) return;
+    if (placing.movingId) {
+      act({ type: 'MOVE_DECOR', id: placing.movingId, roomId, gx, gy });
+      setPlacing(null);
+      return;
+    }
+    act({ type: 'PLACE_DECOR', kind: placing.kind, roomId, gx, gy });
+    // Stay in placement mode while the player can afford another one.
+    if (state.money < DECOR[placing.kind].cost * 2) setPlacing(null);
+  };
+
+  const floor = xpFor(level);
+  const next = xpFor(level + 1);
+  const panel = { state, now, act };
+
+  return (
+    <div className="game farm">
+      <header className="hud">
+        <div className="stat level">
+          <small>{t('farm.hud.level')}</small>
+          <b>{level}</b>
+          <div
+            className="work-progress"
+            title={t('farm.hud.xp', { have: state.xp - floor, need: next - floor })}
+          >
+            <i style={{ width: `${((state.xp - floor) / (next - floor)) * 100}%` }} />
+          </div>
+        </div>
+        <div className="stat">
+          <small>{t('farm.hud.money')}</small>
+          <b style={{ color: 'var(--green-ink)' }}>{fmt(state.money)}</b>
+        </div>
+        {(['design', 'code'] as const).map((g) => (
+          <div key={g} className="stat">
+            <small>{t(`farm.goods.${g}`)}</small>
+            <b className="good">
+              <img className="px" src={pxUrl(`ui/good_${g}`)} alt="" />
+              {state.goods[g]}
+            </b>
+          </div>
+        ))}
+        <div className="stat comfort">
+          <small>{t('farm.hud.comfort')}</small>
+          <b>{comfortOf(state)}</b>
+        </div>
+        <div className="hud-controls">
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-label={t('common.howToPlay')}
+            onClick={() => setHelp(true)}
+          >
+            ?
+          </button>
+          <Link className="btn-ghost" href="/">
+            {t('farm.menu')}
+          </Link>
+        </div>
+      </header>
+
+      {note && toastId === note.id && (
+        <div className="note" role="status">
+          <span>{t(`farm.note.${note.key}`, note.params)}</span>
+        </div>
+      )}
+
+      <section className={`scene tier${officeTier(level)}`} aria-label={t('nav.build')}>
+        {(['c1', 'c2', 'c3'] as const).map((c) => (
+          <div key={c} className={`cloud ${c}`} aria-hidden />
+        ))}
+        <OfficeCanvas
+          scene={farmScene(state, now)}
+          focusRoom={state.rooms.length > 1 ? focusRoom : null}
+          tier={officeTier(level)}
+          placing={
+            placing && {
+              movingId: placing.movingId,
+              allowed: (roomId, gx, gy) =>
+                canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId),
+            }
+          }
+          topInset={topInset}
+          earned={earned}
+          onTile={placeAt}
+          onDecor={setSelectedId}
+          onPerson={tapPerson}
+        />
+        <div className="scene-top" ref={topRef}>
+          {!placing && (
+            <div className="goal">
+              {goal ? (
+                <>
+                  <button
+                    type="button"
+                    className="goal-text"
+                    onClick={() => {
+                      setTab(GOAL_TAB[goal.metric]);
+                      setOpen(true);
+                    }}
+                  >
+                    <small>{t('farm.goal.title')}</small>
+                    <b>{t(`farm.goal.${goal.metric}`, { target: goal.target })}</b>
+                    <div className="work-progress" aria-hidden>
+                      <i style={{ width: `${(goal.value / goal.target) * 100}%` }} />
+                    </div>
+                  </button>
+                  {goal.done ? (
+                    <button
+                      type="button"
+                      className="btn btn-reward"
+                      onClick={() => act({ type: 'CLAIM_GOAL' })}
+                    >
+                      {t('farm.goal.claim', { amount: fmt(goal.reward) })}
+                    </button>
+                  ) : (
+                    <span>+{fmt(goal.reward)}</span>
+                  )}
+                </>
+              ) : (
+                <b>{t('farm.goal.allDone')}</b>
+              )}
+            </div>
+          )}
+          <RoomChips count={state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
+        </div>
+        <div className="scene-bottom">
+          {placing ? (
+            <div className="popup">
+              <span>{t('build.place', { name: t(`decor.${placing.kind}`) })}</span>
+              <button type="button" className="btn" onClick={() => setPlacing(null)}>
+                {t('build.done')}
+              </button>
+            </div>
+          ) : (
+            selected && (
+              <div className="popup">
+                <span>{t(`decor.${selected.kind}`)}</span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setPlacing({ kind: selected.kind, movingId: selected.id });
+                    setSelectedId(null);
+                  }}
+                >
+                  {t('build.move')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    act({ type: 'SELL_DECOR', id: selected.id });
+                    setSelectedId(null);
+                  }}
+                >
+                  {t('build.sell', { amount: fmt(decorRefund(selected.kind)) })}
+                </button>
+              </div>
+            )
+          )}
+        </div>
+      </section>
+
+      <aside className={`side${open && !placing ? ' is-open' : ''}`}>
+        <nav className="nav">
+          {TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id && open ? 'is-active' : undefined}
+              aria-current={tab === id ? 'true' : undefined}
+              onClick={() => {
+                // Second tap on the open tab folds the sheet and gives the office the screen.
+                setOpen(!(open && tab === id && isPhone()));
+                setTab(id);
+                setPlacing(null);
+              }}
+            >
+              <img className="px" src={pxUrl(`ui/${TAB_ICON[id]}`)} alt="" />
+              {t(`farm.tabs.${id}`)}
+              {!!badges[id] && <span className="badge">{badges[id]}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="sheet" key={tab}>
+          {tab === 'leads' && <LeadsPanel {...panel} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} />}
+          {tab === 'orders' && <OrdersPanel {...panel} />}
+          {tab === 'team' && <FarmTeamPanel {...panel} />}
+          {tab === 'office' && (
+            <OfficePanel
+              {...panel}
+              onPickDecor={(kind) => {
+                setSelectedId(null);
+                setPlacing({ kind });
+              }}
+            />
+          )}
+        </div>
+      </aside>
+
+      {away ? (
+        <AwayDialog away={away} state={state} onClose={onAwayClose} />
+      ) : levelUp ? (
+        <div className="overlay" role="dialog" aria-modal="true">
+          <div className="dialog small">
+            <h2>{t('farm.level.title', { level: levelUp.to })}</h2>
+            <p className="money">
+              +
+              {fmt(
+                range(levelUp.from + 1, levelUp.to).reduce((sum, l) => sum + levelReward(l), 0),
+              )}
+            </p>
+            <ul className="plain">
+              {[
+                ...new Set(range(levelUp.from + 1, levelUp.to).flatMap((l) => unlocksAt(t, l))),
+              ].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <button type="button" className="btn block" onClick={() => setLevelUp(null)}>
+              {t('farm.level.ok')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        help && (
+          <div className="overlay" role="dialog" aria-modal="true" onClick={() => setHelp(false)}>
+            <div className="dialog small" onClick={(e) => e.stopPropagation()}>
+              <h2>{t('common.howToPlay')}</h2>
+              <ul className="plain">
+                {['deals', 'projects', 'orders', 'energy', 'offline', 'save'].map((k) => (
+                  <li key={k}>{t(`farm.help.${k}`)}</li>
+                ))}
+              </ul>
+              <button type="button" className="btn block" onClick={() => setHelp(false)}>
+                {t('common.ok')}
+              </button>
+              <GradeLink game="free-play" place="help" compact />
+              <button
+                type="button"
+                className="btn-ghost danger block"
+                style={{ marginTop: 14 }}
+                onClick={() => {
+                  if (!window.confirm(t('farm.restartConfirm'))) return;
+                  seenLevel.current = 1;
+                  setHelp(false);
+                  setPlacing(null);
+                  setTab('leads');
+                  onRestart();
+                }}
+              >
+                {t('farm.restart')}
+              </button>
+            </div>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+const range = (from: number, to: number) =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+
+function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; onClose: () => void }) {
+  const { t, locale } = useLocale();
+  const owed = state.invoices.filter((i) => i.dueAt <= state.now).reduce((n, i) => n + i.amount, 0);
+  return (
+    <div className="overlay" role="dialog" aria-modal="true">
+      <div className="dialog small">
+        <h2>{t('farm.away.title')}</h2>
+        <p className="meta">{t('farm.away.time', { time: duration(t, away.ms) })}</p>
+        <ul className="plain">
+          {(['done', 'won', 'lost', 'trained', 'leads'] as const)
+            .filter((k) => away.news[k] > 0)
+            .map((k) => (
+              <li key={k}>
+                {t(`farm.away.${k}`)} <b>{away.news[k]}</b>
+              </li>
+            ))}
+          {owed > 0 && (
+            <li>
+              {t('farm.away.owed')} <b className="money">{money(owed, locale)}</b>
+            </li>
+          )}
+        </ul>
+        <button type="button" className="btn block" onClick={onClose}>
+          {t('farm.away.ok')}
+        </button>
+        <GradeLink game="free-play" place="welcome-back" compact />
+      </div>
+    </div>
+  );
+}

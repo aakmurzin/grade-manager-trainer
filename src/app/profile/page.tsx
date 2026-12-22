@@ -37,7 +37,7 @@ export default function ProfilePage() {
       <div style={{ marginTop: 16 }}>
         <BrandLogo size="sm" alt={t('home.brand')} />
       </div>
-      <h1 className="pixel" style={{ fontSize: 14, color: 'var(--lblue)', marginTop: 16 }}>
+      <h1 className="heading" style={{ fontSize: 24, color: 'var(--blue)', marginTop: 16 }}>
         {t('profile.title')}
       </h1>
       <div className="panel" style={{ marginTop: 20 }}>

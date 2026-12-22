@@ -1,0 +1,67 @@
+import type { T } from '@/components/play/format';
+import {
+  CANDIDATES,
+  PROJECTS,
+  PROJECT_KINDS,
+  ROLE_LEVEL,
+  ROOM,
+  officeTier,
+} from '@/game/farm/catalog';
+import { heldBy, isTired, type FarmState } from '@/game/farm/engine';
+import type { RoleId } from '@/game';
+import { roleLabel } from '@/components/play/format';
+import type { OfficeScene } from '@/render/scene';
+
+/** 45 s · 4:32 · 1 h 20 m */
+export function duration(t: T, ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  if (s < 60) return `${s} ${t('farm.time.s')}`;
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const m = Math.ceil(s / 60);
+  const rest = m % 60;
+  return `${Math.floor(m / 60)} ${t('farm.time.h')}${rest ? ` ${rest} ${t('farm.time.m')}` : ''}`;
+}
+
+export function farmScene(s: FarmState, now: number): OfficeScene {
+  return {
+    rooms: s.rooms.map((r) => ({
+      id: r.id,
+      desks: Array.from(
+        { length: r.desks },
+        (_, i) => s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id ?? null,
+      ),
+      decor: s.decor.filter((d) => d.roomId === r.id),
+    })),
+    people: s.staff.map((p) => {
+      const held = heldBy(s, p.id);
+      const owed = s.invoices.some((i) => i.staffId === p.id && i.dueAt <= now);
+      return {
+        id: p.id,
+        role: p.role,
+        name: p.name,
+        busy: !!p.task || !!held,
+        tired: isTired(s, p, now),
+        progress: p.task,
+        bubble:
+          held?.crew[0] === p.id ? (held.bugs > 0 ? 'bug' : 'release') : owed ? 'money' : null,
+      };
+    }),
+  };
+}
+
+/** What a new level opens, as short lines. */
+export function unlocksAt(t: T, level: number): string[] {
+  return [
+    ...PROJECT_KINDS.filter((k) => PROJECTS[k].level === level).map((k) =>
+      t('farm.level.project', { name: t(`farm.projects.${k}`) }),
+    ),
+    ...(Object.keys(ROLE_LEVEL) as RoleId[])
+      .filter((r) => ROLE_LEVEL[r] === level)
+      .map((r) => t('farm.level.role', { name: roleLabel(t, r), what: t(`farm.support.${r}`) })),
+    ...(level === CANDIDATES.middleLevel ? [t('farm.level.middle')] : []),
+    ...(level === CANDIDATES.seniorLevel ? [t('farm.level.senior')] : []),
+    ...(ROOM.level.indexOf(level) > 0 ? [t('farm.level.room')] : []),
+    ...(officeTier(level) > officeTier(level - 1) ? [t('farm.level.office')] : []),
+    t('farm.level.desk'),
+  ];
+}

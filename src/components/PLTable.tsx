@@ -32,10 +32,13 @@ export function PLTable({
   history,
   includeTotal,
   light,
+  firstQuarter = 1,
 }: {
   history: QuarterPL[];
   includeTotal?: boolean;
   light?: boolean;
+  /** Number of the first column — Free Play shows a sliding window of quarters. */
+  firstQuarter?: number;
 }) {
   const { t, locale } = useLocale();
   const numLocale = moneyLocale(locale);
@@ -75,7 +78,7 @@ export function PLTable({
   const tdStyle: React.CSSProperties = {
     textAlign: 'right',
     padding: '8px 10px',
-    borderBottom: light ? '1px solid #f3f4f6' : '1px solid rgba(42,61,82,.6)',
+    borderBottom: light ? '1px solid #f3f4f6' : '1px solid var(--border)',
     fontSize: 13,
     fontFamily: 'var(--font-ui)',
   };
@@ -83,7 +86,7 @@ export function PLTable({
     ...tdStyle,
     textAlign: 'left',
     fontWeight: 600,
-    color: light ? '#111827' : '#cfe0f0',
+    color: light ? '#111827' : 'var(--navy)',
   };
 
   const rows: { label: string; getter: (q: QuarterPL) => number; total: number; isPct?: boolean }[] =
@@ -105,7 +108,7 @@ export function PLTable({
             <th style={{ ...thStyle, textAlign: 'left' }}> </th>
             {Array.from({ length: cols }, (_, i) => (
               <th key={i} style={thStyle}>
-                Q{i + 1}
+                Q{i + firstQuarter}
               </th>
             ))}
             {includeTotal && <th style={thStyle}>{t('pl.total')}</th>}

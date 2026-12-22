@@ -20,7 +20,6 @@ export function LocaleSelect({ variant = 'block' }: Props) {
         background: 'var(--panel)',
         color: 'var(--text)',
         border: '2px solid var(--border)',
-        borderRadius: 4,
         padding: '8px 12px',
         fontFamily: 'var(--font-ui)',
         fontSize: 14,
@@ -47,7 +46,7 @@ export function LocaleSelect({ variant = 'block' }: Props) {
           color: 'var(--muted)',
         }}
       >
-        <span className="pixel" style={{ fontSize: 7 }}>
+        <span className="heading" style={{ fontSize: 12 }}>
           {t('common.lang')}
         </span>
         {select}
@@ -57,7 +56,7 @@ export function LocaleSelect({ variant = 'block' }: Props) {
 
   return (
     <div>
-      <h2 className="pixel" style={{ fontSize: 9, marginTop: 28 }}>
+      <h2 className="heading" style={{ fontSize: 14, marginTop: 28 }}>
         {t('common.language').toUpperCase()}
       </h2>
       <div style={{ marginTop: 12 }}>{select}</div>

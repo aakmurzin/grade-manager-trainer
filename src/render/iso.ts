@@ -1,47 +1,57 @@
 export const TILE_W = 48;
 export const TILE_H = 24;
-/** Drawn tile bitmap height (top face + side thickness). */
-export const TILE_SPRITE_H = 32;
+/** Drawing units per tile, same as `U` in scripts/art/lib.mjs. */
+const UNITS = 12;
 
-export function isoToScreen(gx: number, gy: number): { x: number; y: number } {
+export type Point = { x: number; y: number };
+
+/** Centre of a tile. */
+export function isoToScreen(gx: number, gy: number): Point {
   return {
     x: (gx - gy) * (TILE_W / 2),
     y: (gx + gy) * (TILE_H / 2),
   };
 }
 
-export function depthZ(gx: number, gy: number, bias = 0): number {
-  return (gx + gy) * 20 + bias;
+export function screenToIso(x: number, y: number): { gx: number; gy: number } {
+  const a = x / (TILE_W / 2);
+  const b = y / (TILE_H / 2);
+  return { gx: (a + b) / 2, gy: (b - a) / 2 };
 }
 
-/** Desk grid slots inside a room (local room coords). */
-export function deskSlot(index: number, cols = 3): { gx: number; gy: number } {
-  const c = index % cols;
-  const r = Math.floor(index / cols);
-  // Keep clear of SW coffee + NW plant props; spacing so sprites don't overlap.
-  return { gx: 3.1 + c * 2.85, gy: 2.7 + r * 3.25 };
+/** Back corner of a tile (where sprites have their origin), shifted by drawing units. */
+export function tileCorner(gx: number, gy: number, a = 0, b = 0, z = 0): Point {
+  const p = isoToScreen(gx - 0.5 + a / UNITS, gy - 0.5 + b / UNITS);
+  return { x: p.x, y: p.y - z };
 }
 
-/** Decor props in room 0 — corners desks never use. */
-export function coffeePropSlot(grid: number): { gx: number; gy: number } {
-  // Deep SW tip — away from desk column 0 / row 1+
-  return { gx: 1.05, gy: grid - 1.15 };
-}
-
-export function plantPropSlot(_grid: number): { gx: number; gy: number } {
-  // Deep NW tip — away from east desk column
-  return { gx: 1.0, gy: 1.0 };
-}
-
-export function seatOffset(gx: number, gy: number): { gx: number; gy: number } {
-  // Feet just in front of the desk toward the camera (arcade prototype)
-  return { gx: gx + 0.08, gy: gy + 0.72 };
-}
-
-/**
- * Seat for work sprites that already bake a chair + laptop desk (sales).
- * Sit into the furniture footprint so we don't get a second empty desk beside them.
- */
-export function workSeatOffset(gx: number, gy: number): { gx: number; gy: number } {
-  return { gx: gx + 0.12, gy: gy + 0.28 };
+/** Shortest walk over free tiles, without the starting one. Empty when there is no way. */
+export function findPath(
+  grid: number,
+  blocked: ReadonlySet<string>,
+  from: [number, number],
+  to: [number, number],
+): [number, number][] {
+  const id = (x: number, y: number) => `${x}:${y}`;
+  const prev = new Map<string, [number, number] | null>([[id(...from), null]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++) {
+    const [x, y] = queue[i]!;
+    if (x === to[0] && y === to[1]) {
+      const path: [number, number][] = [];
+      for (let at: [number, number] | null = [x, y]; at; at = prev.get(id(...at)) ?? null) {
+        path.unshift(at);
+      }
+      return path.slice(1);
+    }
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+      const next: [number, number] = [x + dx, y + dy];
+      const key = id(...next);
+      if (next[0] < 0 || next[1] < 0 || next[0] >= grid || next[1] >= grid) continue;
+      if (prev.has(key) || blocked.has(key)) continue;
+      prev.set(key, [x, y]);
+      queue.push(next);
+    }
+  }
+  return [];
 }

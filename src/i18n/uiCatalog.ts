@@ -1,4 +1,6 @@
 import type { AppLocale } from '@/i18n/archetypes';
+import { UI_ES } from '@/i18n/es';
+import { FARM_EN, FARM_RU, FARM_UA } from '@/i18n/farmCatalog';
 
 type DeepStringify<T> = {
   [K in keyof T]: T[K] extends string ? string : DeepStringify<T[K]>;
@@ -8,6 +10,55 @@ type DeepStringify<T> = {
 export type UiMessages = DeepStringify<typeof UI_EN>;
 
 const UI_EN = {
+  farm: FARM_EN,
+  grade: {
+    title: 'Now try it with your real company',
+    body: 'Grade shows a live P&L by project, person and margin, together with CRM, projects and HR for agencies and IT companies.',
+    short: 'Run a real company? See its numbers live in Grade.',
+    open: 'See Grade on grade.app →',
+  },
+  mode: {
+    trainer: 'Trainer',
+    free: 'Free Play',
+    trainerHint: '4 quarters, honest P&L and a Manager Report at the end.',
+    freeHint: 'Grow your own IT company in real time. Projects keep going even while the game is closed.',
+    playTrainer: 'Play the trainer',
+    playFree: 'Free Play',
+  },
+  nav: {
+    recruit: 'Hire',
+    sales: 'Deals',
+    tasks: 'Projects',
+    team: 'Team',
+    build: 'Office',
+  },
+  build: {
+    space: 'Desks and rooms',
+    room: 'Room {n}',
+    desk: 'New desk',
+    desks: '{have} of {cap} desks',
+    newRoom: 'New room',
+    all: 'All',
+    decor: 'Furniture and comfort',
+    comfort: 'comfort',
+    place: 'Tap a highlighted tile: {name}',
+    done: 'Done',
+    move: 'Move',
+    sell: 'Sell +{amount}',
+    close: 'Close',
+  },
+  decor: {
+    flowers: 'Flowers',
+    plant: 'Monstera',
+    tree: 'Tree',
+    cooler: 'Water cooler',
+    coffee: 'Coffee point',
+    bookshelf: 'Bookshelf',
+    sofa: 'Sofa',
+    server: 'Server rack',
+    arcade: 'Arcade machine',
+    conference: 'Meeting table',
+  },
   common: {
     home: 'Home',
     backHome: '← Home',
@@ -113,6 +164,7 @@ const UI_EN = {
     hireCooldown: 'Hire cooldown: {list}',
     reroll: 'REROLL',
     hire: 'HIRE',
+    noDesk: 'No free desk — add one in Office.',
   },
   sales: {
     empty: 'No leads yet — wait for the week tick.',
@@ -214,6 +266,22 @@ const UI_EN = {
       insufficient_data: 'too early to judge',
       inactive: 'inactive',
     },
+    moments: {
+      neverAssigned: 'Hired staff but never assigned leads or projects',
+      rerolls: 'Excessive candidate rerolls ({n} this session)',
+      mismatches: 'Avoidable mismatches: {avoidable}/{forced} forced assigns (domain match or hire within {weeks}w)',
+      noProjects: 'No projects assigned — delivery quality is unproven',
+      churn: 'Client churned with satisfaction {satisfaction} (lost ~${value})',
+      noBonuses: 'Team sat without bonuses or promotion decisions',
+      quit: '{role} quit at morale {morale}',
+      burned: 'Burned ~{pct}% of budget with almost no delivery activity',
+      nearBroke: 'Budget near bankruptcy (${budget} / start ${start})',
+      bankrupt: 'Company went bankrupt (final budget ${budget})',
+      noDecisions: 'No assignment decisions — prioritization untested',
+      queueWaited: 'Queue waited while matching staff were idle across {weeks} weeks',
+      officeFull: 'Office stayed full with backlog for {weeks} weeks — no expansion',
+      noActivity: 'Session had almost no management activity — scores stay low until you hire, assign, and deliver',
+    },
   },
   events: {
     complianceFailed: 'Compliance check failed (−${penalty})',
@@ -262,6 +330,55 @@ const UI_EN = {
 } as const;
 
 const UI_RU: UiMessages = {
+  farm: FARM_RU,
+  grade: {
+    title: 'А теперь со своей компанией',
+    body: 'Grade показывает живой P&L по проектам, людям и марже, а рядом CRM, проекты и HR для агентств и IT-компаний.',
+    short: 'Есть своя компания? Смотри её цифры вживую в Grade.',
+    open: 'Посмотреть Grade на grade.app →',
+  },
+  mode: {
+    trainer: 'Тренажёр',
+    free: 'Свободная игра',
+    trainerHint: '4 квартала, честный P&L и Manager Report в конце.',
+    freeHint: 'Расти свою IT-компанию в реальном времени. Проекты идут, даже когда игра закрыта.',
+    playTrainer: 'Играть в тренажёр',
+    playFree: 'Свободная игра',
+  },
+  nav: {
+    recruit: 'Найм',
+    sales: 'Сделки',
+    tasks: 'Проекты',
+    team: 'Команда',
+    build: 'Офис',
+  },
+  build: {
+    space: 'Столы и комнаты',
+    room: 'Комната {n}',
+    desk: 'Новый стол',
+    desks: '{have} из {cap} столов',
+    newRoom: 'Новая комната',
+    all: 'Все',
+    decor: 'Мебель и уют',
+    comfort: 'уют',
+    place: 'Нажми на подсвеченную клетку: {name}',
+    done: 'Готово',
+    move: 'Переместить',
+    sell: 'Продать +{amount}',
+    close: 'Закрыть',
+  },
+  decor: {
+    flowers: 'Цветы',
+    plant: 'Монстера',
+    tree: 'Дерево',
+    cooler: 'Кулер',
+    coffee: 'Кофе-поинт',
+    bookshelf: 'Книжный шкаф',
+    sofa: 'Диван',
+    server: 'Серверная стойка',
+    arcade: 'Игровой автомат',
+    conference: 'Переговорный стол',
+  },
   common: {
     home: 'Домой',
     backHome: '← Домой',
@@ -367,6 +484,7 @@ const UI_RU: UiMessages = {
     hireCooldown: 'Кулдаун найма: {list}',
     reroll: 'ОБНОВИТЬ',
     hire: 'НАНЯТЬ',
+    noDesk: 'Нет свободного стола — добавь его во вкладке «Офис».',
   },
   sales: {
     empty: 'Лидов пока нет — дождитесь тика недели.',
@@ -469,6 +587,22 @@ const UI_RU: UiMessages = {
       insufficient_data: 'рано судить',
       inactive: 'неактивный',
     },
+    moments: {
+      neverAssigned: 'Люди наняты, но ни лиды, ни проекты никому не назначены',
+      rerolls: 'Слишком много обновлений кандидатов ({n} за сессию)',
+      mismatches: 'Неподходящие назначения, которых можно было избежать: {avoidable} из {forced} (подходящий человек был или нашёлся за {weeks} нед.)',
+      noProjects: 'Проекты не назначались: качество сдачи оценить нельзя',
+      churn: 'Клиент ушёл с удовлетворённостью {satisfaction} (потеряно ~${value})',
+      noBonuses: 'Команда осталась без бонусов и решений о повышении',
+      quit: 'Уход из команды: {role}, мораль {morale}',
+      burned: 'Потрачено ~{pct}% бюджета почти без сданных проектов',
+      nearBroke: 'Бюджет на грани банкротства (${budget}, на старте ${start})',
+      bankrupt: 'Компания обанкротилась (бюджет в конце: ${budget})',
+      noDecisions: 'Назначений не было: приоритеты оценить нельзя',
+      queueWaited: 'Очередь ждала {weeks} нед., хотя подходящие люди были свободны',
+      officeFull: 'Офис был заполнен, а работа копилась {weeks} нед., но расширения не было',
+      noActivity: 'За сессию почти не было управленческих решений: оценки останутся низкими, пока не начнёшь нанимать, назначать и сдавать',
+    },
   },
   events: {
     complianceFailed: 'Комплаенс не пройден (−${penalty})',
@@ -517,6 +651,55 @@ const UI_RU: UiMessages = {
 };
 
 const UI_UA: UiMessages = {
+  farm: FARM_UA,
+  grade: {
+    title: 'А тепер зі своєю компанією',
+    body: 'Grade показує живий P&L за проєктами, людьми та маржею, а поруч CRM, проєкти й HR для агенцій та IT-компаній.',
+    short: 'Маєш свою компанію? Дивись її цифри наживо у Grade.',
+    open: 'Подивитися Grade на grade.app →',
+  },
+  mode: {
+    trainer: 'Тренажер',
+    free: 'Вільна гра',
+    trainerHint: '4 квартали, чесний P&L і Manager Report наприкінці.',
+    freeHint: 'Розвивай свою IT-компанію в реальному часі. Проєкти йдуть, навіть коли гру закрито.',
+    playTrainer: 'Грати в тренажер',
+    playFree: 'Вільна гра',
+  },
+  nav: {
+    recruit: 'Найм',
+    sales: 'Угоди',
+    tasks: 'Проєкти',
+    team: 'Команда',
+    build: 'Офіс',
+  },
+  build: {
+    space: 'Столи та кімнати',
+    room: 'Кімната {n}',
+    desk: 'Новий стіл',
+    desks: '{have} з {cap} столів',
+    newRoom: 'Нова кімната',
+    all: 'Усі',
+    decor: 'Меблі та затишок',
+    comfort: 'затишок',
+    place: 'Натисни на підсвічену клітинку: {name}',
+    done: 'Готово',
+    move: 'Перемістити',
+    sell: 'Продати +{amount}',
+    close: 'Закрити',
+  },
+  decor: {
+    flowers: 'Квіти',
+    plant: 'Монстера',
+    tree: 'Дерево',
+    cooler: 'Кулер',
+    coffee: 'Кава-поінт',
+    bookshelf: 'Книжкова шафа',
+    sofa: 'Диван',
+    server: 'Серверна стійка',
+    arcade: 'Ігровий автомат',
+    conference: 'Стіл для переговорів',
+  },
   common: {
     home: 'Додому',
     backHome: '← Додому',
@@ -622,6 +805,7 @@ const UI_UA: UiMessages = {
     hireCooldown: 'Кулдаун найму: {list}',
     reroll: 'ОНОВИТИ',
     hire: 'НАЙНЯТИ',
+    noDesk: 'Немає вільного столу — додай його у вкладці «Офіс».',
   },
   sales: {
     empty: 'Лідів ще немає — зачекайте тік тижня.',
@@ -724,6 +908,22 @@ const UI_UA: UiMessages = {
       insufficient_data: 'рано судити',
       inactive: 'неактивний',
     },
+    moments: {
+      neverAssigned: 'Людей найнято, але ні ліди, ні проєкти нікому не призначено',
+      rerolls: 'Забагато оновлень кандидатів ({n} за сесію)',
+      mismatches: 'Невідповідні призначення, яких можна було уникнути: {avoidable} з {forced} (потрібна людина була або знайшлася за {weeks} тиж.)',
+      noProjects: 'Проєкти не призначалися: якість здачі оцінити неможливо',
+      churn: 'Клієнт пішов із задоволеністю {satisfaction} (втрачено ~${value})',
+      noBonuses: 'Команда лишилася без бонусів і рішень про підвищення',
+      quit: 'Звільнення з команди: {role}, мораль {morale}',
+      burned: 'Витрачено ~{pct}% бюджету майже без зданих проєктів',
+      nearBroke: 'Бюджет на межі банкрутства (${budget}, на старті ${start})',
+      bankrupt: 'Компанія збанкрутувала (бюджет наприкінці: ${budget})',
+      noDecisions: 'Призначень не було: пріоритети оцінити неможливо',
+      queueWaited: 'Черга чекала {weeks} тиж., хоча потрібні люди були вільні',
+      officeFull: 'Офіс був заповнений, а робота накопичувалась {weeks} тиж., але розширення не було',
+      noActivity: 'За сесію майже не було управлінських рішень: оцінки лишаться низькими, доки не почнеш наймати, призначати й здавати',
+    },
   },
   events: {
     complianceFailed: 'Комплаєнс не пройдено (−${penalty})',
@@ -775,10 +975,13 @@ export const UI_CATALOG: Record<AppLocale, UiMessages> = {
   en: UI_EN,
   ru: UI_RU,
   ua: UI_UA,
+  es: UI_ES,
 };
 
 export function moneyLocale(locale: AppLocale): string {
   if (locale === 'ru') return 'ru-RU';
   if (locale === 'ua') return 'uk-UA';
+  // Dollars as "$1,234": es-MX would print "USD 1,234".
+  if (locale === 'es') return 'es-US';
   return 'en-US';
 }

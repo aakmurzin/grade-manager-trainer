@@ -1,0 +1,719 @@
+import type { DomainId, RoleId, SkillTier } from '@/game/decisionLog/types';
+import { rngFloat, rngInt, rngPick, initRngState } from '@/game/engine/rng';
+import { isDeskTile, roomGridSize } from '@/game/layout';
+import {
+  CANDIDATES,
+  CLIENTS,
+  COFFEE,
+  DEAL,
+  DECOR,
+  DECOR_REFUND,
+  DESKS_PER_ROOM,
+  ENERGY,
+  FARM_DOMAINS,
+  GOALS,
+  HIRE_COST,
+  HOUR,
+  INVOICE,
+  LEADS,
+  LUCKY_START,
+  MATCH_BUGS_FACTOR,
+  MATCH_CLOSE_BONUS,
+  ORDERS,
+  PROJECTS,
+  PROJECT_KINDS,
+  ROLE_LEVEL,
+  ROOM,
+  START_MONEY,
+  SUPPORT,
+  TIER,
+  TRAINING,
+  deskCap,
+  deskCost,
+  levelReward,
+  xpFor,
+  type ClientId,
+  type DecorKind,
+  type Goods,
+  type GoalMetric,
+  type ProjectKind,
+} from '@/game/farm/catalog';
+
+/**
+ * The farm runs on wall-clock time. Nothing ticks: every job stores when it ends, and `advance`
+ * replays whatever ended up to `now` in order. A second online and a night offline take the same
+ * path, so closing the game never changes the outcome.
+ */
+
+export type Task =
+  | { kind: 'deal'; leadId: string; round: number; from: number; to: number }
+  | { kind: 'project'; projectId: string; from: number; to: number }
+  | { kind: 'training'; from: number; to: number };
+
+export interface Person {
+  id: string;
+  name: string;
+  role: RoleId;
+  tier: SkillTier;
+  domain: DomainId;
+}
+
+export interface Staff extends Person {
+  roomId: string;
+  desk: number;
+  /** Energy at `energyAt`; it refills from that moment while the person is free. */
+  energy: number;
+  energyAt: number;
+  coffeeAt: number;
+  tasks: number;
+  task: Task | null;
+}
+
+export interface Lead {
+  id: string;
+  kind: ProjectKind;
+  domain: DomainId;
+  price: number;
+}
+
+export interface Project extends Lead {
+  /** ready → doing → done (crew waits for the release tap) */
+  status: 'ready' | 'doing' | 'done';
+  crew: string[];
+  commission: number;
+  bugs: number;
+}
+
+export interface Invoice {
+  id: string;
+  staffId: string;
+  kind: ProjectKind;
+  amount: number;
+  dueAt: number;
+}
+
+export type Order = { id: string; client: ClientId; need: Goods; money: number; xp: number };
+export type OrderSlot = { order: Order | null; readyAt: number };
+
+export interface DecorItem {
+  id: string;
+  kind: DecorKind;
+  roomId: string;
+  gx: number;
+  gy: number;
+}
+
+export type News = { won: number; lost: number; done: number; trained: number; leads: number };
+
+export interface FarmState {
+  v: 1;
+  /** Moment the state is replayed up to. */
+  now: number;
+  rngState: number;
+  seq: number;
+  money: number;
+  xp: number;
+  goods: Goods;
+  rooms: { id: string; desks: number }[];
+  staff: Staff[];
+  leads: Lead[];
+  /** null while the queue is full. */
+  nextLeadAt: number | null;
+  projects: Project[];
+  invoices: Invoice[];
+  candidates: Person[];
+  candidatesAt: number;
+  orders: OrderSlot[];
+  decor: DecorItem[];
+  goalsClaimed: number;
+  stats: { won: number; released: number; collected: number; orders: number; trained: number; apps: number };
+  /** What happened since the player last looked, and when that was. */
+  news: News;
+  seenAt: number;
+  /** Latest thing worth a toast. */
+  note: { id: number; key: string; params: Record<string, string | number> } | null;
+}
+
+const NAMES = ['Alex', 'Nastya', 'Denis', 'Ivan', 'Kate', 'Tomas', 'Maria', 'Jakub', 'Olga', 'Petr', 'Nina', 'Sam'];
+export const NO_NEWS: News = { won: 0, lost: 0, done: 0, trained: 0, leads: 0 };
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+export const isMaker = (role: RoleId): role is 'dev' | 'designer' => role === 'dev' || role === 'designer';
+
+/* ---------- Reading the state ---------- */
+
+export function levelOf(s: Pick<FarmState, 'xp'>): number {
+  let level = 1;
+  while (s.xp >= xpFor(level + 1)) level++;
+  return level;
+}
+
+export const comfortOf = (s: FarmState) => s.decor.reduce((n, d) => n + DECOR[d.kind].comfort, 0);
+export const deskCount = (s: FarmState) => s.rooms.reduce((n, r) => n + r.desks, 0);
+
+export function supportOf(s: FarmState, role: RoleId): number {
+  const table = SUPPORT[role];
+  if (!table) return 0;
+  return Math.max(0, ...s.staff.filter((p) => p.role === role).map((p) => table[p.tier]));
+}
+
+export const energyRate = (s: FarmState) =>
+  ENERGY.perHour * (1 + Math.min(ENERGY.comfortMax, comfortOf(s) / 100) + supportOf(s, 'hr'));
+
+export const energyOf = (s: FarmState, p: Staff, now: number) =>
+  clamp(p.energy + (Math.max(0, now - p.energyAt) / HOUR) * energyRate(s), 0, 100);
+
+export const isTired = (s: FarmState, p: Staff, now: number) => energyOf(s, p, now) < ENERGY.tiredBelow;
+
+export const leadCap = (s: FarmState) =>
+  Math.min(LEADS.max, Math.floor(LEADS.base + (levelOf(s) - 1) * LEADS.perLevel));
+
+/** The finished project this person is waiting with. */
+export const heldBy = (s: FarmState, id: string) =>
+  s.projects.find((p) => p.status === 'done' && p.crew.includes(id));
+export const dealOf = (s: FarmState, leadId: string) =>
+  s.staff.find((p) => p.task?.kind === 'deal' && p.task.leadId === leadId);
+export const isFree = (s: FarmState, p: Staff) => !p.task && !heldBy(s, p.id);
+
+const timeFactor = (s: FarmState, p: Staff, now: number) =>
+  TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1);
+
+export const closeChance = (s: FarmState, p: Person, lead: Lead) =>
+  s.stats.won < LUCKY_START ? 1 : Math.min(1, TIER[p.tier].close + (p.domain === lead.domain ? MATCH_CLOSE_BONUS : 0));
+
+export const dealMs = (s: FarmState, p: Staff, lead: Lead, now: number) =>
+  Math.round(clamp(PROJECTS[lead.kind].ms * DEAL.share, DEAL.min, DEAL.max) * timeFactor(s, p, now));
+
+/** Free Sales for a lead, best first: likely to close, then rested. */
+export function salesFor(s: FarmState, lead: Lead, now: number): Staff[] {
+  return s.staff
+    .filter((p) => p.role === 'sales' && isFree(s, p))
+    .sort((a, b) => closeChance(s, b, lead) - closeChance(s, a, lead) || energyOf(s, b, now) - energyOf(s, a, now));
+}
+
+/** Best free crew for a project; `missing` lists roles nobody can fill right now. */
+export function crewFor(s: FarmState, project: Lead, now: number): { crew: Staff[]; missing: RoleId[] } {
+  const free = s.staff
+    .filter((p) => isMaker(p.role) && isFree(s, p))
+    .sort(
+      (a, b) =>
+        Number(b.domain === project.domain) - Number(a.domain === project.domain) ||
+        timeFactor(s, a, now) - timeFactor(s, b, now) ||
+        energyOf(s, b, now) - energyOf(s, a, now),
+    );
+  const crew: Staff[] = [];
+  const missing: RoleId[] = [];
+  for (const role of PROJECTS[project.kind].crew) {
+    const p = free.find((f) => f.role === role && !crew.includes(f));
+    if (p) crew.push(p);
+    else missing.push(role);
+  }
+  return { crew, missing };
+}
+
+const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+
+export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: number) =>
+  Math.round(
+    PROJECTS[project.kind].ms * mean(crew.map((p) => timeFactor(s, p, now))) * (1 - supportOf(s, 'team_lead')),
+  );
+
+export const hireCost = (s: FarmState, p: Person) =>
+  Math.round(HIRE_COST[p.role] * TIER[p.tier].hire * (1 - supportOf(s, 'recruiter')));
+
+export const candidateRefreshCost = (s: FarmState) => CANDIDATES.refreshCost * levelOf(s);
+
+export function trainingFor(p: Staff) {
+  const step = TRAINING[p.tier];
+  // Support roles never take projects, so they learn without practice.
+  return step ? { ...step, ready: p.tasks >= step.tasks || !!SUPPORT[p.role] } : null;
+}
+
+export function freeDesk(s: FarmState): { roomId: string; desk: number } | null {
+  for (const room of s.rooms) {
+    for (let desk = 0; desk < room.desks; desk++) {
+      if (!s.staff.some((p) => p.roomId === room.id && p.desk === desk)) return { roomId: room.id, desk };
+    }
+  }
+  return null;
+}
+
+/** The company always keeps one Sales and one maker, or it could never earn again. */
+export function canLetGo(s: FarmState, p: Staff): boolean {
+  if (!isFree(s, p)) return false;
+  const last = (same: (r: RoleId) => boolean) =>
+    same(p.role) && s.staff.filter((x) => same(x.role)).length < 2;
+  return !last((r) => r === 'sales') && !last(isMaker);
+}
+
+/** Why the next desk or room cannot be bought; null when it can. */
+export function deskOffer(s: FarmState) {
+  const owned = deskCount(s);
+  const cost = deskCost(owned);
+  const cap = deskCap(levelOf(s));
+  const full = s.rooms.every((r) => r.desks >= DESKS_PER_ROOM);
+  return { cost, needLevel: owned >= cap ? owned - 2 : null, full };
+}
+export function roomOffer(s: FarmState) {
+  const n = s.rooms.length;
+  if (n >= ROOM.max) return null;
+  return { cost: ROOM.cost[n]!, needLevel: levelOf(s) < ROOM.level[n]! ? ROOM.level[n]! : null };
+}
+
+export function canPlaceDecor(s: FarmState, kind: DecorKind, roomId: string, gx: number, gy: number, ignoreId?: string): boolean {
+  const room = s.rooms.find((r) => r.id === roomId);
+  if (!room) return false;
+  const { w, h } = DECOR[kind];
+  const grid = roomGridSize(room.desks);
+  if (gx < 0 || gy < 0 || gx + w > grid || gy + h > grid) return false;
+  for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) if (isDeskTile(x, y)) return false;
+  return !s.decor.some((d) => {
+    if (d.roomId !== roomId || d.id === ignoreId) return false;
+    const o = DECOR[d.kind];
+    return gx < d.gx + o.w && d.gx < gx + w && gy < d.gy + o.h && d.gy < gy + h;
+  });
+}
+export const decorRefund = (kind: DecorKind) => Math.round(DECOR[kind].cost * DECOR_REFUND);
+
+function goalValue(s: FarmState, metric: GoalMetric): number {
+  switch (metric) {
+    case 'won':
+    case 'released':
+    case 'collected':
+    case 'orders':
+    case 'trained':
+    case 'apps':
+      return s.stats[metric];
+    case 'devs':
+      return s.staff.filter((p) => p.role === 'dev').length;
+    case 'desks':
+      return deskCount(s);
+    case 'decor':
+      return s.decor.length;
+    case 'level':
+      return levelOf(s);
+    case 'team':
+      return s.staff.length;
+    case 'comfort':
+      return comfortOf(s);
+    case 'rooms':
+      return s.rooms.length;
+  }
+}
+export function currentGoal(s: FarmState) {
+  const goal = GOALS[s.goalsClaimed];
+  if (!goal) return null;
+  const value = Math.min(goal.target, goalValue(s, goal.metric));
+  return { ...goal, value, done: value >= goal.target };
+}
+
+/* ---------- Time ---------- */
+
+const nextId = (s: FarmState, prefix: string) => `${prefix}${++s.seq}`;
+
+function note(s: FarmState, key: string, params: Record<string, string | number> = {}) {
+  s.note = { id: ++s.seq, key, params };
+}
+
+function addXp(s: FarmState, xp: number) {
+  const before = levelOf(s);
+  s.xp += xp;
+  const after = levelOf(s);
+  for (let l = before + 1; l <= after; l++) s.money += levelReward(l);
+}
+
+const leadEvery = (s: FarmState) => LEADS.every * (1 - supportOf(s, 'lead_gen'));
+
+function makeLead(s: FarmState, kind?: ProjectKind): Lead {
+  const level = levelOf(s);
+  const makers = new Set(s.staff.map((p) => p.role));
+  const open = PROJECT_KINDS.filter((k) => PROJECTS[k].level <= level);
+  // Clients mostly ask for what the team can do; a stray one hints whom to hire next.
+  const doable = open.filter((k) => PROJECTS[k].crew.every((r) => makers.has(r)));
+  const pool = doable.length && rngFloat(s) < 0.85 ? doable : open;
+  const k = kind ?? rngPick(s, pool);
+  const price = Math.round((PROJECTS[k].price * rngInt(s, 88, 116)) / 1000) * 10;
+  return { id: nextId(s, 'l'), kind: k, domain: rngPick(s, FARM_DOMAINS), price };
+}
+
+function takeLead(s: FarmState, id: string): Lead | undefined {
+  const lead = s.leads.find((l) => l.id === id);
+  s.leads = s.leads.filter((l) => l.id !== id);
+  if (s.nextLeadAt == null && s.leads.length < leadCap(s)) s.nextLeadAt = s.now + leadEvery(s);
+  return lead;
+}
+
+function makeCandidates(s: FarmState): Person[] {
+  const level = levelOf(s);
+  const roles: RoleId[] = ['sales', 'designer', 'dev'];
+  const support = (Object.keys(ROLE_LEVEL) as RoleId[]).filter(
+    (r) => ROLE_LEVEL[r] > 1 && ROLE_LEVEL[r] <= level && !s.staff.some((p) => p.role === r),
+  );
+  roles.push(support.length ? rngPick(s, support) : rngPick(s, ['dev', 'designer'] as const));
+  const used = new Set(s.staff.map((p) => p.name));
+  return roles.slice(0, CANDIDATES.count).map((role) => {
+    const roll = rngFloat(s);
+    const tier: SkillTier = level >= CANDIDATES.seniorLevel && roll < 0.12 ? 'senior' : level >= CANDIDATES.middleLevel && roll < 0.4 ? 'middle' : 'junior';
+    const fresh = NAMES.filter((n) => !used.has(n));
+    const name = rngPick(s, fresh.length ? fresh : NAMES);
+    used.add(name);
+    return { id: nextId(s, 'p'), name, role, tier, domain: rngPick(s, FARM_DOMAINS) };
+  });
+}
+
+function makeOrder(s: FarmState): Order {
+  const units = 3 + levelOf(s) * 2 + rngInt(s, 0, 3);
+  const hasDev = s.staff.some((p) => p.role === 'dev');
+  const design = hasDev ? Math.round(units * (0.2 + rngFloat(s) * 0.5)) : units;
+  const need = { design, code: units - design };
+  const money = Math.round((need.design * ORDERS.unit.design + need.code * ORDERS.unit.code) / 10) * 10;
+  return { id: nextId(s, 'o'), client: rngPick(s, CLIENTS), need, money, xp: units * ORDERS.xpPerUnit };
+}
+
+function finishTask(s: FarmState, p: Staff, task: Task) {
+  p.task = null;
+  if (task.kind === 'training') {
+    settleEnergy(s);
+    p.tier = TRAINING[p.tier]?.to ?? p.tier;
+    p.tasks = 0;
+    s.stats.trained += 1;
+    s.news.trained += 1;
+    note(s, 'trained', { name: p.name });
+    return;
+  }
+  if (task.kind === 'project') {
+    p.tasks += 1;
+    const project = s.projects.find((x) => x.id === task.projectId);
+    // The whole crew ends at the same moment; the first one closes the project.
+    if (!project || project.status !== 'doing') return;
+    project.status = 'done';
+    s.news.done += 1;
+    const crew = s.staff.filter((x) => project.crew.includes(x.id));
+    const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain ? MATCH_BUGS_FACTOR : 1)));
+    if (s.stats.released >= LUCKY_START && rngFloat(s) < risk) project.bugs = rngInt(s, 1, 3);
+    return;
+  }
+  const open = s.leads.find((l) => l.id === task.leadId);
+  if (!open) return;
+  const won = rngFloat(s) < closeChance(s, p, open);
+  if (!won && task.round < DEAL.rounds) {
+    const to = task.to + (task.to - task.from);
+    p.task = { ...task, round: task.round + 1, from: task.to, to };
+    p.energyAt = to;
+    note(s, 'thinking', { name: p.name });
+    return;
+  }
+  p.tasks += 1;
+  const lead = takeLead(s, task.leadId)!;
+  if (won) {
+    s.projects.push({ ...lead, status: 'ready', crew: [], commission: TIER[p.tier].commission, bugs: 0 });
+    s.stats.won += 1;
+    s.news.won += 1;
+    note(s, 'won', { name: p.name });
+  } else {
+    s.news.lost += 1;
+    note(s, 'lost', { name: p.name });
+  }
+}
+
+type Event = { at: number; run: (s: FarmState) => void };
+
+/** The earliest thing that is going to happen. Handlers look things up again: `s` may be a clone. */
+function nextEvent(s: FarmState): Event | null {
+  let next: Event | null = null;
+  const consider = (at: number, run: Event['run']) => {
+    if (!next || at < next.at) next = { at, run };
+  };
+  s.staff.forEach((p, i) => {
+    if (p.task) consider(p.task.to, (x) => finishTask(x, x.staff[i]!, x.staff[i]!.task!));
+  });
+  if (s.nextLeadAt != null) {
+    consider(s.nextLeadAt, (x) => {
+      x.leads.push(makeLead(x));
+      x.news.leads += 1;
+      x.nextLeadAt = x.leads.length < leadCap(x) ? x.now + leadEvery(x) : null;
+    });
+  }
+  s.orders.forEach((slot, i) => {
+    if (!slot.order) consider(slot.readyAt, (x) => void (x.orders[i]!.order = makeOrder(x)));
+  });
+  consider(s.candidatesAt, (x) => {
+    x.candidates = makeCandidates(x);
+    x.candidatesAt += CANDIDATES.every;
+  });
+  return next;
+}
+
+/** Replays everything that ended before `now`, in order. Mutates `s`. */
+function replay(s: FarmState, now: number) {
+  for (let e = nextEvent(s); e && e.at <= now; e = nextEvent(s)) {
+    s.now = Math.max(s.now, e.at);
+    e.run(s);
+  }
+  s.now = Math.max(s.now, now);
+}
+
+/* ---------- Actions ---------- */
+
+export type FarmAction =
+  | { type: 'TICK' }
+  | { type: 'SELL'; leadId: string }
+  | { type: 'DECLINE_LEAD'; leadId: string }
+  | { type: 'START'; projectId: string }
+  | { type: 'FIX_BUG'; projectId: string }
+  | { type: 'RELEASE'; projectId: string }
+  | { type: 'COLLECT'; invoiceId: string }
+  | { type: 'DELIVER'; slot: number }
+  | { type: 'SKIP_ORDER'; slot: number }
+  | { type: 'HIRE'; id: string }
+  | { type: 'REFRESH_CANDIDATES' }
+  | { type: 'LET_GO'; id: string }
+  | { type: 'COFFEE'; id: string }
+  | { type: 'TRAIN'; id: string }
+  | { type: 'BUY_DESK' }
+  | { type: 'BUY_ROOM' }
+  | { type: 'PLACE_DECOR'; kind: DecorKind; roomId: string; gx: number; gy: number }
+  | { type: 'MOVE_DECOR'; id: string; roomId: string; gx: number; gy: number }
+  | { type: 'SELL_DECOR'; id: string }
+  | { type: 'CLAIM_GOAL' }
+  | { type: 'SEEN_NEWS' };
+
+/** Comfort and HR change the refill rate, so bank what everyone regained at the old rate first. */
+function settleEnergy(s: FarmState) {
+  for (const p of s.staff) {
+    if (p.energyAt >= s.now) continue;
+    p.energy = energyOf(s, p, s.now);
+    p.energyAt = s.now;
+  }
+}
+
+function occupy(s: FarmState, p: Staff, task: Task, energy: number) {
+  p.energy = Math.max(0, energyOf(s, p, s.now) - energy);
+  p.energyAt = task.to;
+  p.task = task;
+}
+
+function pay(s: FarmState, cost: number): boolean {
+  if (s.money < cost) return false;
+  s.money -= cost;
+  return true;
+}
+
+function apply(s: FarmState, a: FarmAction): void {
+  const now = s.now;
+  switch (a.type) {
+    case 'TICK':
+      return;
+    case 'SELL': {
+      const lead = s.leads.find((l) => l.id === a.leadId);
+      const p = lead && salesFor(s, lead, now)[0];
+      if (!p || dealOf(s, a.leadId)) return;
+      occupy(s, p, { kind: 'deal', leadId: lead.id, round: 1, from: now, to: now + dealMs(s, p, lead, now) }, DEAL.energy);
+      return;
+    }
+    case 'DECLINE_LEAD':
+      if (!dealOf(s, a.leadId)) takeLead(s, a.leadId);
+      return;
+    case 'START': {
+      const project = s.projects.find((p) => p.id === a.projectId && p.status === 'ready');
+      if (!project) return;
+      const { crew, missing } = crewFor(s, project, now);
+      if (missing.length) return;
+      const to = now + projectMs(s, project, crew, now);
+      project.status = 'doing';
+      project.crew = crew.map((p) => p.id);
+      for (const p of crew) {
+        occupy(s, p, { kind: 'project', projectId: project.id, from: now, to }, PROJECTS[project.kind].energy);
+      }
+      return;
+    }
+    case 'FIX_BUG': {
+      const project = s.projects.find((p) => p.id === a.projectId);
+      if (!project || project.bugs <= 0) return;
+      project.bugs -= 1;
+      addXp(s, 1);
+      return;
+    }
+    case 'RELEASE': {
+      const project = s.projects.find((p) => p.id === a.projectId && p.status === 'done');
+      if (!project || project.bugs > 0) return;
+      const spec = PROJECTS[project.kind];
+      const crew = s.staff.filter((p) => project.crew.includes(p.id));
+      const share = mean(crew.map((p) => TIER[p.tier].share)) + project.commission;
+      const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant'));
+      s.projects = s.projects.filter((p) => p !== project);
+      s.goods.design += spec.gives.design;
+      s.goods.code += spec.gives.code;
+      s.invoices.push({
+        id: nextId(s, 'i'),
+        staffId: project.crew[0]!,
+        kind: project.kind,
+        amount: Math.round(project.price * (1 + supportOf(s, 'marketer')) * (1 - share)),
+        dueAt: now + Math.round(wait),
+      });
+      s.stats.released += 1;
+      if (project.kind === 'app') s.stats.apps += 1;
+      addXp(s, spec.xp);
+      return;
+    }
+    case 'COLLECT': {
+      const invoice = s.invoices.find((i) => i.id === a.invoiceId && i.dueAt <= now);
+      if (!invoice) return;
+      s.invoices = s.invoices.filter((i) => i !== invoice);
+      s.money += invoice.amount;
+      s.stats.collected += 1;
+      return;
+    }
+    case 'DELIVER': {
+      const slot = s.orders[a.slot];
+      const o = slot?.order;
+      if (!slot || !o || s.goods.design < o.need.design || s.goods.code < o.need.code) return;
+      s.goods.design -= o.need.design;
+      s.goods.code -= o.need.code;
+      s.money += o.money;
+      s.stats.orders += 1;
+      slot.order = null;
+      slot.readyAt = now + ORDERS.refill;
+      addXp(s, o.xp);
+      return;
+    }
+    case 'SKIP_ORDER': {
+      const slot = s.orders[a.slot];
+      if (!slot?.order) return;
+      slot.order = null;
+      slot.readyAt = now + ORDERS.refill;
+      return;
+    }
+    case 'HIRE': {
+      const c = s.candidates.find((p) => p.id === a.id);
+      const seat = freeDesk(s);
+      if (!c || !seat || !pay(s, hireCost(s, c))) return;
+      s.candidates = s.candidates.filter((p) => p !== c);
+      s.staff.push({ ...c, ...seat, energy: 100, energyAt: now, coffeeAt: 0, tasks: 0, task: null });
+      return;
+    }
+    case 'REFRESH_CANDIDATES':
+      if (!pay(s, candidateRefreshCost(s))) return;
+      s.candidates = makeCandidates(s);
+      s.candidatesAt = now + CANDIDATES.every;
+      return;
+    case 'LET_GO': {
+      const p = s.staff.find((x) => x.id === a.id);
+      if (!p || !canLetGo(s, p)) return;
+      s.staff = s.staff.filter((x) => x !== p);
+      return;
+    }
+    case 'COFFEE': {
+      const p = s.staff.find((x) => x.id === a.id);
+      if (!p || p.task || now < p.coffeeAt || energyOf(s, p, now) >= 100 || !pay(s, COFFEE.cost)) return;
+      p.energy = Math.min(100, energyOf(s, p, now) + COFFEE.energy);
+      p.energyAt = now;
+      p.coffeeAt = now + COFFEE.every;
+      return;
+    }
+    case 'TRAIN': {
+      const p = s.staff.find((x) => x.id === a.id);
+      const step = p && trainingFor(p);
+      if (!p || !step?.ready || !isFree(s, p) || !pay(s, step.cost)) return;
+      occupy(s, p, { kind: 'training', from: now, to: now + step.ms }, 0);
+      return;
+    }
+    case 'BUY_DESK': {
+      const offer = deskOffer(s);
+      const room = s.rooms.find((r) => r.desks < DESKS_PER_ROOM);
+      if (!room || offer.needLevel || !pay(s, offer.cost)) return;
+      room.desks += 1;
+      return;
+    }
+    case 'BUY_ROOM': {
+      const offer = roomOffer(s);
+      if (!offer || offer.needLevel || !pay(s, offer.cost)) return;
+      s.rooms.push({ id: `room-${s.rooms.length + 1}`, desks: ROOM.desks });
+      return;
+    }
+    case 'PLACE_DECOR':
+      if (!canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, DECOR[a.kind].cost)) return;
+      s.decor.push({ id: nextId(s, 'd'), kind: a.kind, roomId: a.roomId, gx: a.gx, gy: a.gy });
+      return;
+    case 'MOVE_DECOR': {
+      const d = s.decor.find((x) => x.id === a.id);
+      if (!d || !canPlaceDecor(s, d.kind, a.roomId, a.gx, a.gy, d.id)) return;
+      Object.assign(d, { roomId: a.roomId, gx: a.gx, gy: a.gy });
+      return;
+    }
+    case 'SELL_DECOR': {
+      const d = s.decor.find((x) => x.id === a.id);
+      if (!d) return;
+      s.decor = s.decor.filter((x) => x !== d);
+      s.money += decorRefund(d.kind);
+      return;
+    }
+    case 'CLAIM_GOAL': {
+      const goal = currentGoal(s);
+      if (!goal?.done) return;
+      s.money += goal.reward;
+      s.goalsClaimed += 1;
+      return;
+    }
+    case 'SEEN_NEWS':
+      s.news = { ...NO_NEWS };
+      s.seenAt = now;
+      return;
+  }
+}
+
+export function farmReducer(state: FarmState, action: FarmAction & { at: number }): FarmState {
+  if (action.type === 'TICK' && (nextEvent(state)?.at ?? Infinity) > action.at) return state;
+  const s = structuredClone(state);
+  replay(s, action.at);
+  if (action.type === 'TICK') return s;
+  settleEnergy(s);
+  apply(s, action);
+  return s;
+}
+
+export function createFarm(now: number, seed = Math.floor(Math.random() * 0x7fffffff)): FarmState {
+  const s: FarmState = {
+    v: 1,
+    now,
+    rngState: initRngState(seed),
+    seq: 0,
+    money: START_MONEY,
+    xp: 0,
+    goods: { design: 0, code: 0 },
+    rooms: [{ id: 'room-1', desks: 3 }],
+    staff: [],
+    leads: [],
+    nextLeadAt: now + LEADS.every / 4,
+    projects: [],
+    invoices: [],
+    candidates: [],
+    candidatesAt: now + CANDIDATES.every,
+    orders: Array.from({ length: ORDERS.slots }, () => ({ order: null, readyAt: now })),
+    decor: [{ id: 'd0', kind: 'plant', roomId: 'room-1', gx: 0, gy: 0 }],
+    goalsClaimed: 0,
+    stats: { won: 0, released: 0, collected: 0, orders: 0, trained: 0, apps: 0 },
+    news: { ...NO_NEWS },
+    seenAt: now,
+    note: null,
+  };
+  const founder = (name: string, role: RoleId, desk: number): Staff => ({
+    id: nextId(s, 'p'),
+    name,
+    role,
+    tier: 'junior',
+    domain: 'ecommerce',
+    roomId: 'room-1',
+    desk,
+    energy: 100,
+    energyAt: now,
+    coffeeAt: 0,
+    tasks: 0,
+    task: null,
+  });
+  s.staff = [founder('Nastya', 'sales', 0), founder('Alex', 'designer', 1)];
+  s.leads = [makeLead(s, 'card'), makeLead(s, 'card')];
+  s.candidates = makeCandidates(s);
+  replay(s, now);
+  return s;
+}
