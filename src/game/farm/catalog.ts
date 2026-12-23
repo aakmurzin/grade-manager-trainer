@@ -119,7 +119,10 @@ export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number;
   middle: { to: 'senior', tasks: 30, cost: 4_500, ms: 8 * HOUR },
 };
 
-export const HIRE_COST: Record<RoleId, number> = {
+/** Roles of the trainer and those only the farm has. */
+export type FarmRole = RoleId | 'qa';
+
+export const HIRE_COST: Record<FarmRole, number> = {
   sales: 200,
   designer: 220,
   dev: 260,
@@ -129,8 +132,9 @@ export const HIRE_COST: Record<RoleId, number> = {
   accountant: 900,
   recruiter: 1_000,
   team_lead: 1_600,
+  qa: 1_800,
 };
-export const ROLE_LEVEL: Record<RoleId, number> = {
+export const ROLE_LEVEL: Record<FarmRole, number> = {
   sales: 1,
   designer: 1,
   dev: 1,
@@ -140,9 +144,10 @@ export const ROLE_LEVEL: Record<RoleId, number> = {
   accountant: 6,
   recruiter: 7,
   team_lead: 8,
+  qa: 11,
 };
 /** Support roles help everyone from their desk; only the strongest of each role counts. */
-export const SUPPORT: Partial<Record<RoleId, Record<SkillTier, number>>> = {
+export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
   /** Leads arrive faster. */
   lead_gen: { junior: 0.2, middle: 0.35, senior: 0.5 },
   /** Energy comes back faster. */
@@ -155,6 +160,8 @@ export const SUPPORT: Partial<Record<RoleId, Record<SkillTier, number>>> = {
   recruiter: { junior: 0.1, middle: 0.2, senior: 0.3 },
   /** Projects take less time. */
   team_lead: { junior: 0.08, middle: 0.12, senior: 0.18 },
+  /** Fewer bugs, and clients find fewer after the release. */
+  qa: { junior: 0.35, middle: 0.55, senior: 0.75 },
 };
 
 export const DESKS_PER_ROOM = 12;
@@ -171,9 +178,9 @@ export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level
  * Running costs, per day. They add up only while the player keeps coming back (see BILL_PAUSE), so a
  * long break costs no more than a day. The three numbers are for the three looks of the office.
  */
-export type Bill = 'rent' | 'utilities' | 'food' | 'tools';
-export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools'];
-export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8 };
+export type Bill = 'rent' | 'utilities' | 'food' | 'tools' | 'tax';
+export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools', 'tax'];
+export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8, tax: 9 };
 export const BILL_PAUSE = DAY;
 /** Per room. */
 export const RENT = [150, 500, 1_400];
@@ -192,6 +199,107 @@ export const TOOLS = [
   { cost: [16, 45, 110], bugs: 0.6, price: 0.05 },
 ];
 export const TOP_PERKS = 1 + Math.max(...FOOD.map((f) => f.price)) + Math.max(...TOOLS.map((x) => x.price));
+
+/**
+ * A share of what the company earns after team pay, added to the daily bill. An accountant lowers it
+ * and can lower it further with tricks, at the risk of an inspection (see `audit`), per event.
+ */
+export const TAX = {
+  alone: { rate: 0.08, audit: 0.1 },
+  junior: { rate: 0.06, audit: 0.2 },
+  middle: { rate: 0.05, audit: 0.15 },
+  senior: { rate: 0.04, audit: 0.1 },
+  /** Part of the tax the tricks save, and how many times that the inspection takes back. */
+  trick: 0.5,
+  fine: 2,
+};
+
+/**
+ * Surprises: at most one a day, only while someone is playing, and always with a way out that costs
+ * nothing. Money is in shares of an average day's earnings.
+ */
+export interface Effect {
+  cost?: number;
+  gain?: number;
+  /** The inspection's fine, times this. */
+  fine?: number;
+  /** Energy for everyone, or what is left of it for the person in question. */
+  team?: number;
+  energy?: number;
+  /** Hours: the person is out; new projects go slower; the client pays then. */
+  away?: number;
+  slow?: number;
+  due?: number;
+  /** The client pays this much less. */
+  cut?: number;
+  raise?: number;
+  leads?: number;
+  /** Clients who come with a recommendation: the deal closes for sure. */
+  sure?: number;
+  fame?: number;
+  quit?: true;
+  /** With this chance something else happens too, now or as the next surprise. */
+  risk?: { chance: number; then: Effect | EventKind };
+}
+export type EventOption = Effect & { needs?: FarmRole };
+export type EventKind =
+  | 'aircon'
+  | 'airconBroken'
+  | 'laptop'
+  | 'pipe'
+  | 'sick'
+  | 'raise'
+  | 'party'
+  | 'rework'
+  | 'latePay'
+  | 'audit'
+  | 'tip'
+  | 'press'
+  | 'rush'
+  | 'leak'
+  | 'check'
+  | 'reviews';
+
+export const EVENT_LEVEL = 4;
+export const EVENT_EVERY = { min: 20 * HOUR, max: 30 * HOUR };
+/** Not answered for this long: the last option without a needed role happens by itself. */
+export const EVENT_WAIT = DAY;
+export const SLOW = 1.25;
+export const RAISE_MAX = 0.03;
+
+/** `weight` 0: only as a consequence or by its own rule. The last option is always free of charge. */
+export const EVENTS: Record<EventKind, { weight: number; good?: true; field?: FarmField; options: EventOption[] }> = {
+  aircon: { weight: 2, options: [{ cost: 0.03 }, { risk: { chance: 0.6, then: 'airconBroken' } }] },
+  airconBroken: { weight: 0, options: [{ cost: 0.1 }, { team: -40, slow: 8 }] },
+  laptop: { weight: 2, options: [{ cost: 0.07 }, { cost: 0.03, away: 3 }, { away: 12 }] },
+  pipe: { weight: 2, options: [{ cost: 0.05 }, { slow: 12 }] },
+  sick: { weight: 2, options: [{ needs: 'hr', away: 2 }, { away: 8 }, { energy: 0 }] },
+  raise: {
+    weight: 2,
+    options: [
+      { raise: 0.01 },
+      { cost: 0.08 },
+      { needs: 'hr', cost: 0.03 },
+      { risk: { chance: 0.5, then: { quit: true } } },
+    ],
+  },
+  party: { weight: 1.5, good: true, options: [{ cost: 0.02, team: 25 }, { team: 5 }] },
+  rework: { weight: 2, options: [{ needs: 'qa' }, { cost: 0.06 }, { slow: 8 }, { fame: -0.1 }] },
+  latePay: { weight: 2, options: [{ needs: 'accountant', due: 0 }, { cut: 0.2, due: 0 }, { due: 12 }] },
+  audit: {
+    weight: 0,
+    options: [
+      { needs: 'accountant', risk: { chance: 0.4, then: { fine: 1.6 } } },
+      { fine: 1 },
+    ],
+  },
+  tip: { weight: 2, good: true, options: [{ gain: 0.1 }, { sure: 2 }] },
+  press: { weight: 1.5, good: true, options: [{ cost: 0.03, sure: 2, leads: 1 }, { leads: 1 }] },
+  rush: { weight: 2, good: true, field: 'ecommerce', options: [{ cost: 0.03, sure: 3 }, { leads: 1 }] },
+  leak: { weight: 2, field: 'healthtech', options: [{ cost: 0.07 }, { risk: { chance: 0.4, then: { cost: 0.3 } } }] },
+  check: { weight: 2, field: 'fintech', options: [{ cost: 0.06 }, { risk: { chance: 0.35, then: { cost: 0.3 } } }] },
+  reviews: { weight: 2, field: 'gaming', options: [{ slow: 8 }, { fame: -0.1 }] },
+};
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**

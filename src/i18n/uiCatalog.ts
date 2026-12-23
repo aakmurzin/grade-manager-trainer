@@ -123,6 +123,7 @@ const UI_EN = {
     lead_gen: 'Lead Gen',
     team_lead: 'Team Lead',
     accountant: 'Accountant',
+    qa: 'QA',
   },
   tiers: {
     junior: 'JUNIOR',
@@ -453,6 +454,7 @@ const UI_RU: UiMessages = {
     lead_gen: 'Lead Gen',
     team_lead: 'Team Lead',
     accountant: 'Accountant',
+    qa: 'QA',
   },
   tiers: {
     junior: 'JUNIOR',
@@ -784,6 +786,7 @@ const UI_UA: UiMessages = {
     lead_gen: 'Lead Gen',
     team_lead: 'Team Lead',
     accountant: 'Accountant',
+    qa: 'QA',
   },
   tiers: {
     junior: 'JUNIOR',

@@ -1,5 +1,5 @@
 import { CanvasSource, Rectangle, Texture } from 'pixi.js';
-import type { RoleId } from '@/game/decisionLog/types';
+import type { FarmRole } from '@/game/farm/catalog';
 import type { DecorKind } from '@/game/farm/catalog';
 import atlas from './pixelAtlas.json';
 
@@ -29,7 +29,7 @@ export function faceRow(name: string): number {
 }
 
 /** Inline styles that show one person from the sheet, `scale` screen px per sprite px. */
-export function personStyle(role: RoleId, name: string, scale: number): React.CSSProperties {
+export function personStyle(role: FarmRole, name: string, scale: number): React.CSSProperties {
   return {
     width: cell.w * scale,
     height: cell.h * scale,
@@ -92,7 +92,7 @@ export class PixelTextures {
     return this.sprites.get(key) ?? undefined;
   }
 
-  person(role: RoleId, name: string): Record<PersonFrame, Texture> | undefined {
+  person(role: FarmRole, name: string): Record<PersonFrame, Texture> | undefined {
     const row = faceRow(name);
     const id = `${role}:${row}`;
     if (!this.people.has(id)) {
