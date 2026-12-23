@@ -313,15 +313,17 @@ function build(
     highlights.addChild(buildHighlights(v, info));
 
     const blocked = new Set<string>();
-    const put = (kind: DecorKind, gx: number, gy: number) => {
+    const put = (kind: DecorKind, gx: number, gy: number, sprites?: string[]) => {
       const { w, h } = DECOR[kind];
       for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) blocked.add(`${x}:${y}`);
-      return prop(things, decorKey(kind), ox + gx, gy, (w + h) * 6);
+      if (sprites) return sprites.map((key, n) => prop(things, key, ox + gx + n, gy, 12));
+      return [prop(things, decorKey(kind), ox + gx, gy, (w + h) * 6)];
     };
     for (const item of room.decor) {
-      const placed = put(item.kind, item.gx, item.gy);
-      if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.45;
-      scene.decor.push({ id: item.id, ...placed });
+      for (const placed of put(item.kind, item.gx, item.gy, item.sprites)) {
+        if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.45;
+        scene.decor.push({ id: item.id, ...placed });
+      }
     }
 
     room.desks.forEach((_, di) => {

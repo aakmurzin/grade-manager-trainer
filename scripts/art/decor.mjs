@@ -20,6 +20,29 @@ export const DECOR_ART = {
   conference: () => make([1, 1, 26, 24], (s) => { chairAt(s, 8, 0, '#3b56c4', 'n'); chairAt(s, 0, 8, '#3b56c4', 'w'); s.group(); s.box(10, 10, 0, 15, 15, 17, '#6a4334'); s.box(4, 4, 17, 22, 22, 20, '#c98452', (f, u, v, T) => (f === 't' && v % 5 === 0 && hash(u >> 3, v) > .35 ? dark(T, .1) : undefined)); s.group(); s.box(8, 8, 20, 14, 13, 21, '#d8dced'); s.box(8, 12, 21, 14, 13, 27, '#d8dced', (f, u, v) => (f === 'l' && u === 3 && v === 3 ? '#0351ff' : undefined)); s.group(); s.box(16, 14, 20, 20, 19, 21, '#ffffff', (f, u, v) => (f === 't' && v % 2 ? '#a9a6c8' : undefined)); s.group(); s.box(16, 7, 20, 18, 9, 24, '#e8453c'); }),
 };
 
+/** Kitchen sections, one tile each: they stand in a row, and what is bought replaces an empty counter. */
+const section = (draw) => () => make([0, 1, 12, 13], (s) => {
+  s.group(); s.box(0, 1, 0, 12, 10, 18, '#e9dcc4', (f, u, v) => (f === 'l' ? (v < 2 ? '#7a6a5a' : u === 6 && v < 16 ? '#c9b797' : v === 14 && (u === 4 || u === 8) ? '#0351ff' : undefined) : undefined));
+  s.box(0, 0.5, 18, 12, 11, 20, '#8a5a3c'); draw(s);
+});
+const kettle = (s) => { s.group(); s.box(1, 3, 20, 5, 7, 27, '#3f8cff', (f, u, v) => (f === 'l' && v === 4 ? '#d6f3ff' : undefined)); s.box(2, 4, 27, 4, 6, 29, '#2a2f55'); };
+const cookies = (s) => { s.group(); s.box(7, 4, 20, 11, 8, 26, '#e0a85c', (f, u, v) => (f !== 't' && (u * 2 + v * 3) % 5 === 0 ? '#6b3f22' : undefined)); s.box(7, 4, 26, 11, 8, 28, '#e8453c'); };
+export const KITCHEN_ART = {
+  empty: section(() => {}),
+  kettle: section(kettle),
+  cookies: section(cookies),
+  both: section((s) => { kettle(s); cookies(s); }),
+  coffee: section((s) => { s.group(); s.box(2, 2, 20, 10, 9, 36, '#c8374a', (f, u, v) => (f === 'l' ? (v < 8 && u > 0 && u < 7 ? (v < 1 ? '#8f93b8' : v < 5 && u > 2 && u < 6 ? '#fff6df' : '#3a2145') : v > 10 && v < 13 && u > 0 && u < 5 ? '#6ff0ff' : v === 11 && u === 6 ? '#4ade80' : undefined) : undefined)); }),
+  fruit: section((s) => { s.group(); s.box(2, 3, 20, 10, 9, 23, '#ffffff'); [[-4, -6, '#ff9a3d'], [4, -6, '#4db868'], [0, -5, '#ffd24a'], [0, -10, '#e8453c']].forEach(([x, y, c], i) => { s.group(); s.blob(6, 6, 20, x, y, 3, 3, c, 12 + i); }); }),
+  fridge: () => make([0, 1, 12, 13], (s) => { s.group(); s.box(0, 1, 0, 12, 11, 46, '#dfe8f5', (f, u, v) => (f === 'l' ? (v === 28 ? '#9fb0c9' : u === 1 && ((v > 18 && v < 26) || (v > 30 && v < 37)) ? '#6f7f9c' : (u === 6 || u === 7) && (v === 38 || v === 39) ? '#e8453c' : u === 9 && v === 35 ? '#ffd24a' : u > 5 && u < 9 && v > 17 && v < 22 ? '#a9d8f7' : undefined) : undefined)); }),
+  lunch: () => make([0, 1, 12, 13], (s) => {
+    s.group(); s.box(0, 1, 0, 12, 11, 19, '#c3c9da', (f, u, v) => (f === 'l' ? (v < 2 ? '#5a6078' : v > 3 && v < 12 && u > 1 && u < 10 ? (v === 11 ? '#eef2fb' : (u + v) % 5 === 0 ? '#ffb347' : '#3a2145') : v === 15 && u % 3 === 1 ? '#e8453c' : undefined) : undefined));
+    s.box(0, 1, 19, 12, 11, 20, '#3b3f58'); s.group(); s.box(2, 3, 20, 9, 9, 27, '#e8453c', (f, u, v) => (f === 't' ? '#ffca4a' : v === 5 ? '#ff8a7a' : undefined));
+    s.group(); s.blob(6, 6, 27, -1, -9, 2, 2, '#ffffff', 12); s.blob(6, 6, 27, 2, -14, 2, 2, '#ffffff', 12);
+  }),
+  bar: section((s) => { s.group(); s.box(1, 2, 20, 11, 8, 33, '#e3b23c', (f, u, v) => (f === 'l' ? (v < 5 && u > 0 && u < 9 ? '#3a2145' : v === 8 && u % 3 === 1 ? '#ffffff' : v === 11 ? '#fff0b8' : undefined) : undefined)); s.group(); s.box(2, 3, 33, 5, 6, 36, '#ffffff'); s.box(7, 3, 33, 10, 6, 36, '#3f8cff'); }),
+};
+
 /** Desk variants: the same bench, different owners. Desk covers 2x1 tiles, chair stands one tile behind. */
 export const DESK_ART = [
   { items: ['mug', 'pizza'] },

@@ -7,7 +7,8 @@ export interface OfficeScene {
     id: string;
     /** Who sits at each desk. */
     desks: (string | null)[];
-    decor: { id: string; kind: DecorKind; gx: number; gy: number }[];
+    /** `sprites`: one per tile, for furniture made of sections. */
+    decor: { id: string; kind: DecorKind; gx: number; gy: number; sprites?: string[] }[];
   }[];
   people: ScenePerson[];
 }

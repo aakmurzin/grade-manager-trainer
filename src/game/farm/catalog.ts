@@ -111,7 +111,7 @@ export const INVOICE = { share: 0.1, min: 10 * SEC, max: 30 * MIN };
 
 export const LEADS = { every: 4 * MIN, base: 3, perLevel: 0.5, max: 12 };
 export const CANDIDATES = { count: 4, every: 3 * HOUR, refreshCost: 40, middleLevel: 5, seniorLevel: 10 };
-export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5, comfortMax: 0.6 };
+export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5 };
 export const COFFEE = { cost: 25, energy: 30, every: 2 * HOUR };
 
 export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number; cost: number; ms: number }>> = {
@@ -210,23 +210,55 @@ export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level
  */
 export type Bill = 'rent' | 'utilities' | 'food' | 'tools' | 'tax';
 export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools', 'tax'];
-export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8, tax: 9 };
+export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 3, tools: 8, tax: 9 };
 export const BILL_PAUSE = DAY;
 /** Per desk, empty ones too. */
 export const UTILITIES = [10, 25, 70];
-/** What the player picks: nothing, coffee, coffee and lunch. Per person.
- * `rest` is faster energy, `price` is what better work adds to the pay. For a busy team it is worth it, for an idle one it is not. */
-export const FOOD = [
-  { cost: [0, 0, 0], rest: 0, price: 0 },
-  { cost: [6, 16, 40], rest: 0.2, price: 0.03 },
-  { cost: [16, 45, 110], rest: 0.45, price: 0.07 },
-];
+/**
+ * The kitchen. The building (`home`, an index in HOMES) only opens an item; it is bought once with game
+ * money and then needs supplies, per person and day. `rest` is faster energy, `price` is what better work
+ * adds to the pay, `mood` is what it gives back in a day.
+ */
+export const KITCHEN = {
+  kettle: { home: 0, buy: 60, cost: [1, 3, 8], mood: 1, rest: 0.05, price: 0 },
+  cookies: { home: 0, buy: 120, cost: [2, 6, 15], mood: 2, rest: 0, price: 0 },
+  coffee: { home: 0, buy: 600, cost: [6, 16, 40], mood: 3, rest: 0.2, price: 0.03 },
+  fruit: { home: 1, buy: 700, cost: [4, 10, 25], mood: 3, rest: 0.05, price: 0 },
+  fridge: { home: 2, buy: 3_500, cost: [5, 12, 30], mood: 3, rest: 0.05, price: 0.01 },
+  lunch: { home: 3, buy: 15_000, cost: [10, 29, 70], mood: 5, rest: 0.25, price: 0.04 },
+  bar: { home: 4, buy: 120_000, cost: [8, 20, 50], mood: 4, rest: 0.1, price: 0.02 },
+};
+/** The kitchen as furniture, by building: each next one is a tile longer. */
+export const KITCHEN_KINDS = ['kitchen0', 'kitchen1', 'kitchen2', 'kitchen3', 'kitchen4'] as const;
+export type KitchenKind = (typeof KITCHEN_KINDS)[number];
+export const isKitchen = (kind: string): kind is KitchenKind => (KITCHEN_KINDS as readonly string[]).includes(kind);
+export type KitchenItem = keyof typeof KITCHEN;
+export const KITCHEN_ITEMS = Object.keys(KITCHEN) as KitchenItem[];
+/**
+ * Mood goes down with hours of work and slowly comes back by itself. People who work almost around the
+ * clock need a kitchen or a day off, or they burn out and work slower. Nobody leaves because of it.
+ */
+export const MOOD = {
+  start: 75,
+  /** What a day gives back. */
+  day: 14,
+  /** What an hour of work takes; tired people lose more. */
+  hour: 2.4,
+  tired: 1.5,
+  burnt: 25,
+  slow: 1.35,
+  happy: 80,
+  quick: 0.95,
+  /** A day off is offered below this and brings everything back. */
+  restBelow: 60,
+  rest: 12 * HOUR,
+};
 /** Free or paid software. Per Dev and Designer. */
 export const TOOLS = [
   { cost: [0, 0, 0], bugs: 1, price: 0 },
   { cost: [16, 45, 110], bugs: 0.6, price: 0.05 },
 ];
-export const TOP_PERKS = 1 + Math.max(...FOOD.map((f) => f.price)) + Math.max(...TOOLS.map((x) => x.price));
+export const TOP_PERKS = 1 + KITCHEN_ITEMS.reduce((n, k) => n + KITCHEN[k].price, 0) + Math.max(...TOOLS.map((x) => x.price));
 
 /**
  * A share of what the company earns after team pay, added to the daily bill. An accountant lowers it
@@ -329,6 +361,69 @@ export const EVENTS: Record<EventKind, { weight: number; good?: true; field?: Fa
   reviews: { weight: 2, field: 'gaming', options: [{ slow: 8 }, { fame: -0.1 }] },
 };
 
+/**
+ * Big clients: a contract for a few days, one at a time. Every stage is a project (or two at once) only
+ * Middle and Senior may do, paid when released. Between stages the client comes up with something, and
+ * how it is answered decides whether they come back. Missing the deadline loses only what is not done yet.
+ */
+export const BIG = {
+  level: 8,
+  stages: 3,
+  /** The offer stands this long; after the deadline the client waits this long and pays less. */
+  offer: 2 * DAY,
+  grace: DAY,
+  late: 0.7,
+  /** Compared with an ordinary project of the same kind. */
+  pay: 2,
+  /** Trust: where it starts, its top, and what is needed for the two better endings. */
+  mood: 3,
+  top: 5,
+  great: 4,
+  good: 2,
+  lateMood: 2,
+  /** Every contract that ended great adds to the price of the next ones from the same client. */
+  regular: 0.1,
+  regularMax: 3,
+  /** Asking for more: chance by the best Sales, and what it brings. A refusal costs one trust. */
+  talk: { junior: 0.35, middle: 0.55, senior: 0.75 } as Record<SkillTier, number>,
+  haggle: 1.2,
+  /** Clients who come on the recommendation, and days until the next big one. */
+  sure: { great: 3, good: 1, poor: 0 },
+  next: { great: 2, good: 3, poor: 5, lost: 3, declined: 2 },
+};
+/** The last one the level allows is offered. */
+export const BIG_SIZES: { level: number; kind: ProjectKind; teams: number; days: number }[] = [
+  { level: 8, kind: 'shop', teams: 1, days: 4 },
+  { level: 12, kind: 'app', teams: 1, days: 4 },
+  { level: 18, kind: 'app', teams: 2, days: 5 },
+];
+export interface TwistOption {
+  needs?: FarmRole;
+  mood?: number;
+  /** For the stages that are left: the price and the time they take. */
+  price?: number;
+  work?: number;
+  /** Moves the deadline. */
+  hours?: number;
+  /** Share of an average day's earnings. */
+  cost?: number;
+  /** Hours the best free Sales is out. */
+  away?: number;
+  /** The price goes up only if Sales talks the client into it. */
+  talk?: true;
+}
+export type TwistKind = 'scope' | 'rush' | 'meeting' | 'boss' | 'tests';
+/** The last option is always possible. */
+export const TWISTS: Record<TwistKind, TwistOption[]> = {
+  scope: [{ work: 1.3, mood: 1 }, { work: 1.3, price: 1.25, talk: true }, { mood: -1 }],
+  rush: [{ hours: -24, price: 1.15, mood: 1 }, { mood: -1 }],
+  meeting: [{ away: 3, mood: 1 }, {}],
+  boss: [{ needs: 'team_lead', mood: 1 }, { cost: 0.04, mood: 1 }, { mood: -1 }],
+  tests: [{ needs: 'qa', mood: 1 }, { work: 1.15, mood: 1 }, { mood: -1 }],
+};
+/** The most a stage can cost compared with an ordinary project. */
+export const TOP_BIG = BIG.pay * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
+
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**
  * Weekly rating. Leagues go by level: it caps desks and rooms, so it is what a company can earn, while
@@ -350,20 +445,39 @@ export type DecorKind =
   | 'sofa'
   | 'server'
   | 'arcade'
-  | 'conference';
+  | 'conference'
+  | KitchenKind;
+
+/**
+ * Every piece of furniture gives points of one kind. A point is this share of faster rest, of mood that
+ * comes back, or of time saved on projects, up to `max`.
+ */
+export const COMFORTS = ['rest', 'mood', 'work'] as const;
+export type Comfort = (typeof COMFORTS)[number];
+export const COMFORT: Record<Comfort, { point: number; max: number }> = {
+  rest: { point: 0.01, max: 0.6 },
+  mood: { point: 0.01, max: 0.6 },
+  work: { point: 0.0025, max: 0.15 },
+};
 
 /** Footprint is in tiles. Sprites share the kind's name. */
-export const DECOR: Record<DecorKind, { cost: number; comfort: number; w: number; h: number }> = {
-  flowers: { cost: 100, comfort: 1, w: 1, h: 1 },
-  plant: { cost: 250, comfort: 2, w: 1, h: 1 },
-  tree: { cost: 500, comfort: 3, w: 1, h: 1 },
-  cooler: { cost: 800, comfort: 4, w: 1, h: 1 },
-  coffee: { cost: 1_300, comfort: 6, w: 1, h: 1 },
-  bookshelf: { cost: 1_600, comfort: 6, w: 1, h: 1 },
-  sofa: { cost: 2_400, comfort: 8, w: 2, h: 1 },
-  server: { cost: 3_000, comfort: 5, w: 1, h: 1 },
-  arcade: { cost: 4_500, comfort: 11, w: 1, h: 1 },
-  conference: { cost: 6_000, comfort: 12, w: 2, h: 2 },
+export const DECOR: Record<DecorKind, { cost: number; comfort: number; for?: Comfort; w: number; h: number }> = {
+  flowers: { cost: 100, comfort: 1, for: 'mood', w: 1, h: 1 },
+  plant: { cost: 250, comfort: 2, for: 'mood', w: 1, h: 1 },
+  tree: { cost: 500, comfort: 3, for: 'mood', w: 1, h: 1 },
+  cooler: { cost: 800, comfort: 4, for: 'rest', w: 1, h: 1 },
+  coffee: { cost: 1_300, comfort: 6, for: 'rest', w: 1, h: 1 },
+  bookshelf: { cost: 1_600, comfort: 6, for: 'work', w: 1, h: 1 },
+  sofa: { cost: 2_400, comfort: 8, for: 'rest', w: 2, h: 1 },
+  server: { cost: 3_000, comfort: 5, for: 'work', w: 1, h: 1 },
+  arcade: { cost: 4_500, comfort: 11, for: 'mood', w: 1, h: 1 },
+  conference: { cost: 6_000, comfort: 12, for: 'work', w: 2, h: 2 },
+  /** One per building. They come with the first thing bought, see KITCHEN. */
+  kitchen0: { cost: 0, comfort: 0, w: 2, h: 1 },
+  kitchen1: { cost: 0, comfort: 0, w: 3, h: 1 },
+  kitchen2: { cost: 0, comfort: 0, w: 4, h: 1 },
+  kitchen3: { cost: 0, comfort: 0, w: 5, h: 1 },
+  kitchen4: { cost: 0, comfort: 0, w: 6, h: 1 },
 };
 /** Looks only: they change nothing in the game. */
 export const STYLES = ['loft', 'neon', 'retro', 'minimal'] as const;
@@ -375,8 +489,8 @@ export const MERCH = ['grade', ...OWN_MERCH] as const;
 export type MerchColor = (typeof MERCH)[number];
 
 /**
- * The bonus for coming every day, until the first full week brings the hoodies. It grows with the company: a share of what it earns in a day, but not
- * less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
+ * The bonus for coming every day, until the first full week brings the hoodies. It grows with the
+ * company: a share of what it earns in a day, but not less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
  */
 export const STREAK = {
   length: 7,
@@ -385,6 +499,9 @@ export const STREAK = {
 };
 
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
+/** The kitchen does their job now. Whoever has them keeps them. */
+const RETIRED: DecorKind[] = ['cooler', 'coffee'];
+export const SHOP_DECOR = DECOR_KINDS.filter((k) => !isKitchen(k) && !RETIRED.includes(k));
 export const DECOR_REFUND = 0.5;
 
 export type GoalMetric =

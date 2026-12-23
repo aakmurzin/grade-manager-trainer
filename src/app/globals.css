@@ -1959,3 +1959,193 @@ button.field-card:focus-visible {
   justify-content: center;
   gap: 10px;
 }
+
+/* Big clients. */
+.trust {
+  color: #cfc8dc;
+  letter-spacing: 1px;
+}
+
+.trust .on {
+  color: #d8344f;
+}
+
+.big-card {
+  background: #fff6d9;
+}
+
+.big-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.big-card .surprise-head {
+  margin-bottom: 6px;
+}
+
+.big-terms {
+  margin: 12px 0 0;
+}
+
+.surprise p.need {
+  margin-top: 8px;
+}
+
+.big-ok {
+  margin-top: 18px;
+}
+
+.stock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.meta.burnt {
+  color: var(--red);
+}
+
+.kitchen {
+  display: grid;
+  gap: 12px;
+}
+
+.kitchen ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kitchen li {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.kitchen li > img {
+  justify-self: center;
+  max-width: 60px;
+}
+
+.kitchen li > div {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.kitchen .closed > img {
+  opacity: 0.45;
+}
+
+.hint .effect {
+  display: block;
+}
+
+/* The P&L of a grown company, laid out like the one in Grade. */
+.dialog.small.pnl.wide {
+  max-width: 860px;
+}
+
+.grade-pnl {
+  margin: 12px 0;
+  padding: 12px 0;
+  background: #fff;
+}
+
+.grade-pnl h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 12px;
+}
+
+.grade-pnl h3 img {
+  width: auto;
+  height: 22px;
+}
+
+.grade-pnl-scroll {
+  overflow-x: auto;
+}
+
+.pnl .grade-pnl table {
+  margin: 0;
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.pnl .grade-pnl th,
+.pnl .grade-pnl td {
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid #e9ecf1;
+}
+
+.pnl .grade-pnl tbody th {
+  position: sticky;
+  left: 0;
+  min-width: 116px;
+  max-width: 190px;
+  color: var(--ink);
+  background: #fff;
+  box-shadow: -8px 0 0 #fff;
+}
+
+.pnl .grade-pnl thead th {
+  font-size: 12px;
+  color: #8f9bb0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pnl .grade-pnl thead th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  background: #fff;
+}
+
+.pnl .grade-pnl .bold th,
+.pnl .grade-pnl .bold td {
+  font-weight: 800;
+}
+
+.pnl .grade-pnl .end th,
+.pnl .grade-pnl .end td {
+  border-bottom: 3px solid #a9b4be;
+}
+
+.pnl .grade-pnl .part th {
+  padding-left: 34px;
+  color: var(--muted);
+}
+
+.grade-pnl th button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: -8px 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.grade-pnl th button i {
+  flex: none;
+  width: 18px;
+  font: 700 14px/16px var(--font-ui);
+  text-align: center;
+  border: 1px solid #6f7f9c;
+}

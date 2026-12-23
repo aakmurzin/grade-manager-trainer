@@ -5,6 +5,8 @@ import {
   BILLS,
   BILL_LEVEL,
   BILL_PAUSE,
+  BIG,
+  BIG_SIZES,
   CANDIDATES,
   CLIENTS,
   COFFEE,
@@ -19,16 +21,23 @@ import {
   EVENT_WAIT,
   FARM_DOMAINS,
   FIELDS,
-  FOOD,
   GOALS,
   HIRE_COST,
   HOMES,
   HOUR,
   INVOICE,
+  KITCHEN,
+  KITCHEN_ITEMS,
+  KITCHEN_KINDS,
+  SHOP_DECOR,
+  COMFORT,
+  isKitchen,
+  type Comfort,
   LEADS,
   LUCKY_START,
   MATCH_BUGS_FACTOR,
   MATCH_CLOSE_BONUS,
+  MOOD,
   MOVERS,
   ORDERS,
   OWN_FIELD,
@@ -50,6 +59,7 @@ import {
   TIER,
   TOOLS,
   TRAINING,
+  TWISTS,
   UTILITIES,
   WEEK,
   deskCap,
@@ -67,9 +77,12 @@ import {
   type FarmRole,
   type Goods,
   type GoalMetric,
+  type KitchenItem,
   type MerchColor,
   type OfficeStyle,
   type ProjectKind,
+  type TwistKind,
+  type TwistOption,
 } from '@/game/farm/catalog';
 
 /**
@@ -82,8 +95,8 @@ export type Task =
   | { kind: 'deal'; leadId: string; round: number; from: number; to: number }
   | { kind: 'project'; projectId: string; from: number; to: number }
   | { kind: 'training'; from: number; to: number }
-  /** Ill or without a computer. */
-  | { kind: 'away'; from: number; to: number };
+  /** Ill, without a computer or, with `rest`, on a day off. */
+  | { kind: 'away'; from: number; to: number; rest?: boolean };
 
 export interface Person {
   id: string;
@@ -99,6 +112,9 @@ export interface Staff extends Person {
   /** Energy at `energyAt`; it refills from that moment while the person is free. */
   energy: number;
   energyAt: number;
+  /** Mood at `moodAt`; it comes back all the time. Missing in saves from before it. */
+  mood?: number;
+  moodAt?: number;
   coffeeAt: number;
   tasks: number;
   task: Task | null;
@@ -113,6 +129,9 @@ export interface Lead {
   price: number;
   /** A client who liked the last project: the deal closes for sure. */
   back?: boolean;
+  /** A stage of the big contract: no Juniors. `work` stretches its time. */
+  big?: boolean;
+  work?: number;
 }
 
 export interface Project extends Lead {
@@ -133,6 +152,7 @@ export interface Invoice {
   dueAt: number;
   /** A game that took off or failed. */
   luck?: 'hit' | 'flop';
+  big?: boolean;
 }
 
 export type Order = { id: string; client: ClientId; need: Goods; money: number; xp: number };
@@ -173,7 +193,7 @@ export interface Billing {
   sums: Record<Bill, number>;
   /** Billed but not paid yet. Until it is zero there is no food and no paid software. */
   owed: Record<Bill, number>;
-  /** Indexes in FOOD and TOOLS. */
+  /** `food` is from before the kitchen: 1 for coffee, 2 for lunch too. `tools` is an index in TOOLS. */
   food: number;
   tools: number;
   /** Paid at least for a day, or one could switch it on just to release a project. */
@@ -200,6 +220,28 @@ export interface Surprise {
   invoiceId?: string;
 }
 
+export interface BigDeal {
+  /** Changes with every question, so a late tap cannot answer the next one. */
+  id: string;
+  /** Who speaks for the client. */
+  who: string;
+  client: FarmField;
+  /** An index in BIG_SIZES. */
+  size: number;
+  status: 'offer' | 'work' | 'twist' | 'done' | 'lost';
+  /** Stages behind. */
+  stage: number;
+  /** Of one project of a stage. */
+  price: number;
+  work: number;
+  mood: number;
+  askedAt: number;
+  dueAt?: number;
+  /** What the client came up with, the latest last. */
+  twists: TwistKind[];
+  outcome?: 'great' | 'good' | 'poor';
+}
+
 export interface FarmState {
   v: 1;
   /** Moment the state is replayed up to. */
@@ -219,6 +261,11 @@ export interface FarmState {
   eventAt?: number;
   /** What a surprise left behind for the next time. */
   eventNext?: EventKind;
+  big?: BigDeal;
+  /** No big clients before this moment. */
+  bigAt?: number;
+  /** Contracts that ended great, by client. */
+  regulars?: Partial<Record<FarmField, number>>;
   /** New projects take longer until then. */
   slowTo?: number;
   /** The building, an index in HOMES. Missing in saves from before buildings: see `homeOf`. */
@@ -233,6 +280,8 @@ export interface FarmState {
   wardrobe?: MerchColor[];
   /** Days in a row: the last one the bonus was taken on (by the player's calendar) and its place in the week. */
   streak?: { day: number; count: number };
+  /** What the kitchen has; false while nobody buys supplies for it. */
+  kitchen?: Partial<Record<KitchenItem, boolean>>;
   money: number;
   xp: number;
   goods: Goods;
@@ -283,10 +332,28 @@ export const canPickField = (s: FarmState) => !s.field || (!s.repicked && levelO
 
 export const debtOf = (s: FarmState) => (s.billing ? BILLS.reduce((n, k) => n + (s.billing!.owed[k] ?? 0), 0) : 0);
 
+/** Companies from before the kitchen keep the coffee; those with lunches get what their building can hold. */
+export function kitchenOf(s: FarmState): NonNullable<FarmState['kitchen']> {
+  if (s.kitchen) return s.kitchen;
+  const food = s.billing?.food ?? 0;
+  if (!food) return {};
+  if (food === 1) return { coffee: true };
+  const home = homeOf(s);
+  if (home >= KITCHEN.lunch.home) return { coffee: true, lunch: true };
+  return { coffee: true, cookies: true, ...(home >= KITCHEN.fruit.home && { fruit: true }) };
+}
+
+/** What supplies for one thing in the kitchen cost a day. */
+export const supplyCost = (s: FarmState, k: KitchenItem) =>
+  s.staff.length * KITCHEN[k].cost[officeTier(levelOf(s)) - 1]!;
+
 /** The food and software people really get: none while the company is in debt. */
 export function perksOf(s: FarmState) {
   const on = !!s.billing && !debtOf(s);
-  return { food: FOOD[on ? s.billing!.food : 0]!, tools: TOOLS[on ? s.billing!.tools : 0]! };
+  const kitchen = on ? kitchenOf(s) : {};
+  const all = (key: 'mood' | 'rest' | 'price') =>
+    KITCHEN_ITEMS.reduce((n, k) => n + (kitchen[k] ? KITCHEN[k][key] : 0), 0);
+  return { food: { mood: all('mood'), rest: all('rest'), price: all('price') }, tools: TOOLS[on ? s.billing!.tools : 0]! };
 }
 
 /** Older companies get the building that fits what they already have and how their office looks. */
@@ -328,12 +395,13 @@ export function taxOf(s: FarmState) {
 export function dailyCosts(s: FarmState): Record<Bill, number> {
   const level = levelOf(s);
   const i = officeTier(level) - 1;
-  const { food, tools } = perksOf(s);
+  const { tools } = perksOf(s);
+  const kitchen = debtOf(s) ? {} : kitchenOf(s);
   const from = (k: Bill, cost: number) => (level >= BILL_LEVEL[k] ? cost : 0);
   return {
     rent: from('rent', s.rooms.length * HOMES[homeOf(s)]!.rent + (s.works ? HOMES[s.works.home]!.rent : 0)),
     utilities: from('utilities', deskCount(s) * UTILITIES[i]!),
-    food: from('food', s.staff.length * food.cost[i]!),
+    food: from('food', KITCHEN_ITEMS.reduce((n, k) => n + (kitchen[k] ? supplyCost(s, k) : 0), 0)),
     tools: from('tools', s.staff.filter((p) => isMaker(p.role)).length * tools.cost[i]!),
     tax: 0,
   };
@@ -350,6 +418,11 @@ export function nextBill(s: FarmState, now: number): Record<Bill, number> {
   return Object.fromEntries(BILLS.map((k) => [k, (b.sums[k] ?? 0) + daily[k] * days])) as Record<Bill, number>;
 }
 
+/** What furniture of one kind adds, as a share. */
+export function comfortBonus(s: FarmState, kind: Comfort) {
+  const points = s.decor.reduce((n, d) => n + (DECOR[d.kind].for === kind ? DECOR[d.kind].comfort : 0), 0);
+  return Math.min(COMFORT[kind].max, points * COMFORT[kind].point);
+}
 export const comfortOf = (s: FarmState) => s.decor.reduce((n, d) => n + DECOR[d.kind].comfort, 0);
 export const deskCount = (s: FarmState) => s.rooms.reduce((n, r) => n + r.desks, 0);
 
@@ -360,12 +433,25 @@ export function supportOf(s: FarmState, role: FarmRole): number {
 }
 
 export const energyRate = (s: FarmState) =>
-  ENERGY.perHour * (1 + Math.min(ENERGY.comfortMax, comfortOf(s) / 100) + supportOf(s, 'hr') + perksOf(s).food.rest);
+  ENERGY.perHour * (1 + comfortBonus(s, 'rest') + supportOf(s, 'hr') + perksOf(s).food.rest);
 
 export const energyOf = (s: FarmState, p: Staff, now: number) =>
   clamp(p.energy + (Math.max(0, now - p.energyAt) / HOUR) * energyRate(s), 0, 100);
 
 export const isTired = (s: FarmState, p: Staff, now: number) => energyOf(s, p, now) < ENERGY.tiredBelow;
+
+/** Mood that comes back in a day. */
+export const moodRate = (s: FarmState) =>
+  MOOD.day * (1 + supportOf(s, 'hr') / 2 + comfortBonus(s, 'mood')) + perksOf(s).food.mood;
+
+export const moodOf = (s: FarmState, p: Staff, now: number) =>
+  clamp((p.mood ?? MOOD.start) + (Math.max(0, now - (p.moodAt ?? now)) / DAY) * moodRate(s), 0, 100);
+
+export const isBurnt = (s: FarmState, p: Staff, now: number) => moodOf(s, p, now) < MOOD.burnt;
+
+export const canRest = (s: FarmState, p: Staff, now: number) => moodOf(s, p, now) < MOOD.restBelow && isFree(s, p);
+
+const moodFactor = (mood: number) => (mood < MOOD.burnt ? MOOD.slow : mood >= MOOD.happy ? MOOD.quick : 1);
 
 export const leadCap = (s: FarmState) =>
   Math.min(LEADS.max, Math.floor(LEADS.base + (levelOf(s) - 1) * LEADS.perLevel));
@@ -378,7 +464,7 @@ export const dealOf = (s: FarmState, leadId: string) =>
 export const isFree = (s: FarmState, p: Staff) => !p.task && !heldBy(s, p.id);
 
 const timeFactor = (s: FarmState, p: Staff, now: number) =>
-  TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1);
+  TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1) * moodFactor(moodOf(s, p, now));
 
 export const closeChance = (s: FarmState, p: Person, lead: Lead) =>
   s.stats.won < LUCKY_START || lead.back
@@ -398,10 +484,24 @@ export function salesFor(s: FarmState, lead: Lead, now: number): Staff[] {
     .sort((a, b) => closeChance(s, b, lead) - closeChance(s, a, lead) || energyOf(s, b, now) - energyOf(s, a, now));
 }
 
+/**
+ * Free people a waiting stage of the big contract needs. They take nothing else, or a crew would never
+ * come together. When the company has too few of them, nobody waits.
+ */
+export function savedForBig(s: FarmState, now: number): Staff[] {
+  if (!s.big || bigTeam(s, s.big).missing.length) return [];
+  const saved: Staff[] = [];
+  for (const p of s.projects) {
+    if (p.big && p.status === 'ready') saved.push(...crewFor(s, p, now, saved).crew);
+  }
+  return saved;
+}
+
 /** Best free crew for a project; `missing` lists roles nobody can fill right now. */
-export function crewFor(s: FarmState, project: Lead, now: number): { crew: Staff[]; missing: FarmRole[] } {
+export function crewFor(s: FarmState, project: Lead, now: number, taken?: Staff[]): { crew: Staff[]; missing: FarmRole[] } {
+  const saved = taken ?? (project.big ? [] : savedForBig(s, now));
   const free = s.staff
-    .filter((p) => isMaker(p.role) && isFree(s, p))
+    .filter((p) => isMaker(p.role) && isFree(s, p) && !saved.includes(p) && (!project.big || p.tier !== 'junior'))
     .sort(
       (a, b) =>
         Number(b.domain === project.domain) - Number(a.domain === project.domain) ||
@@ -426,6 +526,8 @@ export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: numbe
       (ownField(s, project)?.time ?? 1) *
       mean(crew.map((p) => timeFactor(s, p, now))) *
       (1 - supportOf(s, 'team_lead')) *
+      (1 - comfortBonus(s, 'work')) *
+      (project.work ?? 1) *
       ((s.slowTo ?? 0) > now ? SLOW : 1),
   );
 
@@ -549,6 +651,27 @@ export function profitOf(f: Flows) {
   const income = sum(f, INCOME);
   const costs = sum(f, COSTS);
   return { income, costs, profit: income - costs };
+}
+
+/** The same numbers the way Grade shows them. Buying desks, rooms and furniture is an investment, not a running cost. */
+export const DIRECT = ['team'] as const;
+export const OVERHEADS = ['hiring', 'training', 'rent', 'utilities', 'food', 'tools', 'surprise'] as const;
+export function reportOf(f: Flows) {
+  const { income, profit } = profitOf(f);
+  const direct = sum(f, DIRECT);
+  const overheads = sum(f, OVERHEADS);
+  const gross = income - direct;
+  return {
+    income,
+    direct,
+    gross,
+    overheads,
+    running: direct + overheads,
+    ebitda: gross - overheads,
+    invested: f.office ?? 0,
+    tax: f.tax ?? 0,
+    profit,
+  };
 }
 
 export function totalFlows(ledger: LedgerWeek[]): Flows {
@@ -714,6 +837,11 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
   p.task = null;
   if (task.kind === 'away') {
     p.energy = 100;
+    if (task.rest) {
+      p.mood = 100;
+      p.moodAt = s.now;
+      note(s, 'rested', { name: p.name });
+    }
     return;
   }
   if (task.kind === 'training') {
@@ -768,6 +896,43 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
 function settleWardrobe(s: FarmState) {
   const worn = s.look?.merch;
   if (worn && !s.wardrobe?.includes(worn)) s.wardrobe = [...(s.wardrobe ?? []), worn];
+}
+
+/** What used to be a choice of food becomes a kitchen. */
+function settleKitchen(s: FarmState) {
+  if (s.kitchen) return;
+  s.kitchen = kitchenOf(s);
+  s.billing!.food = 0;
+  placeKitchen(s);
+}
+
+/** Puts the largest kitchen the building allows, where it stands now or where there is space. */
+function placeKitchen(s: FarmState) {
+  if (!Object.keys(s.kitchen!).length) return;
+  const old = s.decor.find((d) => isKitchen(d.kind));
+  for (let size = homeOf(s); size >= 0; size--) {
+    const kind = KITCHEN_KINDS[size]!;
+    if (old && DECOR[old.kind].w >= DECOR[kind].w) return;
+    const at = spotFor(s, kind, old);
+    if (!at) continue;
+    if (old) Object.assign(old, at, { kind });
+    else s.decor.push({ id: nextId(s, 'd'), kind, ...at });
+    return;
+  }
+}
+
+/** Along the window wall first, from the far end: nothing stands in front of it there. */
+function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]) {
+  if (old && canPlaceDecor(s, kind, old.roomId, old.gx, old.gy, old.id)) return { roomId: old.roomId, gx: old.gx, gy: old.gy };
+  for (const { id: roomId, desks } of s.rooms) {
+    const grid = roomGridSize(desks);
+    for (let gy = 0; gy < grid; gy++) {
+      for (let gx = grid - DECOR[kind].w; gx >= 0; gx--) {
+        if (canPlaceDecor(s, kind, roomId, gx, gy, old?.id)) return { roomId, gx, gy };
+      }
+    }
+  }
+  return null;
 }
 
 /** Saves from before buildings: from now on the building is a fact, not a guess. */
@@ -1001,11 +1166,181 @@ function carryOut(s: FarmState, e: Surprise, x: Effect, bad = false) {
   }
   if (invoice && x.due != null) invoice.dueAt = s.now + x.due * HOUR;
   if (x.fame) s.fame = Math.max(0, Math.round((s.fame ?? 0) * (1 + x.fame)));
-  // They may come on top of a full queue: it is a gift.
-  for (let i = 0; i < (x.sure ?? 0) + (x.leads ?? 0); i++) {
-    s.leads.unshift({ ...makeLead(s), ...(i < (x.sure ?? 0) && { back: true }) });
+  sendLeads(s, x.sure ?? 0, x.leads ?? 0);
+}
+
+/** They may come on top of a full queue: it is a gift. */
+function sendLeads(s: FarmState, sure: number, others = 0) {
+  for (let i = 0; i < sure + others; i++) {
+    s.leads.unshift({ ...makeLead(s), ...(i < sure && { back: true }) });
   }
   if (s.leads.length >= leadCap(s)) s.nextLeadAt = null;
+}
+
+/* ---------- Big clients ---------- */
+
+const bestSales = (s: FarmState, list = s.staff) =>
+  list.filter((p) => p.role === 'sales').sort((a, b) => TIER[b.tier].close - TIER[a.tier].close)[0];
+
+/** The chance to talk the client into paying more. */
+export const talkChance = (s: FarmState) => BIG.talk[bestSales(s)?.tier ?? 'junior'];
+export const twistOf = (b: BigDeal) => (b.status === 'twist' ? b.twists.at(-1) : undefined);
+export const twistCost = (s: FarmState, o: TwistOption) =>
+  o.cost ? Math.max(50, Math.round((o.cost * dayEarnings(s)) / 10) * 10) : 0;
+/** When the client stops waiting. */
+export const bigEnd = (b: BigDeal) => (b.status === 'offer' ? b.askedAt + BIG.offer : (b.dueAt ?? 0) + BIG.grace);
+
+/** How many of the people one stage needs are already good enough. */
+export function bigTeam(s: FarmState, b: BigDeal) {
+  const { kind, teams } = BIG_SIZES[b.size]!;
+  const need = Array.from({ length: teams }, () => PROJECTS[kind].crew).flat();
+  const pool = s.staff.filter((p) => p.tier !== 'junior').map((p) => p.role);
+  const missing = need.filter((r) => {
+    const i = pool.indexOf(r);
+    if (i >= 0) pool.splice(i, 1);
+    return i < 0;
+  });
+  return { need, missing };
+}
+
+export function twistBlock(s: FarmState, o: TwistOption): 'role' | 'money' | 'sales' | null {
+  if (o.needs && !s.staff.some((p) => p.role === o.needs)) return 'role';
+  if (o.away && !s.staff.some((p) => p.role === 'sales' && canSpare(s, p))) return 'sales';
+  return s.money < twistCost(s, o) ? 'money' : null;
+}
+
+/** Called when a payment is collected, like surprises. True when a client came. */
+function maybeBig(s: FarmState): boolean {
+  if (s.big || s.event || s.moving || levelOf(s) < BIG.level || s.now < (s.bigAt ?? 0)) return false;
+  const size = BIG_SIZES.filter((x) => x.level <= levelOf(s)).length - 1;
+  const known = FARM_DOMAINS.filter((d) => s.regulars?.[d]);
+  const client = known.length && rngFloat(s) < 0.5 ? rngPick(s, known) : (pickDomain(s) as FarmField);
+  const { kind } = BIG_SIZES[size]!;
+  const loyal = 1 + BIG.regular * (s.regulars?.[client] ?? 0);
+  const strangers = NAMES.filter((n) => !s.staff.some((p) => p.name === n));
+  s.big = {
+    id: nextId(s, 'b'),
+    who: rngPick(s, strangers.length ? strangers : NAMES),
+    client,
+    size,
+    status: 'offer',
+    stage: 0,
+    price: Math.round((priceOf(s, kind, client, 100) * BIG.pay * loyal) / 10) * 10,
+    work: 1,
+    mood: BIG.mood,
+    askedAt: s.now,
+    twists: [],
+  };
+  return true;
+}
+
+const trust = (b: BigDeal, by: number) => void (b.mood = clamp(b.mood + by, 0, BIG.top));
+
+/** Asks for `factor` times the price. */
+function talk(s: FarmState, b: BigDeal, factor: number) {
+  const yes = rngFloat(s) < talkChance(s);
+  if (yes) b.price = Math.round((b.price * factor) / 10) * 10;
+  else trust(b, -1);
+  note(s, yes ? 'talkYes' : 'talkNo', { name: b.who });
+}
+
+function startStage(s: FarmState, b: BigDeal) {
+  const { kind, teams } = BIG_SIZES[b.size]!;
+  const seller = bestSales(s);
+  b.status = 'work';
+  b.id = nextId(s, 'b');
+  for (let i = 0; i < teams; i++) {
+    s.projects.push({
+      id: nextId(s, 'l'),
+      kind,
+      domain: b.client,
+      price: b.price,
+      big: true,
+      ...(b.work > 1 && { work: b.work }),
+      status: 'ready',
+      crew: [],
+      commission: seller ? payShare(seller) : 0,
+      bugs: 0,
+    });
+  }
+}
+
+function answerBig(s: FarmState, choice: number) {
+  const b = s.big!;
+  if (b.status === 'done' || b.status === 'lost') {
+    delete s.big;
+    return;
+  }
+  if (b.status === 'offer') {
+    if (choice > 1) {
+      delete s.big;
+      s.bigAt = s.now + BIG.next.declined * DAY;
+      return;
+    }
+    if (choice === 1) talk(s, b, BIG.haggle);
+    b.dueAt = s.now + BIG_SIZES[b.size]!.days * DAY;
+    startStage(s, b);
+    return;
+  }
+  const twist = twistOf(b);
+  const o = twist && TWISTS[twist][choice];
+  if (!o || twistBlock(s, o)) return;
+  if (o.cost) pay(s, 'surprise', twistCost(s, o));
+  if (o.away) {
+    const p = bestSales(s, s.staff.filter((x) => canSpare(s, x)))!;
+    occupy(s, p, { kind: 'away', from: s.now, to: s.now + o.away * HOUR }, 0);
+  }
+  if (o.talk) talk(s, b, o.price ?? 1);
+  else if (o.price) b.price = Math.round((b.price * o.price) / 10) * 10;
+  if (o.work) b.work = Math.round(b.work * o.work * 100) / 100;
+  if (o.hours) b.dueAt! += o.hours * HOUR;
+  if (o.mood) trust(b, o.mood);
+  startStage(s, b);
+}
+
+/** All projects of the stage are released. */
+function endStage(s: FarmState, b: BigDeal) {
+  b.stage += 1;
+  b.id = nextId(s, 'b');
+  if (b.stage < BIG.stages) {
+    const fresh = (Object.keys(TWISTS) as TwistKind[]).filter((k) => !b.twists.includes(k));
+    b.twists.push(rngPick(s, fresh));
+    b.status = 'twist';
+    return;
+  }
+  if (s.now > b.dueAt!) trust(b, -BIG.lateMood);
+  const outcome = b.mood >= BIG.great ? 'great' : b.mood >= BIG.good ? 'good' : 'poor';
+  b.status = 'done';
+  b.outcome = outcome;
+  s.bigAt = s.now + BIG.next[outcome] * DAY;
+  if (outcome === 'great') befriend(s, b.client, 1);
+  if (outcome === 'poor') befriend(s, b.client, -1);
+  sendLeads(s, BIG.sure[outcome]);
+}
+
+function befriend(s: FarmState, client: FarmField, by: number) {
+  s.regulars = { ...s.regulars, [client]: clamp((s.regulars?.[client] ?? 0) + by, 0, BIG.regularMax) };
+}
+
+/** Nobody waited any longer. What was released stays paid. */
+function endWaiting(s: FarmState) {
+  const b = s.big!;
+  if (b.status === 'offer') {
+    delete s.big;
+    s.bigAt = s.now + BIG.next.declined * DAY;
+    return;
+  }
+  const dropped = new Set(s.projects.filter((p) => p.big).map((p) => p.id));
+  s.projects = s.projects.filter((p) => !p.big);
+  for (const p of s.staff) {
+    if (p.task?.kind !== 'project' || !dropped.has(p.task.projectId)) continue;
+    p.task = null;
+    p.energyAt = s.now;
+  }
+  b.status = 'lost';
+  b.id = nextId(s, 'b');
+  befriend(s, b.client, -1);
+  s.bigAt = s.now + BIG.next.lost * DAY;
 }
 
 type Event = { at: number; run: (s: FarmState) => void };
@@ -1037,6 +1372,7 @@ function nextEvent(s: FarmState): Event | null {
     });
   }
   if (s.moving) consider(s.moving.to, moveIn);
+  if (s.big && s.big.status !== 'done' && s.big.status !== 'lost') consider(bigEnd(s.big), endWaiting);
   consider(s.candidatesAt, (x) => {
     x.candidates = makeCandidates(x);
     x.candidatesAt += CANDIDATES.every;
@@ -1044,7 +1380,7 @@ function nextEvent(s: FarmState): Event | null {
   return next;
 }
 
-/** Puts off everything people are busy with and the next client. Payments and bills go on, and so does being ill. */
+/** Puts off everything people are busy with, the next client and the big one's deadline. Payments and bills go on, and so does being ill. */
 function moveOut(s: FarmState, ms: number) {
   for (const p of s.staff) {
     if (!p.task || p.task.kind === 'away') continue;
@@ -1053,6 +1389,10 @@ function moveOut(s: FarmState, ms: number) {
     p.energyAt += ms;
   }
   if (s.nextLeadAt != null) s.nextLeadAt += ms;
+  if (s.big) {
+    s.big.askedAt += ms;
+    if (s.big.dueAt != null) s.big.dueAt += ms;
+  }
   s.moving = { from: s.now, to: s.now + ms };
 }
 
@@ -1063,6 +1403,7 @@ function moveIn(s: FarmState) {
   delete s.works;
   delete s.moving;
   if (s.home > 1 && s.rooms.length < HOMES[s.home]!.rooms) addRoom(s);
+  placeKitchen(s);
   note(s, 'moved');
 }
 
@@ -1094,6 +1435,9 @@ export type FarmAction =
   | { type: 'REFRESH_CANDIDATES' }
   | { type: 'LET_GO'; id: string }
   | { type: 'COFFEE'; id: string }
+  | { type: 'REST'; id: string }
+  | { type: 'BUY_KITCHEN'; item: KitchenItem }
+  | { type: 'SET_KITCHEN'; item: KitchenItem; on: boolean }
   | { type: 'TRAIN'; id: string }
   | { type: 'BUY_DESK' }
   | { type: 'BUY_ROOM' }
@@ -1105,14 +1449,17 @@ export type FarmAction =
   | { type: 'CLAIM_GOAL' }
   | { type: 'SET_PERK'; perk: Perk; value: number }
   | { type: 'ANSWER'; id: string; choice: number }
+  | { type: 'ANSWER_BIG'; id: string; choice: number }
   | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
   /** `offset`: minutes between UTC and the player's clock. */
   | { type: 'CLAIM_DAY'; offset: number }
   | { type: 'SEEN_NEWS' };
 
-/** Comfort and HR change the refill rate, so bank what everyone regained at the old rate first. */
+/** Comfort, HR and the kitchen change the refill rates, so bank what everyone regained at the old ones first. */
 function settleEnergy(s: FarmState) {
   for (const p of s.staff) {
+    p.mood = moodOf(s, p, s.now);
+    p.moodAt = s.now;
     if (p.energyAt >= s.now) continue;
     p.energy = energyOf(s, p, s.now);
     p.energyAt = s.now;
@@ -1120,6 +1467,13 @@ function settleEnergy(s: FarmState) {
 }
 
 function occupy(s: FarmState, p: Staff, task: Task, energy: number) {
+  if (task.kind === 'project' || task.kind === 'deal') {
+    const before = moodOf(s, p, s.now);
+    const loss = ((task.to - task.from) / HOUR) * MOOD.hour * (isTired(s, p, s.now) ? MOOD.tired : 1);
+    p.mood = Math.max(0, before - loss);
+    p.moodAt = s.now;
+    if (before >= MOOD.burnt && p.mood < MOOD.burnt) note(s, 'burnt', { name: p.name });
+  }
   p.energy = Math.max(0, energyOf(s, p, s.now) - energy);
   p.energyAt = task.to;
   p.task = task;
@@ -1133,7 +1487,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_LOOK', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -1188,8 +1542,9 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!project || project.bugs > 0) return;
       const spec = PROJECTS[project.kind];
       const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant')) * (ownField(s, project)?.pay ?? 1);
-      const luck = luckOf(s, project);
-      const factor = luck ? ownField(s, project)![luck]!.price : 1;
+      const big = project.big ? s.big : undefined;
+      const luck = big ? undefined : luckOf(s, project);
+      const factor = luck ? ownField(s, project)![luck]!.price : big && now > big.dueAt! ? BIG.late : 1;
       s.projects = s.projects.filter((p) => p !== project);
       s.goods.design += spec.gives.design;
       s.goods.code += spec.gives.code;
@@ -1200,6 +1555,7 @@ function apply(s: FarmState, a: FarmAction): void {
         ...payoutOf(s, { ...project, price: project.price * factor }),
         dueAt: now + Math.round(wait),
         ...(luck && { luck }),
+        ...(big && { big: true }),
       });
       if (luck) note(s, luck);
       s.stats.released += 1;
@@ -1209,8 +1565,9 @@ function apply(s: FarmState, a: FarmAction): void {
         s.fame = (s.fame ?? 0) + spec.xp;
         if (starsOf(s) > before) note(s, 'star', { stars: starsOf(s) });
       }
-      comeBack(s, project);
+      if (!big) comeBack(s, project);
       addXp(s, spec.xp);
+      if (big && !s.projects.some((p) => p.big)) endStage(s, big);
       return;
     }
     case 'COLLECT': {
@@ -1225,7 +1582,7 @@ function apply(s: FarmState, a: FarmAction): void {
       s.stats.collected += 1;
       earned(s, invoice.amount);
       if (s.event?.invoiceId === invoice.id) delete s.event;
-      maybeSurprise(s);
+      if (!maybeBig(s)) maybeSurprise(s);
       return;
     }
     case 'DELIVER': {
@@ -1276,6 +1633,26 @@ function apply(s: FarmState, a: FarmAction): void {
       p.coffeeAt = now + COFFEE.every;
       return;
     }
+    case 'REST': {
+      const p = s.staff.find((x) => x.id === a.id);
+      if (p && canRest(s, p, now)) occupy(s, p, { kind: 'away', from: now, to: now + MOOD.rest, rest: true }, 0);
+      return;
+    }
+    case 'BUY_KITCHEN': {
+      const spec = KITCHEN[a.item];
+      if (a.item in s.kitchen! || levelOf(s) < BILL_LEVEL.food || homeOf(s) < spec.home || !pay(s, 'office', spec.buy)) return;
+      s.kitchen![a.item] = true;
+      s.billing!.foodTo = now + DAY;
+      placeKitchen(s);
+      return;
+    }
+    case 'SET_KITCHEN': {
+      const old = s.kitchen![a.item];
+      if (old == null || old === a.on || (!a.on && perkLock(s, 'food') > now)) return;
+      if (a.on) s.billing!.foodTo = now + DAY;
+      s.kitchen![a.item] = a.on;
+      return;
+    }
     case 'TRAIN': {
       const p = s.staff.find((x) => x.id === a.id);
       const step = p && trainingFor(p);
@@ -1294,6 +1671,7 @@ function apply(s: FarmState, a: FarmAction): void {
       const offer = roomOffer(s);
       if (!offer || offer.needLevel || !pay(s, 'office', offer.cost)) return;
       addRoom(s);
+      placeKitchen(s);
       return;
     }
     case 'START_WORKS': {
@@ -1310,20 +1688,22 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     }
     case 'PLACE_DECOR':
-      if (!canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, 'office', DECOR[a.kind].cost)) return;
+      if (!SHOP_DECOR.includes(a.kind) || !canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, 'office', DECOR[a.kind].cost)) return;
       s.decor.push({ id: nextId(s, 'd'), kind: a.kind, roomId: a.roomId, gx: a.gx, gy: a.gy });
       return;
     case 'MOVE_DECOR': {
       const d = s.decor.find((x) => x.id === a.id);
       if (!d || !canPlaceDecor(s, d.kind, a.roomId, a.gx, a.gy, d.id)) return;
       Object.assign(d, { roomId: a.roomId, gx: a.gx, gy: a.gy });
+      placeKitchen(s);
       return;
     }
     case 'SELL_DECOR': {
       const d = s.decor.find((x) => x.id === a.id);
-      if (!d) return;
+      if (!d || isKitchen(d.kind)) return;
       s.decor = s.decor.filter((x) => x !== d);
       s.money += decorRefund(d.kind);
+      placeKitchen(s);
       // Money back for furniture is a smaller office bill, not income.
       book(s, 'office', -decorRefund(d.kind));
       return;
@@ -1336,7 +1716,8 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     }
     case 'SET_PERK': {
-      const options = { food: FOOD, tools: TOOLS, tax: [0, 1] }[a.perk];
+      // Food moved to the kitchen; a page opened before that may still send it.
+      const options = { food: [], tools: TOOLS, tax: [0, 1] }[a.perk];
       if (options[a.value] == null || levelOf(s) < BILL_LEVEL[a.perk]) return;
       if (a.perk === 'tax' && !accountantOf(s)) return;
       const b = s.billing!;
@@ -1370,6 +1751,9 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'ANSWER':
       if (s.event?.id === a.id) answer(s, a.choice);
       return;
+    case 'ANSWER_BIG':
+      if (s.big?.id === a.id) answerBig(s, a.choice);
+      return;
     case 'SEEN_NEWS':
       s.news = { ...NO_NEWS };
       s.seenAt = now;
@@ -1387,6 +1771,7 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   settleWardrobe(s);
   settleEnergy(s);
   countCosts(s);
+  settleKitchen(s);
   s.billing!.activeAt = s.now;
   apply(s, action);
   if (debtOf(s)) {

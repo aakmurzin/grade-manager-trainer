@@ -1,6 +1,8 @@
 import { COMPANY_NAME, cleanName } from '@/game/farm/rating';
 import { z } from 'zod';
 import {
+  BIG,
+  BIG_SIZES,
   BILLS,
   CANDIDATES,
   CLIENTS,
@@ -8,8 +10,8 @@ import {
   DESKS_PER_ROOM,
   EVENTS,
   FARM_DOMAINS,
-  FOOD,
   HOMES,
+  KITCHEN,
   MERCH,
   ORDERS,
   PROJECTS,
@@ -21,9 +23,11 @@ import {
   STYLES,
   TIER,
   TOOLS,
+  TOP_BIG,
   TOP_HIT,
   TOP_PERKS,
   TOP_PRICE,
+  TWISTS,
 } from '@/game/farm/catalog';
 import { COSTS, INCOME, NO_NEWS, type FarmState } from '@/game/farm/engine';
 import type { TimedAction } from '@/game/farm/sync';
@@ -35,9 +39,10 @@ const cell = z.number().int().min(0).max(100);
 const at = z.number().finite();
 const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
 const decorKind = z.enum(DECOR_KINDS);
+const kitchenItem = z.enum(keysOf(KITCHEN));
 const sign = z.string().max(20);
 
-const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
+const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'REST' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
 const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
   z.object({ type: z.literal(type), at });
 
@@ -55,9 +60,13 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_LOOK'), at, style: z.enum(STYLES).nullable(), merch: z.enum(MERCH).nullable(), sign }),
   z.object({ type: z.literal('CLAIM_DAY'), at, offset: z.number().int().min(-14 * 60).max(14 * 60) }),
   z.object({ type: z.literal('ANSWER'), at, id, choice: z.number().int().min(0).max(9) }),
+  z.object({ type: z.literal('ANSWER_BIG'), at, id, choice: z.number().int().min(0).max(9) }),
   byId('LET_GO'),
   byId('HIRE'),
   byId('COFFEE'),
+  byId('REST'),
+  z.object({ type: z.literal('BUY_KITCHEN'), at, item: kitchenItem }),
+  z.object({ type: z.literal('SET_KITCHEN'), at, item: kitchenItem, on: z.boolean() }),
   byId('TRAIN'),
   byId('SELL_DECOR'),
   z.object({ type: z.literal('SELL'), at, leadId: id }),
@@ -101,13 +110,13 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('deal'), leadId: id, round: z.number().int().min(1).max(9), ...span }),
       z.object({ kind: z.literal('project'), projectId: id, ...span }),
       z.object({ kind: z.literal('training'), ...span }),
-      z.object({ kind: z.literal('away'), ...span }),
+      z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
-  const lead = { id, kind, domain, price: count, back: z.boolean().optional() };
+  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
   // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top.
-  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number }) =>
-    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor + 10;
+  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean }) =>
+    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) + 10;
   const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
@@ -131,7 +140,7 @@ export function importSchema(now: number) {
         activeAt: time.max(now + 60_000),
         sums: bills,
         owed: bills,
-        food: z.number().int().min(0).max(FOOD.length - 1),
+        food: z.number().int().min(0).max(2),
         tools: z.number().int().min(0).max(TOOLS.length - 1),
         foodTo: at.max(now + 2 * DAY),
         toolsTo: at.max(now + 2 * DAY),
@@ -155,6 +164,28 @@ export function importSchema(now: number) {
       .optional(),
     eventAt: at.max(now + 3 * DAY).optional(),
     eventNext: z.enum(keysOf(EVENTS)).optional(),
+    big: z
+      .object({
+        id,
+        who: z.string().min(1).max(24),
+        client: domain,
+        size: z.number().int().min(0).max(BIG_SIZES.length - 1),
+        status: z.enum(['offer', 'work', 'twist', 'done', 'lost']),
+        stage: z.number().int().min(0).max(BIG.stages),
+        price: count,
+        work: z.number().min(1).max(3),
+        mood: z.number().int().min(0).max(BIG.top),
+        askedAt: time.max(now + DAY),
+        dueAt: time.max(now + 7 * DAY).optional(),
+        twists: z.array(z.enum(keysOf(TWISTS))).max(BIG.stages),
+        outcome: z.enum(['great', 'good', 'poor']).optional(),
+      })
+      .refine((b) => b.price <= PROJECTS[BIG_SIZES[b.size]?.kind ?? 'card'].price * TOP_PRICE * TOP_BIG + 10)
+      // Whatever is under way has a deadline, and a question is always about something.
+      .refine((b) => (b.status === 'offer' || b.dueAt != null) && (b.status !== 'twist' || b.twists.length > 0) && (b.status !== 'done' || !!b.outcome))
+      .optional(),
+    bigAt: at.max(now + 8 * DAY).optional(),
+    regulars: z.partialRecord(domain, z.number().int().min(0).max(BIG.regularMax)).optional(),
     slowTo: at.max(now + DAY).optional(),
     home: home.optional(),
     works: z.object({ home, from: time, readyAt: time, ready: z.boolean().optional() }).optional(),
@@ -163,6 +194,7 @@ export function importSchema(now: number) {
     wardrobe: z.array(z.enum(MERCH)).max(MERCH.length).optional(),
     // A day may already have begun where the player is.
     streak: z.object({ day: z.number().int().min(0).max(Math.floor(now / DAY) + 1), count: z.number().int().min(1).max(STREAK.length) }).optional(),
+    kitchen: z.partialRecord(kitchenItem, z.boolean()).optional(),
     fame: count.optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),
@@ -177,6 +209,8 @@ export function importSchema(now: number) {
           desk: z.number().int().min(0).max(DESKS_PER_ROOM - 1),
           energy: z.number().min(0).max(100),
           energyAt: time,
+          mood: z.number().min(0).max(100).optional(),
+          moodAt: time.max(now + 60_000).optional(),
           coffeeAt: at.max(now + DAY),
           tasks: count,
           task: task.nullable(),
@@ -199,7 +233,7 @@ export function importSchema(now: number) {
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS)))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,
