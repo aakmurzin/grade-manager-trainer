@@ -532,7 +532,7 @@ export function FarmShell({
           now={now}
           onClaim={() => {
             const { next } = streakOf(state, now, utcOffset());
-            if (next === STREAK.length && !state.wardrobe?.includes('grade')) setHoodies(true);
+            if (next === STREAK.length) setHoodies(true);
             act({ type: 'CLAIM_DAY', offset: utcOffset() });
           }}
         />

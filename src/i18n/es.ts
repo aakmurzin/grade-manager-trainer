@@ -420,7 +420,6 @@ export const UI_ES: UiMessages = {
       day: 'Día {day}',
       missed: 'Faltaste un día, así que la semana empieza de nuevo.',
       prize: 'Entra 7 días seguidos: sudaderas de Grade para todo el equipo y un gran bono.',
-      again: 'El séptimo día seguido trae un gran bono.',
       claim: 'Cobrar {amount}',
       wonTitle: '¡Siete días seguidos!',
       won: 'Ahora todo el equipo lleva sudaderas de Grade. Son tuyas para siempre. Puedes cambiar la ropa en la pestaña Oficina.',
@@ -467,7 +466,7 @@ export const UI_ES: UiMessages = {
       moving: 'Mudanza: {name}',
     },
     help: {
-      streak: 'Bono diario: entra cada día y el bono crece. Siete días seguidos dan sudaderas de Grade a todo el equipo. Si faltas un día, la semana empieza de nuevo.',
+      streak: 'Bono diario: entra cada día y el bono crece. Siete días seguidos dan sudaderas de Grade a todo el equipo. Si faltas un día, la semana empieza de nuevo. Después de las sudaderas ya no hay bonos.',
       office: 'Edificio: cuando no quepan más escritorios, compra el siguiente. La reforma tarda, pero no detiene el trabajo. La mudanza sí, así que empiézala antes de un descanso.',
       taxes: 'Impuestos: desde el nivel 9 una parte de lo que ganas va a la cuenta diaria. Contabilidad la reduce.',
       events: 'Imprevistos: más o menos una vez al día pasa algo en la oficina. Siempre hay una salida sin costo, y la persona adecuada en el equipo abre una mejor.',

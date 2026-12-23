@@ -24,7 +24,6 @@ export function StreakDialog({
 }) {
   const { t, locale } = useLocale();
   const { next, missed } = streakOf(state, now, utcOffset());
-  const owned = !!state.wardrobe?.includes('grade');
   const model = state.staff[0]!;
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={t('farm.streak.title')}>
@@ -45,7 +44,7 @@ export function StreakDialog({
         </ol>
         <div className="streak-prize">
           <Face role={model.role} name={model.name} wear={wearOf({ merch: 'grade' })} />
-          <p>{t(owned ? 'farm.streak.again' : 'farm.streak.prize')}</p>
+          <p>{t('farm.streak.prize')}</p>
         </div>
         <button type="button" className="btn block" onClick={onClaim}>
           {t('farm.streak.claim', { amount: money(streakReward(state, next), locale) })}

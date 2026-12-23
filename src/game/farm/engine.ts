@@ -855,7 +855,7 @@ function earned(s: FarmState, amount: number) {
 
 /* ---------- Surprises ---------- */
 
-/** Where the player is in the week of daily bonuses. */
+/** Where the player is in the week of daily bonuses. Once the hoodies are won, the bonuses are over. */
 export function streakOf(s: FarmState, now: number, offset: number) {
   const today = Math.floor((now + offset * 60_000) / DAY);
   const last = s.streak;
@@ -863,12 +863,12 @@ export function streakOf(s: FarmState, now: number, offset: number) {
   return {
     today,
     /** The first deal comes first: a newcomer has enough to look at. */
-    ready: s.stats.won > 0 && (!last || today > last.day),
+    ready: s.stats.won > 0 && !s.wardrobe?.includes('grade') && (!last || today > last.day),
     /** Days in a row so far. */
     count: alive ? last.count : 0,
     /** The day of the week the next bonus is for. */
-    next: alive ? (last.count % STREAK.length) + 1 : 1,
-    missed: !!last && !alive && last.count < STREAK.length,
+    next: alive ? Math.min(last.count + 1, STREAK.length) : 1,
+    missed: !!last && !alive,
   };
 }
 
@@ -1360,7 +1360,7 @@ function apply(s: FarmState, a: FarmAction): void {
       s.streak = { day: today, count: next };
       earn(s, 'bonus', reward);
       note(s, 'streak', { day: next, amount: reward });
-      if (next === STREAK.length && !s.wardrobe?.includes('grade')) {
+      if (next === STREAK.length) {
         s.wardrobe = [...(s.wardrobe ?? []), 'grade'];
         // Whoever already wears something of their own keeps it on.
         s.look = { merch: 'grade', ...s.look };

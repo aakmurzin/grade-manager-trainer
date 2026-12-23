@@ -375,7 +375,7 @@ export const MERCH = ['grade', ...OWN_MERCH] as const;
 export type MerchColor = (typeof MERCH)[number];
 
 /**
- * The bonus for coming every day. It grows with the company: a share of what it earns in a day, but not
+ * The bonus for coming every day, until the first full week brings the hoodies. It grows with the company: a share of what it earns in a day, but not
  * less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
  */
 export const STREAK = {
