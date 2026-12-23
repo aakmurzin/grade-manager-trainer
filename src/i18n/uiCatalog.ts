@@ -295,7 +295,7 @@ const UI_EN = {
     updated: 'Updated:',
   },
   auth: {
-    marketing: 'Email me news, tips and offers about Grade games and products. I can unsubscribe at any time.',
+    marketing: 'Email me about new buildings, events and gifts in the game, and about Grade products. I can unsubscribe at any time.',
     agree: 'By continuing, you accept:',
     google: 'Continue with Google',
     or: 'or with email',
@@ -640,7 +640,7 @@ const UI_RU: UiMessages = {
     updated: 'Обновлено:',
   },
   auth: {
-    marketing: 'Присылайте мне новости, советы и предложения об играх и продуктах Grade. Отписаться можно в любой момент.',
+    marketing: 'Пишите мне о новых зданиях, событиях и подарках в игре, а также о продуктах Grade. Отписаться можно в любой момент.',
     agree: 'Продолжая, ты принимаешь:',
     google: 'Войти через Google',
     or: 'или по email',
@@ -985,7 +985,7 @@ const UI_UA: UiMessages = {
     updated: 'Оновлено:',
   },
   auth: {
-    marketing: 'Надсилайте мені новини, поради та пропозиції про ігри й продукти Grade. Відписатися можна будь-коли.',
+    marketing: 'Пишіть мені про нові будівлі, події та подарунки у грі, а також про продукти Grade. Відписатися можна будь-коли.',
     agree: 'Продовжуючи, ти приймаєш:',
     google: 'Увійти через Google',
     or: 'або за email',

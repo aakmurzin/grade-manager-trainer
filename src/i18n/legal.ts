@@ -35,7 +35,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
               'your password, only as a hash that cannot be turned back into the password (not when you sign in with Google);',
               'your company name in the game, which everyone sees in the rating;',
               'your game progress: the free-play company, rating points, trainer sessions with your decisions, and reports;',
-              'whether and when you agreed to receive our news and offers.',
+              'your answer about receiving our news and offers, and when you gave it.',
             ],
             'To protect accounts from password guessing we count attempts per IP address and per email. These counters are stored only as hashes. Our hosting provider also keeps short-term technical logs, which can include your IP address and browser type.',
           ],
@@ -63,7 +63,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         {
           title: '5. Marketing emails',
           body: [
-            'We send news, tips and offers about our games and Grade products only if you ticked the box for it. The box is never ticked in advance, and the game works the same without it.',
+            'We write about new buildings, events and gifts in the game and about Grade products only if you agreed to it: with the box at sign-up or in your profile, or with the button when the game asks once. The box is never ticked in advance, and the game works the same without it.',
             `You can change your mind at any time: in your profile, through the unsubscribe link in any such email, or by writing to ${LEGAL_EMAIL}.`,
           ],
         },
@@ -196,7 +196,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
               'пароль, только в виде хеша, из которого его нельзя восстановить (при входе через Google пароля нет);',
               'название компании в игре, его видят все в рейтинге;',
               'игровой прогресс: компанию из свободной игры, очки рейтинга, партии тренажёра с твоими решениями и отчёты;',
-              'дал ли ты согласие на новости и предложения и когда.',
+              'твой ответ, присылать ли новости и предложения, и когда он дан.',
             ],
             'Чтобы защитить аккаунты от подбора пароля, мы считаем попытки по IP-адресу и email. Эти счётчики хранятся только в виде хешей. Наш хостинг также недолго хранит технические журналы, где могут быть IP-адрес и тип браузера.',
           ],
@@ -224,7 +224,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         {
           title: '5. Рекламные письма',
           body: [
-            'Новости, советы и предложения о наших играх и продуктах Grade мы присылаем, только если ты поставил галочку. Заранее она никогда не стоит, и без неё игра работает так же.',
+            'О новых зданиях, событиях и подарках в игре и о продуктах Grade мы пишем, только если ты согласился: галочкой при регистрации или в профиле либо кнопкой, когда игра один раз об этом спросит. Заранее галочка никогда не стоит, и без неё игра работает так же.',
             `Передумать можно в любой момент: в профиле, по ссылке отписки в каждом таком письме или написав на ${LEGAL_EMAIL}.`,
           ],
         },
@@ -357,7 +357,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
               'пароль, лише у вигляді хешу, з якого його не можна відновити (під час входу через Google пароля немає);',
               'назву компанії у грі, її бачать усі в рейтингу;',
               'ігровий прогрес: компанію з вільної гри, очки рейтингу, партії тренажера з твоїми рішеннями та звіти;',
-              'чи погодився ти на новини та пропозиції і коли.',
+              'твою відповідь, чи надсилати новини та пропозиції, і коли її дано.',
             ],
             'Щоб захистити акаунти від підбору пароля, ми рахуємо спроби за IP-адресою та email. Ці лічильники зберігаються лише у вигляді хешів. Наш хостинг також недовго зберігає технічні журнали, де можуть бути IP-адреса й тип браузера.',
           ],
@@ -385,7 +385,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         {
           title: '5. Рекламні листи',
           body: [
-            'Новини, поради та пропозиції про наші ігри й продукти Grade ми надсилаємо, лише якщо ти поставив галочку. Заздалегідь вона ніколи не стоїть, і без неї гра працює так само.',
+            'Про нові будівлі, події та подарунки у грі й про продукти Grade ми пишемо, лише якщо ти погодився: галочкою під час реєстрації чи у профілі або кнопкою, коли гра один раз про це запитає. Заздалегідь галочка ніколи не стоїть, і без неї гра працює так само.',
             `Передумати можна будь-коли: у профілі, за посиланням для відписки в кожному такому листі або написавши на ${LEGAL_EMAIL}.`,
           ],
         },
@@ -518,7 +518,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
               'tu contraseña, solo como un hash del que no se puede recuperar (si entras con Google no hay contraseña);',
               'el nombre de tu empresa en el juego, que todos ven en la clasificación;',
               'tu progreso: la empresa del juego libre, los puntos de la clasificación, las partidas del simulador con tus decisiones y los informes;',
-              'si aceptaste recibir novedades y ofertas, y cuándo.',
+              'tu respuesta sobre recibir novedades y ofertas, y cuándo la diste.',
             ],
             'Para proteger las cuentas contra intentos de adivinar contraseñas, contamos los intentos por dirección IP y por correo. Estos contadores se guardan solo como hashes. Nuestro proveedor de alojamiento también conserva por poco tiempo registros técnicos que pueden incluir tu dirección IP y tipo de navegador.',
           ],
@@ -546,7 +546,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         {
           title: '5. Correos promocionales',
           body: [
-            'Enviamos novedades, consejos y ofertas de nuestros juegos y productos de Grade solo si marcaste la casilla. Nunca está marcada de antemano, y el juego funciona igual sin ella.',
+            'Escribimos sobre nuevos edificios, eventos y regalos del juego y sobre productos de Grade solo si lo aceptaste: con la casilla al registrarte o en tu perfil, o con el botón cuando el juego lo pregunte una vez. La casilla nunca está marcada de antemano, y el juego funciona igual sin ella.',
             `Puedes cambiar de opinión en cualquier momento: en tu perfil, con el enlace para darte de baja de cada correo o escribiendo a ${LEGAL_EMAIL}.`,
           ],
         },

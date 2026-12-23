@@ -30,6 +30,8 @@ export const trainerUsers = pgTable(
   companyName: text('company_name'),
   /** When the player agreed to marketing emails; null means do not send any. */
   marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
+  /** When the player last answered about them in the game or the profile, so the game asks only once. */
+  marketingAskedAt: timestamp('marketing_asked_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('trainer_users_company_name_uidx').on(sql`lower(${t.companyName})`)],

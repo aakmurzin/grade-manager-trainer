@@ -491,6 +491,13 @@ export const FARM_EN = {
     owed: 'Still to collect: {amount}. It counts once you take it.',
     partial: 'Your company is older than this report: money moved before it appeared is not included.',
   },
+  news: {
+    title: 'Want to hear what is next?',
+    body: 'We can email you about new buildings, events and gifts in the game, and about Grade products. You can unsubscribe at any time in your profile or from any email.',
+    where: 'Emails will go to {email}',
+    yes: 'Yes, email me',
+    no: 'No, thanks',
+  },
   account: {
     loadFailed: 'No connection to your save. Check the internet and try again.',
     retry: 'Try again',
@@ -1075,6 +1082,13 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     owed: 'Ещё не получено: {amount}. Попадёт в отчёт, когда заберёшь.',
     partial: 'Компания старше этого отчёта: деньги, которые прошли до его появления, сюда не вошли.',
   },
+  news: {
+    title: 'Рассказывать тебе о новом?',
+    body: 'Можем писать о новых зданиях, событиях и подарках в игре, а также о продуктах Grade. Отписаться можно в любой момент: в профиле или по ссылке в письме.',
+    where: 'Письма будут приходить на {email}',
+    yes: 'Да, пишите',
+    no: 'Нет, спасибо',
+  },
   account: {
     loadFailed: 'Не получилось связаться с сохранением. Проверь интернет и попробуй ещё раз.',
     retry: 'Попробовать ещё раз',
@@ -1658,6 +1672,13 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     margin: '{pct}% від доходів',
     owed: 'Ще не отримано: {amount}. Потрапить у звіт, коли забереш.',
     partial: 'Компанія старша за цей звіт: гроші, що пройшли до його появи, сюди не увійшли.',
+  },
+  news: {
+    title: 'Розповідати тобі про нове?',
+    body: 'Можемо писати про нові будівлі, події та подарунки у грі, а також про продукти Grade. Відписатися можна будь-коли: у профілі або за посиланням у листі.',
+    where: 'Листи надходитимуть на {email}',
+    yes: 'Так, пишіть',
+    no: 'Ні, дякую',
   },
   account: {
     loadFailed: 'Не вдалося зв’язатися зі збереженням. Перевір інтернет і спробуй ще раз.',

@@ -38,6 +38,7 @@ export async function GET() {
     gradeLinked: Boolean(user.gradeUserId),
     hasPassword: Boolean(user.passwordHash),
     marketing: Boolean(user.marketingConsentAt),
+    marketingAsked: Boolean(user.marketingAskedAt),
   });
 }
 
@@ -49,9 +50,10 @@ export async function PATCH(req: Request) {
   if (!hasDatabase()) return NextResponse.json({ error: 'Accounts are not available right now.' }, { status: 503 });
   const body = (await readJson(req, 1_000)) as { marketing?: unknown } | null;
   if (typeof body?.marketing !== 'boolean') return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+  const now = new Date();
   const [row] = await getDb()
     .update(trainerUsers)
-    .set({ marketingConsentAt: body.marketing ? new Date() : null })
+    .set({ marketingConsentAt: body.marketing ? now : null, marketingAskedAt: now })
     .where(eq(trainerUsers.id, userId))
     .returning({ id: trainerUsers.id });
   if (!row) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
