@@ -12,12 +12,16 @@ import type { RoleId } from '@/game';
 import { roleLabel } from '@/components/play/format';
 import type { OfficeScene } from '@/render/scene';
 
-/** 45 s · 4:32 · 1 h 20 m */
+/** 45 s · 4:32 · 1 h 20 m · 4 d 5 h */
 export function duration(t: T, ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   if (s < 60) return `${s} ${t('farm.time.s')}`;
   if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const m = Math.ceil(s / 60);
+  if (m >= 48 * 60) {
+    const h = Math.floor(m / 60);
+    return `${Math.floor(h / 24)} ${t('farm.time.d')}${h % 24 ? ` ${h % 24} ${t('farm.time.h')}` : ''}`;
+  }
   const rest = m % 60;
   return `${Math.floor(m / 60)} ${t('farm.time.h')}${rest ? ` ${rest} ${t('farm.time.m')}` : ''}`;
 }

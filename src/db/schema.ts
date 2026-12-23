@@ -1,5 +1,7 @@
 import {
+  bigint,
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -8,20 +10,28 @@ import {
   timestamp,
   uuid,
   bigserial,
+  primaryKey,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { FarmState } from '@/game/farm/engine';
 
 /** HANDOFF §4 — trainer schema (Neon / Postgres). */
 
-export const trainerUsers = pgTable('trainer_users', {
+export const trainerUsers = pgTable(
+  'trainer_users',
+  {
   id: uuid('id').defaultRandom().primaryKey(),
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash'),
   gradeUserId: text('grade_user_id'),
   managerLevel: text('manager_level').notNull().default('trainee'),
+  /** Shown to everyone in the free-play rating; players choose it themselves. */
+  companyName: text('company_name'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+  },
+  (t) => [uniqueIndex('trainer_users_company_name_uidx').on(sql`lower(${t.companyName})`)],
+);
 
 /** One free-play company per account; see app/api/farm. */
 export const farmSaves = pgTable('farm_saves', {
@@ -33,9 +43,27 @@ export const farmSaves = pgTable('farm_saves', {
   state: jsonb('state').$type<FarmState>().notNull(),
   /** Grew in a browser before sign-up, so its past was never replayed by the server. */
   imported: boolean('imported').notNull(),
+  /** Competes in the weekly rating, from `ratedWeek` on and above `ratedPoints`. Null: not decided yet. */
+  rated: boolean('rated'),
+  ratedWeek: integer('rated_week'),
+  ratedPoints: bigint('rated_points', { mode: 'number' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** Rating points of an account by week, see game/farm/rating.ts. */
+export const farmScores = pgTable(
+  'farm_scores',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => trainerUsers.id, { onDelete: 'cascade' }),
+    week: integer('week').notNull(),
+    points: bigint('points', { mode: 'number' }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.week] }), index('farm_scores_week_points_idx').on(t.week, t.points)],
+);
 
 /** Attempts per hashed address or email, see lib/rateLimit.ts. */
 export const rateLimits = pgTable('rate_limits', {
