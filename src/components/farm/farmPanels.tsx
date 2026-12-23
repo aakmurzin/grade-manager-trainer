@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
-import { duration } from '@/components/farm/farmUi';
+import { duration, wearOf } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
 import {
@@ -393,7 +393,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   return (
     <div className="card">
       <div className="card-head">
-        <Face role={p.role} name={p.name} />
+        <Face role={p.role} name={p.name} wear={wearOf(state.look)} />
         <div>
           <strong>
             {p.name} · {roleLabel(t, p.role)}
@@ -671,7 +671,8 @@ export function OfficePanel({
   act,
   onPickDecor,
   onHome,
-}: PanelProps & { onPickDecor: (kind: DecorKind) => void; onHome: () => void }) {
+  onLook,
+}: PanelProps & { onPickDecor: (kind: DecorKind) => void; onHome: () => void; onLook: () => void }) {
   const { t, fmt, time } = useFarmText();
   const home = homeOf(state);
   const next = homeOffer(state);
@@ -682,7 +683,7 @@ export function OfficePanel({
     <>
       <h3>{t(`farm.home.names.n${home}`)}</h3>
       <div className="card home-card">
-        <HomePicture name={works && !works.ready ? 'works' : `home${works?.home ?? home}`} />
+        <HomePicture name={works && !works.ready ? 'works' : `home${works?.home ?? home}`} sign={state.look?.sign} />
         {works && !works.ready && (
           <>
             <span className="meta">
@@ -707,6 +708,9 @@ export function OfficePanel({
             {t('farm.home.holds', { rooms: HOMES[home]!.rooms, desks: HOMES[home]!.rooms * HOMES[home]!.desks })}
           </span>
         )}
+        <button type="button" className="btn-ghost block" onClick={onLook}>
+          {t('farm.look.open')}
+        </button>
       </div>
       <fieldset className="hold" disabled={!!moving}>
         <h3>{t('build.space')}</h3>

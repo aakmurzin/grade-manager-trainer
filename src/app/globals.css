@@ -1825,3 +1825,67 @@ button.field-card:focus-visible {
   font-weight: 700;
   background: #ffe39a;
 }
+
+/* Sign, office style and team merch. */
+.look-dialog .home-picture {
+  max-height: 170px;
+  width: auto;
+  margin: 8px auto;
+}
+
+.look-dialog h3 {
+  margin: 20px 0 10px;
+}
+
+.looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.looks.is-merch {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+}
+
+.look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: inherit;
+  background: #fff;
+  border: none;
+  box-shadow: var(--line);
+  cursor: pointer;
+}
+
+.look img {
+  width: 100%;
+  height: auto;
+}
+
+/* Full height: the point is to see the hoodie. */
+.look .face {
+  height: 96px;
+}
+
+.look:hover,
+.look:focus-visible {
+  background: #ffefbf;
+}
+
+.look.is-active {
+  background: #fff1c4;
+  box-shadow: var(--frame);
+}
+
+.look-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}

@@ -66,6 +66,8 @@ import {
   type FarmRole,
   type Goods,
   type GoalMetric,
+  type MerchColor,
+  type OfficeStyle,
   type ProjectKind,
 } from '@/game/farm/catalog';
 
@@ -224,6 +226,8 @@ export interface FarmState {
   works?: { home: number; from: number; readyAt: number; ready?: boolean };
   /** On the move: all work is on hold and its times are already put off to after `to`. */
   moving?: { from: number; to: number };
+  /** How the company looks. Whatever is missing keeps the usual look. */
+  look?: { style?: OfficeStyle; merch?: MerchColor; sign?: string };
   money: number;
   xp: number;
   goods: Goods;
@@ -1070,6 +1074,7 @@ export type FarmAction =
   | { type: 'CLAIM_GOAL' }
   | { type: 'SET_PERK'; perk: Perk; value: number }
   | { type: 'ANSWER'; id: string; choice: number }
+  | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
   | { type: 'SEEN_NEWS' };
 
 /** Comfort and HR change the refill rate, so bank what everyone regained at the old rate first. */
@@ -1095,7 +1100,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'ANSWER', 'SEEN_NEWS']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_LOOK', 'ANSWER', 'SEEN_NEWS']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -1308,6 +1313,13 @@ function apply(s: FarmState, a: FarmAction): void {
       b[a.perk] = a.value;
       return;
     }
+    case 'SET_LOOK':
+      s.look = {
+        ...(a.style && { style: a.style }),
+        ...(a.merch && { merch: a.merch }),
+        ...(a.sign && { sign: a.sign }),
+      };
+      return;
     case 'ANSWER':
       if (s.event?.id === a.id) answer(s, a.choice);
       return;

@@ -10,12 +10,14 @@ import {
   FARM_DOMAINS,
   FOOD,
   HOMES,
+  MERCH,
   ORDERS,
   PROJECTS,
   RAISE_MAX,
   RATED_PER_DAY,
   PROJECT_KINDS,
   ROLE_LEVEL,
+  STYLES,
   TIER,
   TOOLS,
   TOP_HIT,
@@ -32,6 +34,7 @@ const cell = z.number().int().min(0).max(100);
 const at = z.number().finite();
 const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
 const decorKind = z.enum(DECOR_KINDS);
+const sign = z.string().max(20);
 
 const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
 const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
@@ -48,6 +51,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('MOVE'), at, movers: z.boolean() }),
   bare('CLAIM_GOAL'),
   bare('SEEN_NEWS'),
+  z.object({ type: z.literal('SET_LOOK'), at, style: z.enum(STYLES).nullable(), merch: z.enum(MERCH).nullable(), sign }),
   z.object({ type: z.literal('ANSWER'), at, id, choice: z.number().int().min(0).max(9) }),
   byId('LET_GO'),
   byId('HIRE'),
@@ -153,6 +157,7 @@ export function importSchema(now: number) {
     home: home.optional(),
     works: z.object({ home, from: time, readyAt: time, ready: z.boolean().optional() }).optional(),
     moving: z.object(span).optional(),
+    look: z.object({ style: z.enum(STYLES).optional(), merch: z.enum(MERCH).optional(), sign: sign.optional() }).optional(),
     fame: count.optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),

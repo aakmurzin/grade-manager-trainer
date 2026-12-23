@@ -4,7 +4,7 @@ const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 // Hue-shifted ramp: light goes warm, dark goes to indigo — never plain black/white.
 export const lite = (c, t = 0.28) => mix(c, [255, 246, 208], t);
 export const dark = (c, t = 0.26) => mix(c, [46, 30, 84], t);
-const ink = (c) => mix(c, [30, 20, 52], 0.72);
+export const ink = (c) => mix(c, [30, 20, 52], 0.72);
 export const U = 12; // iso units per tile; 1 unit = 2px across, 1px down. One tile = 48x24, same as TILE_W/TILE_H.
 export const hash = (x, y) => { let n = (x * 374761393 + y * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
