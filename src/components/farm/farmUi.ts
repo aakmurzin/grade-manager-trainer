@@ -1,5 +1,6 @@
 import type { T } from '@/components/play/format';
 import {
+  BIG,
   BILLS,
   BILL_LEVEL,
   CANDIDATES,
@@ -74,6 +75,7 @@ export function unlocksAt(t: T, level: number): string[] {
     ...(level === CANDIDATES.middleLevel ? [t('farm.level.middle')] : []),
     ...(level === CANDIDATES.seniorLevel ? [t('farm.level.senior')] : []),
     ...BILLS.filter((k) => BILL_LEVEL[k] === level).map((k) => t(`farm.level.${k}`)),
+    ...(level === BIG.level ? [t('farm.level.big')] : []),
     ...(level === EVENT_LEVEL ? [t('farm.level.events')] : []),
     ...HOMES.flatMap((h, i) => (i && h.level === level ? [t('farm.level.home', { name: t(`farm.home.names.n${i}`) })] : [])),
     ...(ROOM.level.indexOf(level) > 0 && !HOMES.some((h) => h.level === level) ? [t('farm.level.room')] : []),

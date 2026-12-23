@@ -329,6 +329,69 @@ export const EVENTS: Record<EventKind, { weight: number; good?: true; field?: Fa
   reviews: { weight: 2, field: 'gaming', options: [{ slow: 8 }, { fame: -0.1 }] },
 };
 
+/**
+ * Big clients: a contract for a few days, one at a time. Every stage is a project (or two at once) only
+ * Middle and Senior may do, paid when released. Between stages the client comes up with something, and
+ * how it is answered decides whether they come back. Missing the deadline loses only what is not done yet.
+ */
+export const BIG = {
+  level: 8,
+  stages: 3,
+  /** The offer stands this long; after the deadline the client waits this long and pays less. */
+  offer: 2 * DAY,
+  grace: DAY,
+  late: 0.7,
+  /** Compared with an ordinary project of the same kind. */
+  pay: 2,
+  /** Trust: where it starts, its top, and what is needed for the two better endings. */
+  mood: 3,
+  top: 5,
+  great: 4,
+  good: 2,
+  lateMood: 2,
+  /** Every contract that ended great adds to the price of the next ones from the same client. */
+  regular: 0.1,
+  regularMax: 3,
+  /** Asking for more: chance by the best Sales, and what it brings. A refusal costs one trust. */
+  talk: { junior: 0.35, middle: 0.55, senior: 0.75 } as Record<SkillTier, number>,
+  haggle: 1.2,
+  /** Clients who come on the recommendation, and days until the next big one. */
+  sure: { great: 3, good: 1, poor: 0 },
+  next: { great: 2, good: 3, poor: 5, lost: 3, declined: 2 },
+};
+/** The last one the level allows is offered. */
+export const BIG_SIZES: { level: number; kind: ProjectKind; teams: number; days: number }[] = [
+  { level: 8, kind: 'shop', teams: 1, days: 4 },
+  { level: 12, kind: 'app', teams: 1, days: 4 },
+  { level: 18, kind: 'app', teams: 2, days: 5 },
+];
+export interface TwistOption {
+  needs?: FarmRole;
+  mood?: number;
+  /** For the stages that are left: the price and the time they take. */
+  price?: number;
+  work?: number;
+  /** Moves the deadline. */
+  hours?: number;
+  /** Share of an average day's earnings. */
+  cost?: number;
+  /** Hours the best free Sales is out. */
+  away?: number;
+  /** The price goes up only if Sales talks the client into it. */
+  talk?: true;
+}
+export type TwistKind = 'scope' | 'rush' | 'meeting' | 'boss' | 'tests';
+/** The last option is always possible. */
+export const TWISTS: Record<TwistKind, TwistOption[]> = {
+  scope: [{ work: 1.3, mood: 1 }, { work: 1.3, price: 1.25, talk: true }, { mood: -1 }],
+  rush: [{ hours: -24, price: 1.15, mood: 1 }, { mood: -1 }],
+  meeting: [{ away: 3, mood: 1 }, {}],
+  boss: [{ needs: 'team_lead', mood: 1 }, { cost: 0.04, mood: 1 }, { mood: -1 }],
+  tests: [{ needs: 'qa', mood: 1 }, { work: 1.15, mood: 1 }, { mood: -1 }],
+};
+/** The most a stage can cost compared with an ordinary project. */
+export const TOP_BIG = BIG.pay * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
+
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**
  * Weekly rating. Leagues go by level: it caps desks and rooms, so it is what a company can earn, while
@@ -375,8 +438,8 @@ export const MERCH = ['grade', ...OWN_MERCH] as const;
 export type MerchColor = (typeof MERCH)[number];
 
 /**
- * The bonus for coming every day, until the first full week brings the hoodies. It grows with the company: a share of what it earns in a day, but not
- * less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
+ * The bonus for coming every day, until the first full week brings the hoodies. It grows with the
+ * company: a share of what it earns in a day, but not less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
  */
 export const STREAK = {
   length: 7,

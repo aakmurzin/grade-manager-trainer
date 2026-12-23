@@ -1,12 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { BigCard } from '@/components/farm/BigDialog';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
 import { duration, wearOf } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
 import {
+  BIG,
   BILLS,
   BILL_LEVEL,
   COFFEE,
@@ -54,6 +56,7 @@ import {
   projectMs,
   roomOffer,
   salesFor,
+  savedForBig,
   starsOf,
   taxOf,
   trainingFor,
@@ -92,6 +95,7 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
           {t(`farm.field.names.${lead.domain}`)} · {crew(PROJECTS[lead.kind].crew)}
         </span>
         {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
+        {lead.big && <span className="fit">{t('farm.big.title')}</span>}
       </div>
       <span className="money">{value}</span>
     </div>
@@ -232,15 +236,19 @@ export function ProjectsPanel({
   now,
   act,
   onCollect,
-}: PanelProps & { onCollect: (invoiceId: string) => void }) {
+  onBig,
+}: PanelProps & { onCollect: (invoiceId: string) => void; onBig: () => void }) {
   const { t, fmt, time, crew } = useFarmText();
   const clock = workClock(state, now);
-  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
-  if (!projects.length && !state.invoices.length) {
+  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big) - Number(!!a.big));
+  const saved = savedForBig(state, now).length > 0;
+  const late = (p: Lead) => !!p.big && now > (state.big?.dueAt ?? Infinity);
+  if (!projects.length && !state.invoices.length && !state.big) {
     return <p className="empty">{t('farm.work.empty')}</p>;
   }
   return (
     <div className="cards">
+      <BigCard state={state} now={now} onOpen={onBig} />
       {[...state.invoices]
         .sort((a, b) => a.dueAt - b.dueAt)
         .map((i) => (
@@ -249,6 +257,7 @@ export function ProjectsPanel({
               <img className="px project-icon" src={pxUrl(`ui/project_${i.kind}`)} alt="" />
               <div>
                 <strong>{t(`farm.projects.${i.kind}`)}</strong>
+                {i.big && <span className="fit">{t('farm.big.title')}</span>}
                 {i.luck && <span className={`fit ${i.luck}`}>{t(`farm.work.${i.luck}`)}</span>}
                 <span className="meta">
                   {i.dueAt <= now
@@ -295,7 +304,7 @@ export function ProjectsPanel({
                 ) : (
                   <>
                     <GoodsLine goods={PROJECTS[p.kind].gives} />
-                    <PayLine {...payoutOf(state, p)} />
+                    <PayLine {...payoutOf(state, late(p) ? { ...p, price: p.price * BIG.late } : p)} />
                     <button
                       type="button"
                       className="btn block"
@@ -312,8 +321,10 @@ export function ProjectsPanel({
                   disabled={plan.missing.length > 0}
                   onClick={() => act({ type: 'START', projectId: p.id })}
                 >
-                  {plan.missing.length
-                    ? t('farm.work.missing', { crew: crew(plan.missing) })
+                  {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
+                    ? t('farm.big.saved')
+                    : plan.missing.length
+                    ? t(p.big ? 'farm.big.missing' : 'farm.work.missing', { crew: crew(plan.missing) })
                     : t('farm.work.start', {
                         names: plan.crew.map((x) => x.name).join(', '),
                         time: time(projectMs(state, p, plan.crew, now)),

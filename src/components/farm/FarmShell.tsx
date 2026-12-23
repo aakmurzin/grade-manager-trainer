@@ -14,6 +14,7 @@ import {
 } from '@/components/farm/farmPanels';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
+import { BigDialog } from '@/components/farm/BigDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
@@ -116,6 +117,11 @@ export function FarmShell({
   const [field, setField] = useState(false);
   const [surprise, setSurprise] = useState(false);
   const [home, setHome] = useState(false);
+  const [big, setBig] = useState(false);
+  // Opens by itself once for every question: a big client is worth a look at once.
+  const deal = state.big?.status === 'work' ? undefined : state.big;
+  const dealId = deal?.id;
+  useEffect(() => setBig(!!dealId), [dealId]);
   const [dressing, setDressing] = useState(false);
   const [hoodies, setHoodies] = useState(false);
   const [offered, setOffered] = useState(true);
@@ -175,6 +181,7 @@ export function FarmShell({
     }).length,
     office: debtOf(state) || isNotice(note) || outgrown || (works?.ready && !moving) ? 1 : 0,
   };
+  if (deal) badges.projects = (badges.projects ?? 0) + 1;
   // Nobody can work on the move; only payments still come in.
   if (moving) {
     for (const k of ['leads', 'orders', 'team'] as const) badges[k] = 0;
@@ -329,6 +336,18 @@ export function FarmShell({
                 {t('farm.event.open')}
               </button>
             </div>
+          ) : !placing && deal ? (
+            <div className="goal is-surprise">
+              <button type="button" className="goal-text" onClick={() => setBig(true)}>
+                <small>
+                  {deal.who} · {t(`farm.big.names.${deal.client}`)}
+                </small>
+                <b>{t('farm.big.title')}</b>
+              </button>
+              <button type="button" className="btn" onClick={() => setBig(true)}>
+                {t('farm.big.open')}
+              </button>
+            </div>
           ) : !placing && works?.ready ? (
             <div className="goal is-surprise">
               <button type="button" className="goal-text" onClick={() => setHome(true)}>
@@ -442,7 +461,7 @@ export function FarmShell({
               <LeadsPanel {...panel} onField={() => setField(true)} />
             </fieldset>
           )}
-          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -518,6 +537,8 @@ export function FarmShell({
         </div>
       ) : surprise && state.event ? (
         <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
+      ) : big && deal && !moving && !placing ? (
+        <BigDialog state={state} deal={deal} now={now} act={act} onClose={() => setBig(false)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
@@ -542,7 +563,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'streak', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

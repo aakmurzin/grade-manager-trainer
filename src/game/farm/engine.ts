@@ -5,6 +5,8 @@ import {
   BILLS,
   BILL_LEVEL,
   BILL_PAUSE,
+  BIG,
+  BIG_SIZES,
   CANDIDATES,
   CLIENTS,
   COFFEE,
@@ -50,6 +52,7 @@ import {
   TIER,
   TOOLS,
   TRAINING,
+  TWISTS,
   UTILITIES,
   WEEK,
   deskCap,
@@ -70,6 +73,8 @@ import {
   type MerchColor,
   type OfficeStyle,
   type ProjectKind,
+  type TwistKind,
+  type TwistOption,
 } from '@/game/farm/catalog';
 
 /**
@@ -113,6 +118,9 @@ export interface Lead {
   price: number;
   /** A client who liked the last project: the deal closes for sure. */
   back?: boolean;
+  /** A stage of the big contract: no Juniors. `work` stretches its time. */
+  big?: boolean;
+  work?: number;
 }
 
 export interface Project extends Lead {
@@ -133,6 +141,7 @@ export interface Invoice {
   dueAt: number;
   /** A game that took off or failed. */
   luck?: 'hit' | 'flop';
+  big?: boolean;
 }
 
 export type Order = { id: string; client: ClientId; need: Goods; money: number; xp: number };
@@ -200,6 +209,28 @@ export interface Surprise {
   invoiceId?: string;
 }
 
+export interface BigDeal {
+  /** Changes with every question, so a late tap cannot answer the next one. */
+  id: string;
+  /** Who speaks for the client. */
+  who: string;
+  client: FarmField;
+  /** An index in BIG_SIZES. */
+  size: number;
+  status: 'offer' | 'work' | 'twist' | 'done' | 'lost';
+  /** Stages behind. */
+  stage: number;
+  /** Of one project of a stage. */
+  price: number;
+  work: number;
+  mood: number;
+  askedAt: number;
+  dueAt?: number;
+  /** What the client came up with, the latest last. */
+  twists: TwistKind[];
+  outcome?: 'great' | 'good' | 'poor';
+}
+
 export interface FarmState {
   v: 1;
   /** Moment the state is replayed up to. */
@@ -219,6 +250,11 @@ export interface FarmState {
   eventAt?: number;
   /** What a surprise left behind for the next time. */
   eventNext?: EventKind;
+  big?: BigDeal;
+  /** No big clients before this moment. */
+  bigAt?: number;
+  /** Contracts that ended great, by client. */
+  regulars?: Partial<Record<FarmField, number>>;
   /** New projects take longer until then. */
   slowTo?: number;
   /** The building, an index in HOMES. Missing in saves from before buildings: see `homeOf`. */
@@ -398,10 +434,24 @@ export function salesFor(s: FarmState, lead: Lead, now: number): Staff[] {
     .sort((a, b) => closeChance(s, b, lead) - closeChance(s, a, lead) || energyOf(s, b, now) - energyOf(s, a, now));
 }
 
+/**
+ * Free people a waiting stage of the big contract needs. They take nothing else, or a crew would never
+ * come together. When the company has too few of them, nobody waits.
+ */
+export function savedForBig(s: FarmState, now: number): Staff[] {
+  if (!s.big || bigTeam(s, s.big).missing.length) return [];
+  const saved: Staff[] = [];
+  for (const p of s.projects) {
+    if (p.big && p.status === 'ready') saved.push(...crewFor(s, p, now, saved).crew);
+  }
+  return saved;
+}
+
 /** Best free crew for a project; `missing` lists roles nobody can fill right now. */
-export function crewFor(s: FarmState, project: Lead, now: number): { crew: Staff[]; missing: FarmRole[] } {
+export function crewFor(s: FarmState, project: Lead, now: number, taken?: Staff[]): { crew: Staff[]; missing: FarmRole[] } {
+  const saved = taken ?? (project.big ? [] : savedForBig(s, now));
   const free = s.staff
-    .filter((p) => isMaker(p.role) && isFree(s, p))
+    .filter((p) => isMaker(p.role) && isFree(s, p) && !saved.includes(p) && (!project.big || p.tier !== 'junior'))
     .sort(
       (a, b) =>
         Number(b.domain === project.domain) - Number(a.domain === project.domain) ||
@@ -426,6 +476,7 @@ export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: numbe
       (ownField(s, project)?.time ?? 1) *
       mean(crew.map((p) => timeFactor(s, p, now))) *
       (1 - supportOf(s, 'team_lead')) *
+      (project.work ?? 1) *
       ((s.slowTo ?? 0) > now ? SLOW : 1),
   );
 
@@ -1001,11 +1052,181 @@ function carryOut(s: FarmState, e: Surprise, x: Effect, bad = false) {
   }
   if (invoice && x.due != null) invoice.dueAt = s.now + x.due * HOUR;
   if (x.fame) s.fame = Math.max(0, Math.round((s.fame ?? 0) * (1 + x.fame)));
-  // They may come on top of a full queue: it is a gift.
-  for (let i = 0; i < (x.sure ?? 0) + (x.leads ?? 0); i++) {
-    s.leads.unshift({ ...makeLead(s), ...(i < (x.sure ?? 0) && { back: true }) });
+  sendLeads(s, x.sure ?? 0, x.leads ?? 0);
+}
+
+/** They may come on top of a full queue: it is a gift. */
+function sendLeads(s: FarmState, sure: number, others = 0) {
+  for (let i = 0; i < sure + others; i++) {
+    s.leads.unshift({ ...makeLead(s), ...(i < sure && { back: true }) });
   }
   if (s.leads.length >= leadCap(s)) s.nextLeadAt = null;
+}
+
+/* ---------- Big clients ---------- */
+
+const bestSales = (s: FarmState, list = s.staff) =>
+  list.filter((p) => p.role === 'sales').sort((a, b) => TIER[b.tier].close - TIER[a.tier].close)[0];
+
+/** The chance to talk the client into paying more. */
+export const talkChance = (s: FarmState) => BIG.talk[bestSales(s)?.tier ?? 'junior'];
+export const twistOf = (b: BigDeal) => (b.status === 'twist' ? b.twists.at(-1) : undefined);
+export const twistCost = (s: FarmState, o: TwistOption) =>
+  o.cost ? Math.max(50, Math.round((o.cost * dayEarnings(s)) / 10) * 10) : 0;
+/** When the client stops waiting. */
+export const bigEnd = (b: BigDeal) => (b.status === 'offer' ? b.askedAt + BIG.offer : (b.dueAt ?? 0) + BIG.grace);
+
+/** How many of the people one stage needs are already good enough. */
+export function bigTeam(s: FarmState, b: BigDeal) {
+  const { kind, teams } = BIG_SIZES[b.size]!;
+  const need = Array.from({ length: teams }, () => PROJECTS[kind].crew).flat();
+  const pool = s.staff.filter((p) => p.tier !== 'junior').map((p) => p.role);
+  const missing = need.filter((r) => {
+    const i = pool.indexOf(r);
+    if (i >= 0) pool.splice(i, 1);
+    return i < 0;
+  });
+  return { need, missing };
+}
+
+export function twistBlock(s: FarmState, o: TwistOption): 'role' | 'money' | 'sales' | null {
+  if (o.needs && !s.staff.some((p) => p.role === o.needs)) return 'role';
+  if (o.away && !s.staff.some((p) => p.role === 'sales' && canSpare(s, p))) return 'sales';
+  return s.money < twistCost(s, o) ? 'money' : null;
+}
+
+/** Called when a payment is collected, like surprises. True when a client came. */
+function maybeBig(s: FarmState): boolean {
+  if (s.big || s.event || s.moving || levelOf(s) < BIG.level || s.now < (s.bigAt ?? 0)) return false;
+  const size = BIG_SIZES.filter((x) => x.level <= levelOf(s)).length - 1;
+  const known = FARM_DOMAINS.filter((d) => s.regulars?.[d]);
+  const client = known.length && rngFloat(s) < 0.5 ? rngPick(s, known) : (pickDomain(s) as FarmField);
+  const { kind } = BIG_SIZES[size]!;
+  const loyal = 1 + BIG.regular * (s.regulars?.[client] ?? 0);
+  const strangers = NAMES.filter((n) => !s.staff.some((p) => p.name === n));
+  s.big = {
+    id: nextId(s, 'b'),
+    who: rngPick(s, strangers.length ? strangers : NAMES),
+    client,
+    size,
+    status: 'offer',
+    stage: 0,
+    price: Math.round((priceOf(s, kind, client, 100) * BIG.pay * loyal) / 10) * 10,
+    work: 1,
+    mood: BIG.mood,
+    askedAt: s.now,
+    twists: [],
+  };
+  return true;
+}
+
+const trust = (b: BigDeal, by: number) => void (b.mood = clamp(b.mood + by, 0, BIG.top));
+
+/** Asks for `factor` times the price. */
+function talk(s: FarmState, b: BigDeal, factor: number) {
+  const yes = rngFloat(s) < talkChance(s);
+  if (yes) b.price = Math.round((b.price * factor) / 10) * 10;
+  else trust(b, -1);
+  note(s, yes ? 'talkYes' : 'talkNo', { name: b.who });
+}
+
+function startStage(s: FarmState, b: BigDeal) {
+  const { kind, teams } = BIG_SIZES[b.size]!;
+  const seller = bestSales(s);
+  b.status = 'work';
+  b.id = nextId(s, 'b');
+  for (let i = 0; i < teams; i++) {
+    s.projects.push({
+      id: nextId(s, 'l'),
+      kind,
+      domain: b.client,
+      price: b.price,
+      big: true,
+      ...(b.work > 1 && { work: b.work }),
+      status: 'ready',
+      crew: [],
+      commission: seller ? payShare(seller) : 0,
+      bugs: 0,
+    });
+  }
+}
+
+function answerBig(s: FarmState, choice: number) {
+  const b = s.big!;
+  if (b.status === 'done' || b.status === 'lost') {
+    delete s.big;
+    return;
+  }
+  if (b.status === 'offer') {
+    if (choice > 1) {
+      delete s.big;
+      s.bigAt = s.now + BIG.next.declined * DAY;
+      return;
+    }
+    if (choice === 1) talk(s, b, BIG.haggle);
+    b.dueAt = s.now + BIG_SIZES[b.size]!.days * DAY;
+    startStage(s, b);
+    return;
+  }
+  const twist = twistOf(b);
+  const o = twist && TWISTS[twist][choice];
+  if (!o || twistBlock(s, o)) return;
+  if (o.cost) pay(s, 'surprise', twistCost(s, o));
+  if (o.away) {
+    const p = bestSales(s, s.staff.filter((x) => canSpare(s, x)))!;
+    occupy(s, p, { kind: 'away', from: s.now, to: s.now + o.away * HOUR }, 0);
+  }
+  if (o.talk) talk(s, b, o.price ?? 1);
+  else if (o.price) b.price = Math.round((b.price * o.price) / 10) * 10;
+  if (o.work) b.work = Math.round(b.work * o.work * 100) / 100;
+  if (o.hours) b.dueAt! += o.hours * HOUR;
+  if (o.mood) trust(b, o.mood);
+  startStage(s, b);
+}
+
+/** All projects of the stage are released. */
+function endStage(s: FarmState, b: BigDeal) {
+  b.stage += 1;
+  b.id = nextId(s, 'b');
+  if (b.stage < BIG.stages) {
+    const fresh = (Object.keys(TWISTS) as TwistKind[]).filter((k) => !b.twists.includes(k));
+    b.twists.push(rngPick(s, fresh));
+    b.status = 'twist';
+    return;
+  }
+  if (s.now > b.dueAt!) trust(b, -BIG.lateMood);
+  const outcome = b.mood >= BIG.great ? 'great' : b.mood >= BIG.good ? 'good' : 'poor';
+  b.status = 'done';
+  b.outcome = outcome;
+  s.bigAt = s.now + BIG.next[outcome] * DAY;
+  if (outcome === 'great') befriend(s, b.client, 1);
+  if (outcome === 'poor') befriend(s, b.client, -1);
+  sendLeads(s, BIG.sure[outcome]);
+}
+
+function befriend(s: FarmState, client: FarmField, by: number) {
+  s.regulars = { ...s.regulars, [client]: clamp((s.regulars?.[client] ?? 0) + by, 0, BIG.regularMax) };
+}
+
+/** Nobody waited any longer. What was released stays paid. */
+function endWaiting(s: FarmState) {
+  const b = s.big!;
+  if (b.status === 'offer') {
+    delete s.big;
+    s.bigAt = s.now + BIG.next.declined * DAY;
+    return;
+  }
+  const dropped = new Set(s.projects.filter((p) => p.big).map((p) => p.id));
+  s.projects = s.projects.filter((p) => !p.big);
+  for (const p of s.staff) {
+    if (p.task?.kind !== 'project' || !dropped.has(p.task.projectId)) continue;
+    p.task = null;
+    p.energyAt = s.now;
+  }
+  b.status = 'lost';
+  b.id = nextId(s, 'b');
+  befriend(s, b.client, -1);
+  s.bigAt = s.now + BIG.next.lost * DAY;
 }
 
 type Event = { at: number; run: (s: FarmState) => void };
@@ -1037,6 +1258,7 @@ function nextEvent(s: FarmState): Event | null {
     });
   }
   if (s.moving) consider(s.moving.to, moveIn);
+  if (s.big && s.big.status !== 'done' && s.big.status !== 'lost') consider(bigEnd(s.big), endWaiting);
   consider(s.candidatesAt, (x) => {
     x.candidates = makeCandidates(x);
     x.candidatesAt += CANDIDATES.every;
@@ -1044,7 +1266,7 @@ function nextEvent(s: FarmState): Event | null {
   return next;
 }
 
-/** Puts off everything people are busy with and the next client. Payments and bills go on, and so does being ill. */
+/** Puts off everything people are busy with, the next client and the big one's deadline. Payments and bills go on, and so does being ill. */
 function moveOut(s: FarmState, ms: number) {
   for (const p of s.staff) {
     if (!p.task || p.task.kind === 'away') continue;
@@ -1053,6 +1275,10 @@ function moveOut(s: FarmState, ms: number) {
     p.energyAt += ms;
   }
   if (s.nextLeadAt != null) s.nextLeadAt += ms;
+  if (s.big) {
+    s.big.askedAt += ms;
+    if (s.big.dueAt != null) s.big.dueAt += ms;
+  }
   s.moving = { from: s.now, to: s.now + ms };
 }
 
@@ -1105,6 +1331,7 @@ export type FarmAction =
   | { type: 'CLAIM_GOAL' }
   | { type: 'SET_PERK'; perk: Perk; value: number }
   | { type: 'ANSWER'; id: string; choice: number }
+  | { type: 'ANSWER_BIG'; id: string; choice: number }
   | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
   /** `offset`: minutes between UTC and the player's clock. */
   | { type: 'CLAIM_DAY'; offset: number }
@@ -1188,8 +1415,9 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!project || project.bugs > 0) return;
       const spec = PROJECTS[project.kind];
       const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant')) * (ownField(s, project)?.pay ?? 1);
-      const luck = luckOf(s, project);
-      const factor = luck ? ownField(s, project)![luck]!.price : 1;
+      const big = project.big ? s.big : undefined;
+      const luck = big ? undefined : luckOf(s, project);
+      const factor = luck ? ownField(s, project)![luck]!.price : big && now > big.dueAt! ? BIG.late : 1;
       s.projects = s.projects.filter((p) => p !== project);
       s.goods.design += spec.gives.design;
       s.goods.code += spec.gives.code;
@@ -1200,6 +1428,7 @@ function apply(s: FarmState, a: FarmAction): void {
         ...payoutOf(s, { ...project, price: project.price * factor }),
         dueAt: now + Math.round(wait),
         ...(luck && { luck }),
+        ...(big && { big: true }),
       });
       if (luck) note(s, luck);
       s.stats.released += 1;
@@ -1209,8 +1438,9 @@ function apply(s: FarmState, a: FarmAction): void {
         s.fame = (s.fame ?? 0) + spec.xp;
         if (starsOf(s) > before) note(s, 'star', { stars: starsOf(s) });
       }
-      comeBack(s, project);
+      if (!big) comeBack(s, project);
       addXp(s, spec.xp);
+      if (big && !s.projects.some((p) => p.big)) endStage(s, big);
       return;
     }
     case 'COLLECT': {
@@ -1225,7 +1455,7 @@ function apply(s: FarmState, a: FarmAction): void {
       s.stats.collected += 1;
       earned(s, invoice.amount);
       if (s.event?.invoiceId === invoice.id) delete s.event;
-      maybeSurprise(s);
+      if (!maybeBig(s)) maybeSurprise(s);
       return;
     }
     case 'DELIVER': {
@@ -1369,6 +1599,9 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'ANSWER':
       if (s.event?.id === a.id) answer(s, a.choice);
+      return;
+    case 'ANSWER_BIG':
+      if (s.big?.id === a.id) answerBig(s, a.choice);
       return;
     case 'SEEN_NEWS':
       s.news = { ...NO_NEWS };

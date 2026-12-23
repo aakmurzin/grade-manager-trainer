@@ -1959,3 +1959,38 @@ button.field-card:focus-visible {
   justify-content: center;
   gap: 10px;
 }
+
+/* Big clients. */
+.trust {
+  color: #cfc8dc;
+  letter-spacing: 1px;
+}
+
+.trust .on {
+  color: #d8344f;
+}
+
+.big-card {
+  background: #fff6d9;
+}
+
+.big-card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.big-card .surprise-head {
+  margin-bottom: 6px;
+}
+
+.big-terms {
+  margin: 12px 0 0;
+}
+
+.surprise p.need {
+  margin-top: 8px;
+}
+
+.big-ok {
+  margin-top: 18px;
+}
