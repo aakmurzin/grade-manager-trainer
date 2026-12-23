@@ -10,7 +10,14 @@ import { useLocale } from '@/i18n/LocaleProvider';
 
 export type AuthPageProps = { searchParams: Promise<{ next?: string }> };
 
-const SIGNUP_ERRORS = ['taken', 'tooMany', 'invalid', 'unavailable'];
+const SIGNUP_ERRORS: Record<string, string> = {
+  taken: 'auth.errors.taken',
+  tooMany: 'auth.errors.tooMany',
+  invalid: 'auth.errors.invalid',
+  unavailable: 'auth.errors.unavailable',
+  nameTaken: 'farm.rating.nameError.taken',
+  nameInvalid: 'farm.rating.nameError.invalid',
+};
 
 export function AuthForm({ mode, searchParams }: AuthPageProps & { mode: 'login' | 'signup' }) {
   const router = useRouter();
@@ -22,16 +29,16 @@ export function AuthForm({ mode, searchParams }: AuthPageProps & { mode: 'login'
   const [pending, setPending] = useState(false);
   const signup = mode === 'signup';
 
-  async function submit(email: string, password: string): Promise<string | null> {
+  async function submit(email: string, password: string, company: string): Promise<string | null> {
     if (signup) {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, company }),
       });
       if (!res.ok) {
         const { code } = await res.json().catch(() => ({ code: null }));
-        return SIGNUP_ERRORS.includes(code) ? `auth.errors.${code}` : 'auth.signupFailed';
+        return SIGNUP_ERRORS[code] ?? 'auth.signupFailed';
       }
     }
     const login = await signIn('credentials', { email, password, redirect: false });
@@ -47,7 +54,11 @@ export function AuthForm({ mode, searchParams }: AuthPageProps & { mode: 'login'
     setError(null);
     setPending(true);
     setError(
-      await submit(String(fd.get('email') ?? ''), String(fd.get('password') ?? '')).catch(() => 'auth.errors.network'),
+      await submit(
+        String(fd.get('email') ?? ''),
+        String(fd.get('password') ?? ''),
+        String(fd.get('company') ?? ''),
+      ).catch(() => 'auth.errors.network'),
     );
     setPending(false);
   }
@@ -74,6 +85,20 @@ export function AuthForm({ mode, searchParams }: AuthPageProps & { mode: 'login'
         style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
         onSubmit={onSubmit}
       >
+        {signup && (
+          <label>
+            <span className="label">{t('auth.company')}</span>
+            <input
+              className="input"
+              name="company"
+              required
+              minLength={2}
+              maxLength={20}
+              autoComplete="organization"
+            />
+            <span className="meta">{t('farm.rating.nameHint')}</span>
+          </label>
+        )}
         <label>
           <span className="label">{t('auth.email')}</span>
           <input className="input" type="email" name="email" required maxLength={254} autoComplete="email" />

@@ -6,12 +6,13 @@ import { errorCode } from '@/db/errorCode';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { LEAGUES } from '@/game/farm/catalog';
 import { levelOf, weekOf, weekStart } from '@/game/farm/engine';
-import { COMPANY_NAME, cleanName, leagueOf, type Rating } from '@/game/farm/rating';
+import { leagueOf, type Rating } from '@/game/farm/rating';
+import { companyNameField } from '@/game/farm/validate';
 import { auth } from '@/lib/auth';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
 import { readJson } from '@/lib/readJson';
 
-const TOP = 20;
+const TOP = 10;
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /**
@@ -92,7 +93,7 @@ export async function GET(req: Request) {
   return NextResponse.json(rating, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-const nameSchema = z.object({ name: z.string().max(60).transform(cleanName).pipe(z.string().regex(COMPANY_NAME)) });
+const nameSchema = z.object({ name: companyNameField });
 
 /** Names the company; only named companies appear in the table. */
 export async function PUT(req: Request) {

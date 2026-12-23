@@ -14,6 +14,7 @@ export default function ProfilePage() {
   const { t } = useLocale();
   const [me, setMe] = useState<{
     email?: string;
+    companyName?: string | null;
     managerLevel?: string;
   } | null>(null);
 
@@ -42,6 +43,12 @@ export default function ProfilePage() {
         {t('profile.title')}
       </h1>
       <div className="panel" style={{ marginTop: 20 }}>
+        {me?.companyName && (
+          <>
+            <div className="label">{t('auth.company')}</div>
+            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 16, overflowWrap: 'anywhere' }}>{me.companyName}</div>
+          </>
+        )}
         <div className="label">{t('profile.managerLevel')}</div>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 16 }}>
           {t(`levels.${levelKey}`)}

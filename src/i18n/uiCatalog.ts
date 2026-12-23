@@ -289,6 +289,7 @@ const UI_EN = {
     fired: 'Fired {name} (−${total}: pro-rata ${prorata} + severance ${severance})',
   },
   auth: {
+    company: 'COMPANY NAME',
     logIn: 'LOG IN',
     signUp: 'SIGN UP',
     email: 'EMAIL',
@@ -619,6 +620,7 @@ const UI_RU: UiMessages = {
     fired: 'Уволен {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
   auth: {
+    company: 'НАЗВАНИЕ КОМПАНИИ',
     logIn: 'ВОЙТИ',
     signUp: 'РЕГИСТРАЦИЯ',
     email: 'EMAIL',
@@ -949,6 +951,7 @@ const UI_UA: UiMessages = {
     fired: 'Звільнено {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
   auth: {
+    company: 'НАЗВА КОМПАНІЇ',
     logIn: 'УВІЙТИ',
     signUp: 'РЕЄСТРАЦІЯ',
     email: 'EMAIL',
