@@ -5,7 +5,7 @@ import { useLocale } from '@/i18n/LocaleProvider';
 
 type Props = {
   /** Compact inline control (landing). Default: labeled block. */
-  variant?: 'inline' | 'block';
+  variant?: 'bare' | 'inline' | 'block';
 };
 
 export function LocaleSelect({ variant = 'block' }: Props) {
@@ -16,7 +16,8 @@ export function LocaleSelect({ variant = 'block' }: Props) {
       aria-label={t('common.language')}
       value={locale}
       onChange={(e) => setLocale(e.target.value as AppLocale)}
-      style={{
+      className={variant === 'bare' ? 'title-lang' : undefined}
+      style={variant === 'bare' ? undefined : {
         background: 'var(--panel)',
         color: 'var(--text)',
         border: '2px solid var(--border)',
@@ -34,6 +35,8 @@ export function LocaleSelect({ variant = 'block' }: Props) {
       ))}
     </select>
   );
+
+  if (variant === 'bare') return select;
 
   if (variant === 'inline') {
     return (

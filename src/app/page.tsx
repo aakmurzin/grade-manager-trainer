@@ -1,50 +1,59 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { BrandLogo } from '@/components/BrandLogo';
+import { gradeUrl } from '@/components/GradeLink';
 import { LocaleSelect } from '@/components/LocaleSelect';
-import { ModePicker } from '@/components/play/ModePicker';
 import { useLocale } from '@/i18n/LocaleProvider';
+import { pxUrl } from '@/render/pixelArt';
+
+const TitleOffice = dynamic(() => import('@/components/play/TitleOffice'), { ssr: false });
+
+const MODES = [
+  { id: 'trainer', href: '/play', icon: 'ui/nav_tasks' },
+  { id: 'free', href: '/play?mode=free', icon: 'ui/nav_build' },
+] as const;
 
 export default function HomePage() {
   const { t } = useLocale();
 
   return (
-    <main
-      style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 14,
-      }}
-    >
-      <div className="home-card">
-        <BrandLogo size="md" alt={t('home.brand')} />
-        <h1 className="heading" style={{ fontSize: 24, color: 'var(--blue)', margin: '10px 0 0' }}>
-          {t('home.title')}
-        </h1>
-        <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.6, margin: '12px 0 20px' }}>
-          {t('home.blurb')}
-        </p>
-        <ModePicker />
-        <div className="row" style={{ justifyContent: 'center', marginTop: 18 }}>
-          <Link className="btn" href="/login" style={{ textDecoration: 'none' }}>
-            {t('home.logIn')}
-          </Link>
-          <Link className="btn-ghost" href="/signup" style={{ textDecoration: 'none' }}>
-            {t('home.signUp')}
-          </Link>
-        </div>
-        <div style={{ marginTop: 20 }}>
-          <LocaleSelect variant="inline" />
-        </div>
-        <p style={{ margin: '16px 0 0', fontSize: 14 }}>
-          <Link href="/history">{t('home.history')}</Link>
-          {' · '}
-          <Link href="/profile">{t('home.profile')}</Link>
-        </p>
+    <main className="title-screen">
+      <header className="title-bar">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/assets/ui/grade_logo_sm.png?v=2" alt={t('home.brand')} width={60} height={60} />
+        <LocaleSelect variant="bare" />
+        <Link className="btn-ghost" href="/login">
+          {t('home.logIn')}
+        </Link>
+      </header>
+      <div className="title-copy">
+        <h1 className="game-title">{t('home.title')}</h1>
+        <p>{t('home.blurb')}</p>
       </div>
+      <div className="title-office" aria-hidden>
+        {['c1', 'c2', 'c3'].map((c) => (
+          <div key={c} className={`cloud ${c}`} />
+        ))}
+        <TitleOffice />
+      </div>
+      <nav className="title-modes">
+        {MODES.map(({ id, href, icon }) => (
+          <Link key={id} className={`title-mode ${id}`} href={href}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="px" src={pxUrl(icon)} alt="" />
+            <strong>{t(`mode.${id}`)}</strong>
+            <span>{t(`mode.${id}Hint`)}</span>
+          </Link>
+        ))}
+      </nav>
+      <footer className="title-foot">
+        <Link href="/history">{t('home.history')}</Link>
+        <Link href="/profile">{t('home.profile')}</Link>
+        <a href={gradeUrl('trainer', 'title')} target="_blank" rel="noopener">
+          grade.app
+        </a>
+      </footer>
     </main>
   );
 }

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Press+Start+2P&display=swap');
 
 /* 2000s pixel look: ink frames with notched corners, warm paper, flat colours, no gradients. */
 :root {
@@ -215,15 +215,6 @@ button {
   margin: 26px 0 10px;
   font-size: 15px;
   font-weight: 800;
-}
-
-.home-card {
-  max-width: 600px;
-  width: 100%;
-  padding: 28px 22px;
-  text-align: center;
-  background: var(--paper);
-  box-shadow: var(--frame), 0 9px 0 rgba(43, 33, 70, 0.25);
 }
 
 .mode-grid {
@@ -1091,4 +1082,267 @@ button {
 }
 .grade-link .meta {
   margin: 0 0 10px;
+}
+
+/* ---------- Title screen ---------- */
+
+.title-screen {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(340px, 460px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto auto 1fr auto;
+  grid-template-areas: 'bar bar' '. office' 'copy office' 'modes office' '. office' 'foot office';
+  gap: 0 24px;
+  height: 100dvh;
+  min-height: 600px;
+  padding: max(18px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+
+.title-bar {
+  grid-area: bar;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.title-bar img {
+  margin-right: auto;
+  padding: 4px;
+  background: var(--paper);
+  box-shadow: var(--frame);
+}
+
+.title-lang {
+  min-height: 42px;
+  padding: 6px 10px;
+  font: 600 14px var(--font-ui);
+  color: var(--navy);
+  background: #fff;
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--frame);
+}
+
+.title-copy {
+  grid-area: copy;
+  z-index: 1;
+}
+
+.title-copy p {
+  margin: 18px 0 26px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* Ink outline, then a stepped blue side: a cartridge-era logo without an image per language. */
+.game-title {
+  margin: 0;
+  /* Drawn on an 8px grid: sizes are multiples of 8 so every pixel stays square. */
+  font-family: 'Press Start 2P', var(--font-ui);
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow:
+    -3px 0 0 var(--ink), 3px 0 0 var(--ink), 0 -3px 0 var(--ink), 0 3px 0 var(--ink),
+    -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink),
+    0 6px 0 var(--blue), 3px 6px 0 var(--blue), -3px 6px 0 var(--blue),
+    0 9px 0 var(--ink), 3px 9px 0 var(--ink), -3px 9px 0 var(--ink);
+}
+
+.title-office {
+  grid-area: office;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.title-office > :last-child {
+  position: absolute;
+  inset: 0;
+}
+
+.title-modes {
+  grid-area: modes;
+  z-index: 1;
+  display: grid;
+  gap: 18px;
+  padding: 3px;
+}
+
+.title-mode {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 14px 18px 18px;
+  color: var(--navy);
+  background: #fff;
+  box-shadow: var(--frame), inset 0 -5px 0 #e2d3bd;
+}
+
+.title-mode.trainer {
+  color: #fff;
+  background: var(--blue);
+  box-shadow: var(--frame), inset 0 -5px 0 var(--blue-deep), inset 0 3px 0 #5c8dff;
+}
+
+.title-mode:hover {
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+
+.title-mode:active {
+  transform: translateY(2px);
+}
+
+.title-mode img {
+  grid-row: 1 / 3;
+  height: 44px;
+  justify-self: center;
+}
+
+.title-mode strong {
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.title-mode span {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.title-foot {
+  grid-area: foot;
+  z-index: 1;
+  display: flex;
+  gap: 20px;
+}
+
+.title-foot a {
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+@media (max-width: 1100px) {
+  .game-title {
+    font-size: 40px;
+  }
+}
+
+@media (max-width: 860px) and (orientation: portrait) {
+  .title-screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(200px, 1fr) auto auto;
+    grid-template-areas: 'bar' 'copy' 'office' 'modes' 'foot';
+    padding: max(12px, env(safe-area-inset-top)) 14px max(4px, env(safe-area-inset-bottom));
+  }
+
+  .title-bar img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .title-copy {
+    padding-top: 18px;
+    text-align: center;
+  }
+
+  .title-copy p {
+    margin: 16px 0 0;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .game-title {
+    font-size: 32px;
+  }
+
+  .title-office {
+    margin: 0 -10px;
+  }
+
+  .title-modes {
+    gap: 14px;
+  }
+
+  .title-mode {
+    padding: 11px 14px 15px;
+  }
+
+  .title-foot {
+    justify-content: center;
+  }
+}
+
+/* Small phones: both modes must be tappable without scrolling. */
+@media (max-width: 860px) and (max-height: 740px) and (orientation: portrait) {
+  .title-screen {
+    grid-template-rows: auto auto minmax(120px, 1fr) auto auto;
+    min-height: 0;
+  }
+
+  .game-title {
+    font-size: 24px;
+  }
+
+  .title-mode span {
+    display: none;
+  }
+
+  .title-mode strong {
+    grid-row: 1 / 3;
+  }
+
+  .title-mode {
+    padding: 8px 14px 12px;
+  }
+}
+
+/* Phone on its side. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .title-screen {
+    grid-template-columns: minmax(300px, 46%) minmax(0, 1fr);
+    min-height: 0;
+    padding-block: 8px;
+  }
+
+  .title-bar img {
+    width: 40px;
+    height: 40px;
+  }
+
+  .game-title {
+    font-size: 24px;
+  }
+
+  .title-copy p,
+  .title-mode span,
+  .title-foot {
+    display: none;
+  }
+
+  .title-copy {
+    padding-bottom: 20px;
+  }
+
+  .title-modes {
+    gap: 14px;
+  }
+
+  .title-mode {
+    padding: 6px 14px 10px;
+  }
+
+  .title-mode strong {
+    grid-row: 1 / 3;
+  }
 }

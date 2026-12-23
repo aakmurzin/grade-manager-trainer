@@ -71,8 +71,7 @@ const UI_EN = {
   home: {
     brand: 'GRADE',
     title: 'BUSINESS TRAINER',
-    blurb:
-      'Hire people, assign projects, manage risk. End the session with a real P&L and a Manager Report of how you actually decide under pressure.',
+    blurb: 'Hire people, close deals, ship projects and keep the company alive.',
     logIn: 'LOG IN',
     signUp: 'SIGN UP',
     devPlay: 'DEV PLAY',
@@ -391,8 +390,7 @@ const UI_RU: UiMessages = {
   home: {
     brand: 'GRADE',
     title: 'БИЗНЕС-ТРЕНАЖЁР',
-    blurb:
-      'Нанимай людей, назначай проекты, управляй рисками. В конце сессии — реальный P&L и Manager Report о том, как ты принимаешь решения под давлением.',
+    blurb: 'Нанимай людей, закрывай сделки, сдавай проекты и не дай компании утонуть.',
     logIn: 'ВОЙТИ',
     signUp: 'РЕГИСТРАЦИЯ',
     devPlay: 'DEV ИГРА',
@@ -712,8 +710,7 @@ const UI_UA: UiMessages = {
   home: {
     brand: 'GRADE',
     title: 'БІЗНЕС-ТРЕНАЖЕР',
-    blurb:
-      'Наймай людей, призначай проєкти, керуй ризиками. Наприкінці сесії — реальний P&L і Manager Report про те, як ти приймаєш рішення під тиском.',
+    blurb: 'Наймай людей, закривай угоди, здавай проєкти й не дай компанії потонути.',
     logIn: 'УВІЙТИ',
     signUp: 'РЕЄСТРАЦІЯ',
     devPlay: 'DEV ГРА',

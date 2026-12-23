@@ -188,8 +188,7 @@ export const UI_ES: UiMessages = {
   home: {
     brand: 'GRADE',
     title: 'SIMULADOR DE NEGOCIOS',
-    blurb:
-      'Contrata gente, asigna proyectos, gestiona el riesgo. Al final de la sesión recibes un P&L real y un Manager Report sobre cómo decides bajo presión.',
+    blurb: 'Contrata gente, cierra tratos, entrega proyectos y mantén viva la empresa.',
     logIn: 'INICIAR SESIÓN',
     signUp: 'CREAR CUENTA',
     devPlay: 'JUGAR (DEV)',
