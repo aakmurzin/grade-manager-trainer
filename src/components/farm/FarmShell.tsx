@@ -79,6 +79,8 @@ export function FarmShell({
   away,
   onAwayClose,
   onRestart,
+  account,
+  notice,
 }: {
   state: FarmState;
   now: number;
@@ -86,6 +88,10 @@ export function FarmShell({
   away: Away | null;
   onAwayClose: () => void;
   onRestart: () => void;
+  /** The company is saved in an account, not just in this browser. */
+  account: boolean;
+  /** Something about saving the player should know: key in `farm.account.notice`. */
+  notice: string | null;
 }) {
   const { t, locale } = useLocale();
   const fmt = (n: number) => money(n, locale);
@@ -94,6 +100,9 @@ export function FarmShell({
   const [open, setOpen] = useState(true);
   const [help, setHelp] = useState(false);
   const [pnl, setPnl] = useState(false);
+  const [offered, setOffered] = useState(true);
+  // localStorage exists only in the browser.
+  useEffect(() => setOffered(wasOffered()), []);
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [earned, setEarned] = useState<Earned | null>(null);
@@ -218,7 +227,12 @@ export function FarmShell({
         </div>
       </header>
 
-      {note && toastId === note.id && (
+      {notice && (
+        <div className="note" role="status">
+          <span>{t(`farm.account.notice.${notice}`)}</span>
+        </div>
+      )}
+      {!notice && note && toastId === note.id && (
         <div className="note" role="status">
           <span>{t(`farm.note.${note.key}`, note.params)}</span>
         </div>
@@ -383,6 +397,27 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : !account && !offered && level >= OFFER_LEVEL ? (
+        <div className="overlay" role="dialog" aria-modal="true">
+          <div className="dialog small">
+            <h2>{t('farm.account.offerTitle')}</h2>
+            <p style={{ lineHeight: 1.5 }}>{t('farm.account.offer')}</p>
+            <Link className="btn block" href="/signup?next=free" onClick={rememberOffer}>
+              {t('farm.account.save')}
+            </Link>
+            <button
+              type="button"
+              className="btn-ghost block"
+              style={{ marginTop: 14 }}
+              onClick={() => {
+                rememberOffer();
+                setOffered(true);
+              }}
+            >
+              {t('farm.account.later')}
+            </button>
+          </div>
+        </div>
       ) : pnl ? (
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : (
@@ -391,13 +426,19 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline', 'save'].map((k) => (
+                {['deals', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
+                <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
               </ul>
               <button type="button" className="btn block" onClick={() => setHelp(false)}>
                 {t('common.ok')}
               </button>
+              {!account && (
+                <Link className="btn-ghost block" style={{ marginTop: 14 }} href="/signup?next=free">
+                  {t('farm.account.save')}
+                </Link>
+              )}
               <GradeLink game="free-play" place="help" compact />
               <button
                 type="button"
@@ -420,6 +461,24 @@ export function FarmShell({
       )}
     </div>
   );
+}
+
+/** By now there is something to lose. */
+const OFFER_LEVEL = 3;
+const OFFER_KEY = 'grade.farm.offered';
+function wasOffered() {
+  try {
+    return localStorage.getItem(OFFER_KEY) != null;
+  } catch {
+    return true;
+  }
+}
+function rememberOffer() {
+  try {
+    localStorage.setItem(OFFER_KEY, '1');
+  } catch {
+    /* asked again next time */
+  }
 }
 
 const range = (from: number, to: number) =>

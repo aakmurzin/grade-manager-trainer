@@ -1,0 +1,145 @@
+import { z } from 'zod';
+import {
+  CANDIDATES,
+  CLIENTS,
+  DECOR_KINDS,
+  DESKS_PER_ROOM,
+  FARM_DOMAINS,
+  ORDERS,
+  PROJECT_KINDS,
+  ROLE_LEVEL,
+  ROOM,
+  TIER,
+} from '@/game/farm/catalog';
+import { COSTS, INCOME, NO_NEWS, type FarmState } from '@/game/farm/engine';
+import type { TimedAction } from '@/game/farm/sync';
+
+/** What the server accepts. Kept out of sync.ts so the game does not download the validator. */
+
+const id = z.string().min(1).max(24);
+const cell = z.number().int().min(0).max(100);
+const at = z.number().finite();
+const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
+const decorKind = z.enum(DECOR_KINDS);
+
+const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
+const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
+  z.object({ type: z.literal(type), at });
+
+export const actionSchema = z.discriminatedUnion('type', [
+  bare('TICK'),
+  bare('REFRESH_CANDIDATES'),
+  bare('BUY_DESK'),
+  bare('BUY_ROOM'),
+  bare('CLAIM_GOAL'),
+  bare('SEEN_NEWS'),
+  byId('LET_GO'),
+  byId('HIRE'),
+  byId('COFFEE'),
+  byId('TRAIN'),
+  byId('SELL_DECOR'),
+  z.object({ type: z.literal('SELL'), at, leadId: id }),
+  z.object({ type: z.literal('DECLINE_LEAD'), at, leadId: id }),
+  z.object({ type: z.literal('START'), at, projectId: id }),
+  z.object({ type: z.literal('FIX_BUG'), at, projectId: id }),
+  z.object({ type: z.literal('RELEASE'), at, projectId: id }),
+  z.object({ type: z.literal('COLLECT'), at, invoiceId: id }),
+  z.object({ type: z.literal('DELIVER'), at, slot: cell }),
+  z.object({ type: z.literal('SKIP_ORDER'), at, slot: cell }),
+  z.object({ type: z.literal('PLACE_DECOR'), at, kind: decorKind, roomId: id, gx: cell, gy: cell }),
+  z.object({ type: z.literal('MOVE_DECOR'), at, id, roomId: id, gx: cell, gy: cell }),
+]) satisfies z.ZodType<TimedAction>;
+
+const DAY = 24 * 60 * 60 * 1000;
+const count = z.number().int().min(0).max(1e7);
+const sum = z.number().finite().min(-1e10).max(1e10);
+
+/**
+ * A company that grew in the browser before its owner signed up. It is taken on trust, but its shape
+ * and dates are checked: the server is going to run the engine on it.
+ */
+export function importSchema(now: number) {
+  const time = z.number().min(now - 800 * DAY).max(now + 60 * DAY);
+  const goods = z.object({ design: count, code: count });
+  const kind = z.enum(PROJECT_KINDS);
+  const domain = z.enum(FARM_DOMAINS);
+  const person = {
+    id,
+    name: z.string().min(1).max(24),
+    role: z.enum(keysOf(ROLE_LEVEL)),
+    tier: z.enum(keysOf(TIER)),
+    domain,
+  };
+  const span = { from: time, to: time };
+  const task = z
+    .discriminatedUnion('kind', [
+      z.object({ kind: z.literal('deal'), leadId: id, round: z.number().int().min(1).max(9), ...span }),
+      z.object({ kind: z.literal('project'), projectId: id, ...span }),
+      z.object({ kind: z.literal('training'), ...span }),
+    ])
+    .refine((t) => t.to >= t.from);
+  const lead = { id, kind, domain, price: count };
+  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, sum])) as Record<
+    (typeof INCOME)[number] | (typeof COSTS)[number],
+    typeof sum
+  >;
+
+  return z.object({
+    v: z.literal(1),
+    now: time.max(now + 60_000),
+    rngState: z.number().int().min(0).max(0xffffffff),
+    seq: count,
+    money: sum.min(0),
+    xp: count,
+    goods,
+    rooms: z.array(z.object({ id, desks: z.number().int().min(1).max(DESKS_PER_ROOM) })).min(1).max(ROOM.max),
+    staff: z
+      .array(
+        z.object({
+          ...person,
+          roomId: id,
+          desk: z.number().int().min(0).max(DESKS_PER_ROOM - 1),
+          energy: z.number().min(0).max(100),
+          energyAt: time,
+          coffeeAt: at.max(now + DAY),
+          tasks: count,
+          task: task.nullable(),
+        }),
+      )
+      .min(1)
+      .max(DESKS_PER_ROOM * ROOM.max),
+    leads: z.array(z.object(lead)).max(50),
+    nextLeadAt: time.nullable(),
+    projects: z
+      .array(
+        z.object({
+          ...lead,
+          status: z.enum(['ready', 'doing', 'done']),
+          crew: z.array(id).max(5),
+          commission: z.number().min(0).max(1),
+          bugs: z.number().int().min(0).max(9),
+        }),
+      )
+      .max(3000),
+    invoices: z
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time }))
+      .max(1000),
+    candidates: z.array(z.object(person)).max(CANDIDATES.count),
+    candidatesAt: time,
+    orders: z
+      .array(
+        z.object({
+          order: z.object({ id, client: z.enum(CLIENTS), need: goods, money: count, xp: count }).nullable(),
+          readyAt: time,
+        }),
+      )
+      .length(ORDERS.slots),
+    decor: z.array(z.object({ id, kind: decorKind, roomId: id, gx: cell, gy: cell })).max(400),
+    goalsClaimed: count,
+    ledger: z.array(z.object({ week: count, ...flows })).max(200),
+    stats: z.object({ won: count, released: count, collected: count, orders: count, trained: count, apps: count }),
+    news: z.any().transform(() => ({ ...NO_NEWS })),
+    seenAt: at.max(now + 60_000),
+    note: z.any().transform(() => null),
+  }) satisfies z.ZodType<FarmState>;
+}

@@ -10,6 +10,7 @@ import {
   bigserial,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type { FarmState } from '@/game/farm/engine';
 
 /** HANDOFF §4 — trainer schema (Neon / Postgres). */
 
@@ -20,6 +21,20 @@ export const trainerUsers = pgTable('trainer_users', {
   gradeUserId: text('grade_user_id'),
   managerLevel: text('manager_level').notNull().default('trainee'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** One free-play company per account; see app/api/farm. */
+export const farmSaves = pgTable('farm_saves', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => trainerUsers.id, { onDelete: 'cascade' }),
+  /** Grows with every write; a writer has to name the one it saw. */
+  rev: integer('rev').notNull().default(1),
+  state: jsonb('state').$type<FarmState>().notNull(),
+  /** Grew in a browser before sign-up, so its past was never replayed by the server. */
+  imported: boolean('imported').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
 /** Attempts per hashed address or email, see lib/rateLimit.ts. */
