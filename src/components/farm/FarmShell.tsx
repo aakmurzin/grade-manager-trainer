@@ -11,6 +11,7 @@ import {
   OrdersPanel,
   ProjectsPanel,
 } from '@/components/farm/farmPanels';
+import { FieldDialog } from '@/components/farm/FieldDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { money } from '@/components/play/format';
 import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
@@ -100,6 +101,7 @@ export function FarmShell({
   const [open, setOpen] = useState(true);
   const [help, setHelp] = useState(false);
   const [pnl, setPnl] = useState(false);
+  const [field, setField] = useState(false);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -357,7 +359,7 @@ export function FarmShell({
           ))}
         </nav>
         <div className="sheet" key={tab}>
-          {tab === 'leads' && <LeadsPanel {...panel} />}
+          {tab === 'leads' && <LeadsPanel {...panel} onField={() => setField(true)} />}
           {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} />}
           {tab === 'orders' && <OrdersPanel {...panel} />}
           {tab === 'team' && <FarmTeamPanel {...panel} />}
@@ -397,6 +399,15 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : field || !state.field ? (
+        <FieldDialog
+          state={state}
+          onPick={(f) => {
+            act({ type: 'PICK_FIELD', field: f });
+            setField(false);
+          }}
+          onClose={() => setField(false)}
+        />
       ) : !account && !offered && level >= OFFER_LEVEL ? (
         <div className="overlay" role="dialog" aria-modal="true">
           <div className="dialog small">
@@ -426,7 +437,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

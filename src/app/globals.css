@@ -1044,6 +1044,90 @@ button {
   max-width: 420px;
 }
 
+.field-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: #fff;
+  border: none;
+  box-shadow: var(--line);
+}
+
+button.field-card {
+  cursor: pointer;
+}
+
+button.field-card:hover,
+button.field-card:focus-visible {
+  background: #ffefbf;
+}
+
+.field-card img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.field-card + .btn {
+  margin-top: 18px;
+}
+
+.field-card > span > * {
+  display: block;
+}
+
+.fit {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--green-ink);
+}
+
+.fit.flop {
+  color: var(--muted);
+}
+
+.field-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 10px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: #fff;
+  border: none;
+  box-shadow: var(--line);
+  cursor: pointer;
+}
+
+.field-line > :last-child {
+  margin-left: auto;
+  font-weight: 800;
+}
+
+.stars {
+  color: #cfc8dc;
+  letter-spacing: 1px;
+}
+
+.stars .on,
+.own {
+  color: #d98200;
+}
+
 .plain {
   margin: 0 0 18px;
   padding: 0;
