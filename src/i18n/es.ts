@@ -98,7 +98,7 @@ export const UI_ES: UiMessages = {
       staff: 'Equipo',
       hire: 'Contratar',
       energy: 'Energía',
-      free: 'El letrero y el estilo son gratis por ahora, cámbialos cuando quieras.',
+      free: 'libre',
       holding: 'espera la entrega',
       pay: { maker: 'hasta {pct}% de sus proyectos', sales: '{pct}% de los tratos cerrados', support: '{pct}% de cada proyecto' },
       deal: 'negociando',
@@ -428,7 +428,7 @@ export const UI_ES: UiMessages = {
     look: {
       open: 'Aspecto: letrero, estilo, ropa',
       title: 'Aspecto',
-      free: 'Cámbialo cuando quieras, por ahora es gratis.',
+      free: 'El letrero y el estilo son gratis por ahora, cámbialos cuando quieras.',
       sign: 'Letrero',
       signHint: 'En el edificio caben unas 8 letras. Si lo dejas vacío, se verá el logo de Grade.',
       days: '{count} de 7 días',
