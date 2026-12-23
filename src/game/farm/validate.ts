@@ -9,13 +9,13 @@ import {
   EVENTS,
   FARM_DOMAINS,
   FOOD,
+  HOMES,
   ORDERS,
   PROJECTS,
   RAISE_MAX,
   RATED_PER_DAY,
   PROJECT_KINDS,
   ROLE_LEVEL,
-  ROOM,
   TIER,
   TOOLS,
   TOP_HIT,
@@ -34,7 +34,7 @@ const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K
 const decorKind = z.enum(DECOR_KINDS);
 
 const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
-const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
+const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
   z.object({ type: z.literal(type), at });
 
 export const actionSchema = z.discriminatedUnion('type', [
@@ -44,6 +44,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   bare('REFRESH_CANDIDATES'),
   bare('BUY_DESK'),
   bare('BUY_ROOM'),
+  bare('START_WORKS'),
+  z.object({ type: z.literal('MOVE'), at, movers: z.boolean() }),
   bare('CLAIM_GOAL'),
   bare('SEEN_NEWS'),
   z.object({ type: z.literal('ANSWER'), at, id, choice: z.number().int().min(0).max(9) }),
@@ -63,6 +65,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('PLACE_DECOR'), at, kind: decorKind, roomId: id, gx: cell, gy: cell }),
   z.object({ type: z.literal('MOVE_DECOR'), at, id, roomId: id, gx: cell, gy: cell }),
 ]) satisfies z.ZodType<TimedAction>;
+
+const MAX_ROOMS = HOMES.at(-1)!.rooms;
 
 const DAY = 24 * 60 * 60 * 1000;
 const count = z.number().int().min(0).max(1e7);
@@ -105,6 +109,8 @@ export function importSchema(now: number) {
 
   const bills = z.object({ rent: owed, utilities: owed, food: owed, tools: owed, tax: owed.default(0) });
 
+  const home = z.number().int().min(0).max(HOMES.length - 1);
+
   return z.object({
     v: z.literal(1),
     now: time.max(now + 60_000),
@@ -144,12 +150,15 @@ export function importSchema(now: number) {
     eventAt: at.max(now + 3 * DAY).optional(),
     eventNext: z.enum(keysOf(EVENTS)).optional(),
     slowTo: at.max(now + DAY).optional(),
+    home: home.optional(),
+    works: z.object({ home, from: time, readyAt: time, ready: z.boolean().optional() }).optional(),
+    moving: z.object(span).optional(),
     fame: count.optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),
     xp: count,
     goods,
-    rooms: z.array(z.object({ id, desks: z.number().int().min(1).max(DESKS_PER_ROOM) })).min(1).max(ROOM.max),
+    rooms: z.array(z.object({ id, desks: z.number().int().min(1).max(DESKS_PER_ROOM) })).min(1).max(MAX_ROOMS),
     staff: z
       .array(
         z.object({
@@ -165,7 +174,7 @@ export function importSchema(now: number) {
         }),
       )
       .min(1)
-      .max(DESKS_PER_ROOM * ROOM.max),
+      .max(DESKS_PER_ROOM * MAX_ROOMS),
     leads: z.array(z.object(lead).refine(possible(1.16 * TOP_PRICE))).max(50),
     nextLeadAt: time.nullable(),
     projects: z
@@ -209,7 +218,10 @@ export function importSchema(now: number) {
     news: z.any().transform(() => ({ ...NO_NEWS })),
     seenAt: at.max(now + 60_000),
     note: z.any().transform(() => null),
-  }) satisfies z.ZodType<FarmState>;
+  })
+    // One building at a time, and nobody moves into one that is not there.
+    .refine((s) => (!s.works || s.works.home === (s.home ?? -1) + 1) && (!s.moving || !!s.works?.ready))
+    .refine((s) => s.home == null || s.rooms.length <= (HOMES[s.home]?.rooms ?? 0)) satisfies z.ZodType<FarmState>;
 }
 
 /** The same rules at sign-up and when renaming. The database keeps names unique, whatever the case. */

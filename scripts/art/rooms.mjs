@@ -1,6 +1,6 @@
 import { Scene, gradeMark, hex, lite, dark, hash, U } from './lib.mjs';
 export const WALL = 74, SLAB = 12, PAD = 10;
-const FONT = { G: ['.###', '#...', '#.##', '#..#', '.##.'], R: ['###.', '#..#', '###.', '#.#.', '#..#'], A: ['.##.', '#..#', '####', '#..#', '#..#'], D: ['###.', '#..#', '#..#', '#..#', '###.'], E: ['####', '#...', '###.', '#...', '####'] };
+export const FONT = { G: ['.###', '#...', '#.##', '#..#', '.##.'], R: ['###.', '#..#', '###.', '#.#.', '#..#'], A: ['.##.', '#..#', '####', '#..#', '#..#'], D: ['###.', '#..#', '#..#', '#..#', '###.'], E: ['####', '#...', '###.', '#...', '####'] };
 /** Three offices: warm garage start-up, mint studio with tiles, night-blue tower with marble. */
 const THEME = {
   1: { wall: '#ffe3b3', panel: '#e98a68', skirt: '#b0604a', rail: '#fff4da', trim: '#fffdf2', cap: '#fff6df', slab: '#8b5a3c', win: [28, 34], floor: ['#d99a5b', '#d2914f', '#dfa468', '#cc8947'], city: 0 },
