@@ -29,6 +29,7 @@ import {
   SUPPORT_PAY,
   TIER,
   TRAINING,
+  WEEK,
   deskCap,
   deskCost,
   levelReward,
@@ -108,6 +109,14 @@ export interface DecorItem {
 
 export type News = { won: number; lost: number; done: number; trained: number; leads: number };
 
+/** Where money comes from and where it goes. */
+export const INCOME = ['clients', 'orders', 'bonus'] as const;
+export const COSTS = ['team', 'hiring', 'training', 'office'] as const;
+export type Flow = (typeof INCOME)[number] | (typeof COSTS)[number];
+export type Flows = Record<Flow, number>;
+/** One week of the P&L; weeks without money moving are skipped. */
+export type LedgerWeek = Flows & { week: number };
+
 export interface FarmState {
   v: 1;
   /** Moment the state is replayed up to. */
@@ -129,6 +138,8 @@ export interface FarmState {
   orders: OrderSlot[];
   decor: DecorItem[];
   goalsClaimed: number;
+  /** Oldest week first. Counted when money moves, so profit always equals the change in `money`. */
+  ledger: LedgerWeek[];
   stats: { won: number; released: number; collected: number; orders: number; trained: number; apps: number };
   /** What happened since the player last looked, and when that was. */
   news: News;
@@ -323,6 +334,51 @@ export function currentGoal(s: FarmState) {
   return { ...goal, value, done: value >= goal.target };
 }
 
+/* ---------- P&L ---------- */
+
+const NO_FLOWS: Flows = { clients: 0, orders: 0, bonus: 0, team: 0, hiring: 0, training: 0, office: 0 };
+const FIRST_MONDAY = 4 * 24 * HOUR;
+
+/** Weeks start on Monday, UTC, so they are the same for every player. */
+export const weekOf = (at: number) => Math.floor((at - FIRST_MONDAY) / WEEK);
+export const weekStart = (week: number) => FIRST_MONDAY + week * WEEK;
+
+const sum = (f: Flows, keys: readonly Flow[]) => keys.reduce((n, k) => n + f[k], 0);
+
+export function profitOf(f: Flows) {
+  const income = sum(f, INCOME);
+  const costs = sum(f, COSTS);
+  return { income, costs, profit: income - costs };
+}
+
+export function totalFlows(ledger: LedgerWeek[]): Flows {
+  const total = { ...NO_FLOWS };
+  for (const w of ledger) for (const k of [...INCOME, ...COSTS]) total[k] += w[k];
+  return total;
+}
+
+/** The last `count` weeks up to now, idle ones included, but none from before the first entry. */
+export function recentWeeks(s: FarmState, now: number, count: number): LedgerWeek[] {
+  const last = weekOf(now);
+  const first = Math.max(last - count + 1, Math.min(last, s.ledger[0]?.week ?? last));
+  return Array.from({ length: last - first + 1 }, (_, i) => {
+    const week = first + i;
+    return s.ledger.find((w) => w.week === week) ?? { ...NO_FLOWS, week };
+  });
+}
+
+function book(s: FarmState, flow: Flow, amount: number) {
+  const week = weekOf(s.now);
+  let entry = s.ledger.at(-1);
+  if (entry?.week !== week) s.ledger.push((entry = { ...NO_FLOWS, week }));
+  entry[flow] += amount;
+}
+
+function earn(s: FarmState, flow: (typeof INCOME)[number], amount: number) {
+  s.money += amount;
+  book(s, flow, amount);
+}
+
 /* ---------- Time ---------- */
 
 const nextId = (s: FarmState, prefix: string) => `${prefix}${++s.seq}`;
@@ -335,7 +391,7 @@ function addXp(s: FarmState, xp: number) {
   const before = levelOf(s);
   s.xp += xp;
   const after = levelOf(s);
-  for (let l = before + 1; l <= after; l++) s.money += levelReward(l);
+  for (let l = before + 1; l <= after; l++) earn(s, 'bonus', levelReward(l));
 }
 
 const leadEvery = (s: FarmState) => LEADS.every * (1 - supportOf(s, 'lead_gen'));
@@ -509,9 +565,10 @@ function occupy(s: FarmState, p: Staff, task: Task, energy: number) {
   p.task = task;
 }
 
-function pay(s: FarmState, cost: number): boolean {
+function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean {
   if (s.money < cost) return false;
   s.money -= cost;
+  book(s, flow, cost);
   return true;
 }
 
@@ -574,7 +631,10 @@ function apply(s: FarmState, a: FarmAction): void {
       const invoice = s.invoices.find((i) => i.id === a.invoiceId && i.dueAt <= now);
       if (!invoice) return;
       s.invoices = s.invoices.filter((i) => i !== invoice);
-      s.money += invoice.amount;
+      const price = invoice.price ?? invoice.amount;
+      earn(s, 'clients', price);
+      s.money -= price - invoice.amount;
+      book(s, 'team', price - invoice.amount);
       s.stats.collected += 1;
       return;
     }
@@ -584,7 +644,7 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!slot || !o || s.goods.design < o.need.design || s.goods.code < o.need.code) return;
       s.goods.design -= o.need.design;
       s.goods.code -= o.need.code;
-      s.money += o.money;
+      earn(s, 'orders', o.money);
       s.stats.orders += 1;
       slot.order = null;
       slot.readyAt = now + ORDERS.refill;
@@ -601,13 +661,13 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'HIRE': {
       const c = s.candidates.find((p) => p.id === a.id);
       const seat = freeDesk(s);
-      if (!c || !seat || !pay(s, hireCost(s, c))) return;
+      if (!c || !seat || !pay(s, 'hiring', hireCost(s, c))) return;
       s.candidates = s.candidates.filter((p) => p !== c);
       s.staff.push({ ...c, ...seat, energy: 100, energyAt: now, coffeeAt: 0, tasks: 0, task: null });
       return;
     }
     case 'REFRESH_CANDIDATES':
-      if (!pay(s, candidateRefreshCost(s))) return;
+      if (!pay(s, 'hiring', candidateRefreshCost(s))) return;
       s.candidates = makeCandidates(s);
       s.candidatesAt = now + CANDIDATES.every;
       return;
@@ -619,7 +679,7 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'COFFEE': {
       const p = s.staff.find((x) => x.id === a.id);
-      if (!p || p.task || now < p.coffeeAt || energyOf(s, p, now) >= 100 || !pay(s, COFFEE.cost)) return;
+      if (!p || p.task || now < p.coffeeAt || energyOf(s, p, now) >= 100 || !pay(s, 'training', COFFEE.cost)) return;
       p.energy = Math.min(100, energyOf(s, p, now) + COFFEE.energy);
       p.energyAt = now;
       p.coffeeAt = now + COFFEE.every;
@@ -628,25 +688,25 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'TRAIN': {
       const p = s.staff.find((x) => x.id === a.id);
       const step = p && trainingFor(p);
-      if (!p || !step?.ready || !isFree(s, p) || !pay(s, step.cost)) return;
+      if (!p || !step?.ready || !isFree(s, p) || !pay(s, 'training', step.cost)) return;
       occupy(s, p, { kind: 'training', from: now, to: now + step.ms }, 0);
       return;
     }
     case 'BUY_DESK': {
       const offer = deskOffer(s);
       const room = s.rooms.find((r) => r.desks < DESKS_PER_ROOM);
-      if (!room || offer.needLevel || !pay(s, offer.cost)) return;
+      if (!room || offer.needLevel || !pay(s, 'office', offer.cost)) return;
       room.desks += 1;
       return;
     }
     case 'BUY_ROOM': {
       const offer = roomOffer(s);
-      if (!offer || offer.needLevel || !pay(s, offer.cost)) return;
+      if (!offer || offer.needLevel || !pay(s, 'office', offer.cost)) return;
       s.rooms.push({ id: `room-${s.rooms.length + 1}`, desks: ROOM.desks });
       return;
     }
     case 'PLACE_DECOR':
-      if (!canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, DECOR[a.kind].cost)) return;
+      if (!canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, 'office', DECOR[a.kind].cost)) return;
       s.decor.push({ id: nextId(s, 'd'), kind: a.kind, roomId: a.roomId, gx: a.gx, gy: a.gy });
       return;
     case 'MOVE_DECOR': {
@@ -660,12 +720,14 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!d) return;
       s.decor = s.decor.filter((x) => x !== d);
       s.money += decorRefund(d.kind);
+      // Money back for furniture is a smaller office bill, not income.
+      book(s, 'office', -decorRefund(d.kind));
       return;
     }
     case 'CLAIM_GOAL': {
       const goal = currentGoal(s);
       if (!goal?.done) return;
-      s.money += goal.reward;
+      earn(s, 'bonus', goal.reward);
       s.goalsClaimed += 1;
       return;
     }
@@ -706,6 +768,7 @@ export function createFarm(now: number, seed = Math.floor(Math.random() * 0x7fff
     orders: Array.from({ length: ORDERS.slots }, () => ({ order: null, readyAt: now })),
     decor: [{ id: 'd0', kind: 'plant', roomId: 'room-1', gx: 0, gy: 0 }],
     goalsClaimed: 0,
+    ledger: [],
     stats: { won: 0, released: 0, collected: 0, orders: 0, trained: 0, apps: 0 },
     news: { ...NO_NEWS },
     seenAt: now,

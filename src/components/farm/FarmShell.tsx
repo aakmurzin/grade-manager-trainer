@@ -11,6 +11,7 @@ import {
   OrdersPanel,
   ProjectsPanel,
 } from '@/components/farm/farmPanels';
+import { PnlDialog } from '@/components/farm/PnlDialog';
 import { money } from '@/components/play/format';
 import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
 import { useTopInset } from '@/components/play/useTopInset';
@@ -92,6 +93,7 @@ export function FarmShell({
   /** Phone only: whether the action sheet is open. The desktop sidebar ignores it. */
   const [open, setOpen] = useState(true);
   const [help, setHelp] = useState(false);
+  const [pnl, setPnl] = useState(false);
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [earned, setEarned] = useState<Earned | null>(null);
@@ -183,10 +185,11 @@ export function FarmShell({
             <i style={{ width: `${((state.xp - floor) / (next - floor)) * 100}%` }} />
           </div>
         </div>
-        <div className="stat">
+        <button type="button" className="stat pnl-open" onClick={() => setPnl(true)}>
           <small>{t('farm.hud.money')}</small>
-          <b style={{ color: 'var(--green-ink)' }}>{fmt(state.money)}</b>
-        </div>
+          <b>{fmt(state.money)}</b>
+          <span>P&amp;L</span>
+        </button>
         {(['design', 'code'] as const).map((g) => (
           <div key={g} className="stat">
             <small>{t(`farm.goods.${g}`)}</small>
@@ -380,13 +383,15 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : pnl ? (
+        <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : (
         help && (
           <div className="overlay" role="dialog" aria-modal="true" onClick={() => setHelp(false)}>
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'projects', 'orders', 'pay', 'energy', 'offline', 'save'].map((k) => (
+                {['deals', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline', 'save'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
               </ul>
