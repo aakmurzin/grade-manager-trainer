@@ -835,7 +835,14 @@ export const UI_ES: UiMessages = {
     fired:
       'Despediste a {name} (−${total}: sueldo proporcional ${prorata} + indemnización ${severance})',
   },
+  legal: {
+    privacy: 'Privacidad',
+    terms: 'Términos',
+    updated: 'Actualizado:',
+  },
   auth: {
+    marketing: 'Quiero recibir novedades, consejos y ofertas de los juegos y productos de Grade. Puedo darme de baja en cualquier momento.',
+    agree: 'Al continuar, aceptas:',
     google: 'Continuar con Google',
     or: 'o con correo',
     googleFailed: 'No se pudo entrar con Google. Inténtalo de nuevo.',
@@ -865,6 +872,8 @@ export const UI_ES: UiMessages = {
     },
   },
   profile: {
+    deleteHintEmail: 'Tu cuenta, tu empresa del juego libre y tus resultados del simulador se borrarán para siempre. Escribe tu correo para confirmar.',
+    wrongEmail: 'Ese no es el correo de esta cuenta.',
     title: 'PERFIL',
     managerLevel: 'NIVEL DE GERENTE',
     email: 'CORREO',

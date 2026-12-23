@@ -7,6 +7,7 @@ import { FormEvent, use, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { LocaleSelect } from '@/components/LocaleSelect';
 import { useLocale } from '@/i18n/LocaleProvider';
+import { NEWS_COOKIE } from '@/lib/auth/news';
 
 export type AuthPageProps = { searchParams: Promise<{ next?: string; error?: string }> };
 
@@ -33,6 +34,8 @@ export function AuthForm({
   const suffix = free ? '?next=free' : '';
   const [error, setError] = useState<string | null>(params.error ? 'auth.googleFailed' : null);
   const [pending, setPending] = useState(false);
+  // Starts empty: agreeing to marketing has to be the player's own step.
+  const [marketing, setMarketing] = useState(false);
   const signup = mode === 'signup';
 
   async function submit(email: string, password: string, company: string): Promise<string | null> {
@@ -40,7 +43,7 @@ export function AuthForm({
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, company }),
+        body: JSON.stringify({ email, password, company, marketing }),
       });
       if (!res.ok) {
         const { code } = await res.json().catch(() => ({ code: null }));
@@ -57,6 +60,8 @@ export function AuthForm({
   async function withGoogle() {
     setError(null);
     setPending(true);
+    // Always written, so a choice from an earlier visit does not slip through.
+    document.cookie = `${NEWS_COOKIE}=${signup && marketing ? 1 : 0}; path=/; max-age=600; samesite=lax`;
     try {
       await signIn('google', { redirectTo: home });
     } catch {
@@ -97,6 +102,12 @@ export function AuthForm({
       <p style={{ color: 'var(--muted)', fontSize: 14, lineHeight: 1.5 }}>
         {t(signup ? 'auth.signupHint' : 'auth.loginHint')}
       </p>
+      {signup && (
+        <label className="consent">
+          <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+          <span>{t('auth.marketing')}</span>
+        </label>
+      )}
       {google && (
         <div className="auth-google">
           <button type="button" className="btn-ghost" disabled={pending} onClick={() => void withGoogle()}>
@@ -152,6 +163,9 @@ export function AuthForm({
           {pending ? '…' : t(signup ? 'auth.createAccount' : 'auth.logIn')}
         </button>
       </form>
+      <p className="meta legal-note">
+        {t('auth.agree')} <Link href="/terms">{t('legal.terms')}</Link> · <Link href="/privacy">{t('legal.privacy')}</Link>
+      </p>
       <p className="auth-links">
         {signup ? (
           <Link href={`/login${suffix}`}>{t('auth.haveAccount')}</Link>

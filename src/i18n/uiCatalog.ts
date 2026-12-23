@@ -289,7 +289,14 @@ const UI_EN = {
     fireNeedCash: 'Need {cost} to fire {name} (pro-rata + severance)',
     fired: 'Fired {name} (−${total}: pro-rata ${prorata} + severance ${severance})',
   },
+  legal: {
+    privacy: 'Privacy',
+    terms: 'Terms',
+    updated: 'Updated:',
+  },
   auth: {
+    marketing: 'Email me news, tips and offers about Grade games and products. I can unsubscribe at any time.',
+    agree: 'By continuing, you accept:',
     google: 'Continue with Google',
     or: 'or with email',
     googleFailed: 'Google sign-in did not work. Try again.',
@@ -319,6 +326,8 @@ const UI_EN = {
     },
   },
   profile: {
+    deleteHintEmail: 'This erases your account, your free-play company and your trainer results for good. Type your email to confirm.',
+    wrongEmail: 'This is not the email of this account.',
     title: 'PROFILE',
     managerLevel: 'MANAGER LEVEL',
     email: 'EMAIL',
@@ -625,7 +634,14 @@ const UI_RU: UiMessages = {
     fireNeedCash: 'Нужно {cost}, чтобы уволить {name} (про-рата + severance)',
     fired: 'Уволен {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
+  legal: {
+    privacy: 'Конфиденциальность',
+    terms: 'Условия',
+    updated: 'Обновлено:',
+  },
   auth: {
+    marketing: 'Присылайте мне новости, советы и предложения об играх и продуктах Grade. Отписаться можно в любой момент.',
+    agree: 'Продолжая, ты принимаешь:',
     google: 'Войти через Google',
     or: 'или по email',
     googleFailed: 'Не получилось войти через Google. Попробуй ещё раз.',
@@ -655,6 +671,8 @@ const UI_RU: UiMessages = {
     },
   },
   profile: {
+    deleteHintEmail: 'Аккаунт, компания из свободной игры и результаты тренажёра удалятся навсегда. Введи свой email, чтобы подтвердить.',
+    wrongEmail: 'Это не email этого аккаунта.',
     title: 'ПРОФИЛЬ',
     managerLevel: 'УРОВЕНЬ МЕНЕДЖЕРА',
     email: 'EMAIL',
@@ -961,7 +979,14 @@ const UI_UA: UiMessages = {
     fireNeedCash: 'Потрібно {cost}, щоб звільнити {name} (про-рата + severance)',
     fired: 'Звільнено {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
+  legal: {
+    privacy: 'Конфіденційність',
+    terms: 'Умови',
+    updated: 'Оновлено:',
+  },
   auth: {
+    marketing: 'Надсилайте мені новини, поради та пропозиції про ігри й продукти Grade. Відписатися можна будь-коли.',
+    agree: 'Продовжуючи, ти приймаєш:',
     google: 'Увійти через Google',
     or: 'або за email',
     googleFailed: 'Не вдалося увійти через Google. Спробуй ще раз.',
@@ -991,6 +1016,8 @@ const UI_UA: UiMessages = {
     },
   },
   profile: {
+    deleteHintEmail: 'Акаунт, компанія з вільної гри та результати тренажера видаляться назавжди. Введи свій email, щоб підтвердити.',
+    wrongEmail: 'Це не email цього акаунта.',
     title: 'ПРОФІЛЬ',
     managerLevel: 'РІВЕНЬ МЕНЕДЖЕРА',
     email: 'EMAIL',

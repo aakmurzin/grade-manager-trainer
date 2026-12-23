@@ -28,6 +28,8 @@ export const trainerUsers = pgTable(
   managerLevel: text('manager_level').notNull().default('trainee'),
   /** Shown to everyone in the free-play rating; players choose it themselves. */
   companyName: text('company_name'),
+  /** When the player agreed to marketing emails; null means do not send any. */
+  marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('trainer_users_company_name_uidx').on(sql`lower(${t.companyName})`)],

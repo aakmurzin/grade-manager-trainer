@@ -946,6 +946,70 @@ button {
   margin-top: 12px;
   font-size: 14px;
 }
+/* Room for a thumb around the box. */
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.consent input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.legal-note {
+  margin: 12px 0 0;
+  line-height: 1.6;
+}
+.legal {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+}
+.legal-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+.legal h1 {
+  margin: 16px 0 4px;
+  font-size: 26px;
+  color: var(--blue);
+}
+.legal .panel {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.legal h2 {
+  margin: 24px 0 8px;
+  font-size: 18px;
+}
+.legal section:first-child h2 {
+  margin-top: 0;
+}
+.legal .panel p,
+.legal li {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.legal .panel p {
+  margin: 0 0 10px;
+}
+.legal ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
 .auth-google {
   display: grid;
   gap: 12px;
@@ -1546,7 +1610,8 @@ button.field-card:focus-visible {
   grid-area: foot;
   z-index: 1;
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 0 20px;
 }
 
 .title-foot a {
