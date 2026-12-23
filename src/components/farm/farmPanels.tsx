@@ -32,6 +32,8 @@ import {
   hireCost,
   isFree,
   leadCap,
+  payShare,
+  payoutOf,
   projectMs,
   roomOffer,
   salesFor,
@@ -39,6 +41,7 @@ import {
   type FarmAction,
   type FarmState,
   type Lead,
+  type Person,
   type Staff,
 } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
@@ -71,6 +74,21 @@ function Head({ lead, value }: { lead: Pick<Lead, 'kind' | 'domain'>; value: str
       <span className="money">{value}</span>
     </div>
   );
+}
+
+function PayLine({ price, amount }: { price: number; amount: number }) {
+  const { t, fmt } = useFarmText();
+  return (
+    <span className="meta">
+      {t('farm.work.split', { price: fmt(price), team: fmt(price - amount), you: fmt(amount) })}
+    </span>
+  );
+}
+
+function PayShare({ p }: { p: Person }) {
+  const { t } = useFarmText();
+  const kind = SUPPORT[p.role] ? 'support' : p.role === 'sales' ? 'sales' : 'maker';
+  return <>{t(`farm.team.pay.${kind}`, { pct: Math.round(payShare(p) * 100) })}</>;
 }
 
 function Bar({ from, to, now, kind }: { from: number; to: number; now: number; kind: string }) {
@@ -203,6 +221,7 @@ export function ProjectsPanel({
                 <span className="money">{fmt(i.amount)}</span>
               )}
             </div>
+            {i.price != null && <PayLine price={i.price} amount={i.amount} />}
           </div>
         ))}
       {projects.map((p) => {
@@ -232,6 +251,7 @@ export function ProjectsPanel({
               ) : (
                 <>
                   <GoodsLine goods={PROJECTS[p.kind].gives} />
+                  <PayLine {...payoutOf(state, p)} />
                   <button
                     type="button"
                     className="btn block"
@@ -336,6 +356,8 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
           <span className="meta">
             <TierTag tier={p.tier} />{' '}
             {helper ? t(`farm.support.${p.role}`) : fieldLabel(p.domain)}
+            <br />
+            <PayShare p={p} />
             <br />
             {status}
           </span>
@@ -448,6 +470,8 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
                       <span className="meta">
                         <TierTag tier={c.tier} />{' '}
                         {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : fieldLabel(c.domain)}
+                        <br />
+                        <PayShare p={c} />
                       </span>
                     </div>
                   </div>

@@ -52,6 +52,7 @@ export const UI_ES: UiMessages = {
       fix: 'Corregir errores: {n}',
       paid: 'El cliente ya pagó',
       paying: 'Pago en {time}',
+      split: 'Precio {price} · equipo {team} · tú {you}',
     },
     orders: {
       hint: 'Cada entrega da diseño y código. Cámbialos aquí por dinero y experiencia.',
@@ -65,6 +66,7 @@ export const UI_ES: UiMessages = {
       energy: 'Energía',
       free: 'libre',
       holding: 'espera la entrega',
+      pay: { maker: 'hasta {pct}% de sus proyectos', sales: '{pct}% de los tratos cerrados', support: '{pct}% de cada proyecto' },
       deal: 'negociando',
       project: 'trabajando',
       training: 'en formación',
@@ -129,6 +131,7 @@ export const UI_ES: UiMessages = {
       deals: 'Leads: envía a Ventas con un cliente. Un trato cerrado se convierte en proyecto.',
       projects: 'Proyectos: dale el trabajo a gente libre, luego entrégalo y cobra. Puedes tocar los globos directamente en la oficina.',
       orders: 'Pedidos: cambia diseño y código por dinero y experiencia.',
+      pay: 'Sueldos: cada persona cobra un porcentaje de los proyectos entregados, y los roles de apoyo, de todos. Nadie cobra por hora, así que ausentarte no cuesta nada.',
       energy: 'Trabajar gasta energía. La gente cansada va más lenta: déjala descansar o invítale un café.',
       offline: 'Todo ocurre en tiempo real, incluso con el juego cerrado. Los proyectos terminados no se pierden.',
       save: 'El progreso se guarda en este navegador.',

@@ -26,6 +26,7 @@ import {
   ROOM,
   START_MONEY,
   SUPPORT,
+  SUPPORT_PAY,
   TIER,
   TRAINING,
   deskCap,
@@ -88,6 +89,8 @@ export interface Invoice {
   id: string;
   staffId: string;
   kind: ProjectKind;
+  /** What the client pays; the team gets the rest. Missing in saves made before support was paid. */
+  price?: number;
   amount: number;
   dueAt: number;
 }
@@ -217,6 +220,19 @@ export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: numbe
   Math.round(
     PROJECTS[project.kind].ms * mean(crew.map((p) => timeFactor(s, p, now))) * (1 - supportOf(s, 'team_lead')),
   );
+
+/** Share of a project this person is paid. In a bigger crew the makers split theirs. */
+export const payShare = (p: Person) =>
+  SUPPORT[p.role] ? SUPPORT_PAY[p.tier] : p.role === 'sales' ? TIER[p.tier].commission : TIER[p.tier].share;
+
+/** Nobody is paid by the hour, so being away never costs money: everyone lives off finished projects. */
+export function payoutOf(s: FarmState, project: Project): { price: number; amount: number } {
+  const crew = s.staff.filter((p) => project.crew.includes(p.id));
+  const support = s.staff.filter((p) => SUPPORT[p.role]).reduce((n, p) => n + payShare(p), 0);
+  const share = mean(crew.map(payShare)) + project.commission + support;
+  const price = project.price * (1 + supportOf(s, 'marketer'));
+  return { price: Math.round(price), amount: Math.round(price * (1 - share)) };
+}
 
 export const hireCost = (s: FarmState, p: Person) =>
   Math.round(HIRE_COST[p.role] * TIER[p.tier].hire * (1 - supportOf(s, 'recruiter')));
@@ -538,8 +554,6 @@ function apply(s: FarmState, a: FarmAction): void {
       const project = s.projects.find((p) => p.id === a.projectId && p.status === 'done');
       if (!project || project.bugs > 0) return;
       const spec = PROJECTS[project.kind];
-      const crew = s.staff.filter((p) => project.crew.includes(p.id));
-      const share = mean(crew.map((p) => TIER[p.tier].share)) + project.commission;
       const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant'));
       s.projects = s.projects.filter((p) => p !== project);
       s.goods.design += spec.gives.design;
@@ -548,7 +562,7 @@ function apply(s: FarmState, a: FarmAction): void {
         id: nextId(s, 'i'),
         staffId: project.crew[0]!,
         kind: project.kind,
-        amount: Math.round(project.price * (1 + supportOf(s, 'marketer')) * (1 - share)),
+        ...payoutOf(s, project),
         dueAt: now + Math.round(wait),
       });
       s.stats.released += 1;
