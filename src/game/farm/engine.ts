@@ -21,6 +21,7 @@ import {
   MATCH_CLOSE_BONUS,
   ORDERS,
   PROJECTS,
+  RATED_PER_DAY,
   PROJECT_KINDS,
   ROLE_LEVEL,
   ROOM,
@@ -115,7 +116,15 @@ export const COSTS = ['team', 'hiring', 'training', 'office'] as const;
 export type Flow = (typeof INCOME)[number] | (typeof COSTS)[number];
 export type Flows = Record<Flow, number>;
 /** One week of the P&L; weeks without money moving are skipped. */
-export type LedgerWeek = Flows & { week: number };
+export type LedgerWeek = Flows & {
+  week: number;
+  /** For the rating; weeks from before it existed have none of these. Level the week began with. */
+  level?: number;
+  /** Best payments of each day, summed up, after the team's share. */
+  counted?: number;
+  /** The payments counted on the latest day. */
+  best?: { day: number; paid: number[] };
+};
 
 export interface FarmState {
   v: 1;
@@ -367,11 +376,42 @@ export function recentWeeks(s: FarmState, now: number, count: number): LedgerWee
   });
 }
 
-function book(s: FarmState, flow: Flow, amount: number) {
+const dayOf = (at: number) => Math.floor(at / (24 * HOUR));
+
+function thisWeek(s: FarmState): LedgerWeek {
   const week = weekOf(s.now);
-  let entry = s.ledger.at(-1);
-  if (entry?.week !== week) s.ledger.push((entry = { ...NO_FLOWS, week }));
-  entry[flow] += amount;
+  const last = s.ledger.at(-1);
+  if (last?.week === week) return last;
+  const entry: LedgerWeek = { ...NO_FLOWS, week, level: levelOf(s), counted: 0 };
+  s.ledger.push(entry);
+  return entry;
+}
+
+function book(s: FarmState, flow: Flow, amount: number) {
+  thisWeek(s)[flow] += amount;
+}
+
+/** Keeps the best payments of the day for the rating; a bigger one pushes out the smallest. */
+function count(s: FarmState, amount: number) {
+  const week = thisWeek(s);
+  const day = dayOf(s.now);
+  week.counted ??= week.clients - week.team;
+  if (week.best?.day !== day) week.best = { day, paid: [] };
+  const { paid } = week.best;
+  if (paid.length >= RATED_PER_DAY) {
+    const least = Math.min(...paid);
+    if (amount <= least) return;
+    paid.splice(paid.indexOf(least), 1);
+    week.counted -= least;
+  }
+  paid.push(amount);
+  week.counted += amount;
+}
+
+/** How many payments have counted today. */
+export function ratedToday(s: FarmState, now: number): number {
+  const best = s.ledger.at(-1)?.best;
+  return best?.day === dayOf(now) ? best.paid.length : 0;
 }
 
 function earn(s: FarmState, flow: (typeof INCOME)[number], amount: number) {
@@ -632,6 +672,7 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!invoice) return;
       s.invoices = s.invoices.filter((i) => i !== invoice);
       const price = invoice.price ?? invoice.amount;
+      count(s, invoice.amount);
       earn(s, 'clients', price);
       s.money -= price - invoice.amount;
       book(s, 'team', price - invoice.amount);

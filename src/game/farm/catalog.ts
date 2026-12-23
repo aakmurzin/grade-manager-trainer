@@ -120,6 +120,13 @@ export const levelReward = (level: number) => 50 * level;
 export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level >= 6 ? 2 : 1);
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
+/**
+ * Weekly rating. Leagues go by level: it caps desks and rooms, so it is what a company can earn, while
+ * spare money changes nothing. Only the best payments of a day count, or sitting in the game all day wins.
+ */
+export const LEAGUES = [1, 7, 12, 17];
+export const RATED_PER_DAY = 10;
+
 export const CLIENTS = ['cafe', 'university', 'hosting', 'studio', 'fund'] as const;
 export type ClientId = (typeof CLIENTS)[number];
 

@@ -1,10 +1,15 @@
-import { levelOf, weekOf, type FarmState, type Flows } from '@/game/farm/engine';
+import { LEAGUES } from '@/game/farm/catalog';
+import { levelOf, weekOf, type FarmState, type LedgerWeek } from '@/game/farm/engine';
 
 /**
  * Weekly rating points: what the company earned by working. Bonuses are left out because they are
  * one-off, the office because it is an investment: counting it would push down everyone who grows.
+ * Of the projects only the best ones of each day count, see RATED_PER_DAY.
  */
-export const pointsOf = (f: Flows) => f.clients + f.orders - f.team - f.hiring - f.training;
+export const pointsOf = (w: LedgerWeek) => (w.counted ?? w.clients - w.team) + w.orders - w.hiring - w.training;
+
+/** 1 for the smallest companies. */
+export const leagueOf = (level: number) => LEAGUES.filter((from) => level >= from).length;
 
 /** From where a company counts: what it earned earlier in `week` was not seen by the server. */
 export type RatingBase = { week: number; points: number };
@@ -21,7 +26,11 @@ export function scoresSince(s: FarmState, from: number, base: RatingBase) {
   const first = Math.max(weekOf(from), base.week);
   return s.ledger
     .filter((w) => w.week >= first)
-    .map((w) => ({ week: w.week, points: pointsOf(w) - (w.week === base.week ? base.points : 0) }));
+    .map((w) => ({
+      week: w.week,
+      points: pointsOf(w) - (w.week === base.week ? base.points : 0),
+      league: leagueOf(w.level ?? levelOf(s)),
+    }));
 }
 
 /** Work already lined up: it turns into income after sign-up. */
@@ -48,7 +57,9 @@ export const cleanName = (name: string) => name.normalize('NFKC').replace(/\s+/g
 export type RatingRow = { place: number; name: string; points: number; me: boolean };
 export type Rating = {
   endsAt: number;
+  /** The league shown; null for all of them together. */
+  league: number | null;
   top: RatingRow[];
-  /** null without an account. `place` is null until the company has a name and points above zero. */
-  me: { name: string | null; points: number; place: number | null; rated: boolean } | null;
+  /** null without an account. `place` is null until the company has a name, points above zero and is in this table. */
+  me: { name: string | null; points: number; place: number | null; rated: boolean; league: number } | null;
 };

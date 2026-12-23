@@ -5,14 +5,18 @@ import Link from 'next/link';
 import { duration } from '@/components/farm/farmUi';
 import { fetchRating, nameCompany } from '@/components/farm/remote';
 import { money } from '@/components/play/format';
+import { LEAGUES, RATED_PER_DAY } from '@/game/farm/catalog';
+import { ratedToday, type FarmState } from '@/game/farm/engine';
 import type { Rating, RatingRow } from '@/game/farm/rating';
 import { useLocale } from '@/i18n/LocaleProvider';
 
 type Week = 'this' | 'last';
 
-export function RatingReport() {
+export function RatingReport({ state, now }: { state: FarmState; now: number }) {
   const { t, locale } = useLocale();
   const [week, setWeek] = useState<Week>('this');
+  /** Empty: the player's own. */
+  const [league, setLeague] = useState('');
   const [rating, setRating] = useState<Rating | null>(null);
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
@@ -21,17 +25,17 @@ export function RatingReport() {
   useEffect(() => {
     let stale = false;
     setFailed(false);
-    fetchRating(week)
+    fetchRating(week, league)
       .then((r) => !stale && setRating(r))
       .catch(() => !stale && setFailed(true));
     return () => {
       stale = true;
     };
-  }, [week, version]);
+  }, [week, league, version]);
 
   const me = rating?.me;
   const row = (r: RatingRow) => (
-    <tr key={`${r.place}-${r.name}`} className={r.me ? 'mine' : undefined}>
+    <tr key={`${r.place}-${r.name}`} className={`rank-${r.place}${r.me ? ' mine' : ''}`}>
       <td>{r.place}</td>
       <th scope="row">{r.name}</th>
       <td>{money(r.points, locale)}</td>
@@ -68,9 +72,34 @@ export function RatingReport() {
       ) : (
         <>
           <p className="meta">
-            {t('farm.rating.rule')}
+            {t('farm.rating.rule', { count: RATED_PER_DAY })}
             {week === 'this' && ` ${t('farm.rating.ends', { time: duration(t, rating.endsAt - Date.now()) })}`}
           </p>
+          <label className="rating-league">
+            <span className="label">{t('farm.rating.league')}</span>
+            <select
+              className="input"
+              value={rating.league ?? 'all'}
+              onChange={(e) => {
+                setLeague(e.target.value);
+                setRating(null);
+              }}
+            >
+              {LEAGUES.map((from, i) => (
+                <option key={from} value={i + 1}>
+                  {t(`farm.rating.leagues.${i + 1}`)} ·{' '}
+                  {t('farm.rating.levels', { levels: LEAGUES[i + 1] ? `${from}–${LEAGUES[i + 1]! - 1}` : `${from}+` })}
+                  {me?.league === i + 1 ? ` · ${t('farm.rating.mine')}` : ''}
+                </option>
+              ))}
+              <option value="all">{t('farm.rating.leagues.all')}</option>
+            </select>
+          </label>
+          {me?.rated && week === 'this' && (
+            <p className="meta">
+              {t('farm.rating.today', { done: ratedToday(state, now), count: RATED_PER_DAY })}
+            </p>
+          )}
           {me === null && (
             <Link className="btn block" href="/signup?next=free">
               {t('farm.rating.join')}
@@ -86,7 +115,7 @@ export function RatingReport() {
               }}
             />
           )}
-          {week === 'this' && me?.rated && me.name && !me.place && (
+          {week === 'this' && me?.rated && me.name && me.points <= 0 && (
             <p className="hint">
               {t('farm.rating.notYet', { name: me.name, points: money(me.points, locale) })}
             </p>

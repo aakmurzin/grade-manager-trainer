@@ -60,9 +60,15 @@ export const farmScores = pgTable(
       .references(() => trainerUsers.id, { onDelete: 'cascade' }),
     week: integer('week').notNull(),
     points: bigint('points', { mode: 'number' }).notNull(),
+    /** Set with the first points of the week and kept to its end. */
+    league: integer('league'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.week] }), index('farm_scores_week_points_idx').on(t.week, t.points)],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.week] }),
+    index('farm_scores_week_points_idx').on(t.week, t.points),
+    index('farm_scores_week_league_points_idx').on(t.week, t.league, t.points),
+  ],
 );
 
 /** Attempts per hashed address or email, see lib/rateLimit.ts. */

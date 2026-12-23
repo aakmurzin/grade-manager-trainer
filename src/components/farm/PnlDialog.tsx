@@ -44,7 +44,7 @@ export function PnlDialog({ state, now, onClose }: { state: FarmState; now: numb
             </button>
           ))}
         </div>
-        {tab === 'pnl' ? <PnlReport state={state} now={now} /> : <RatingReport />}
+        {tab === 'pnl' ? <PnlReport state={state} now={now} /> : <RatingReport state={state} now={now} />}
         <button type="button" className="btn block" style={{ marginTop: 14 }} onClick={onClose}>
           {t('common.ok')}
         </button>

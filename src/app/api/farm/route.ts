@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { getDb, hasDatabase } from '@/db/client';
 import { errorCode } from '@/db/errorCode';
 import { farmSaves, farmScores } from '@/db/schema';
-import { createFarm, weekOf, type FarmState } from '@/game/farm/engine';
-import { baseNow, isFairStart, scoresSince, type RatingBase } from '@/game/farm/rating';
+import { createFarm, levelOf, weekOf, type FarmState } from '@/game/farm/engine';
+import { baseNow, isFairStart, leagueOf, scoresSince, type RatingBase } from '@/game/farm/rating';
 import {
   CLOCK_SLACK,
   MAX_BATCH,
@@ -64,9 +64,21 @@ async function saveScores(userId: string, state: FarmState, from: number, base: 
     .values(rows)
     .onConflictDoUpdate({
       target: [farmScores.userId, farmScores.week],
-      set: { points: sql`excluded.points`, updatedAt: sql`now()` },
-      setWhere: sql`${farmScores.points} <> excluded.points`,
+      set: {
+        points: sql`excluded.points`,
+        league: sql`coalesce(${farmScores.league}, excluded.league)`,
+        updatedAt: sql`now()`,
+      },
+      setWhere: sql`${farmScores.points} <> excluded.points or ${farmScores.league} is null`,
     });
+}
+
+/** A company joins the league of the level it comes with, not of the one it began the week with elsewhere. */
+async function joinLeague(userId: string, state: FarmState) {
+  await getDb()
+    .insert(farmScores)
+    .values({ userId, week: weekOf(state.now), points: 0, league: leagueOf(levelOf(state)) })
+    .onConflictDoNothing();
 }
 
 const conflict = async (userId: string) => NextResponse.json({ save: await load(userId) }, { status: 409 });
@@ -104,6 +116,7 @@ export async function POST(req: Request) {
     await getDb()
       .delete(farmScores)
       .where(and(eq(farmScores.userId, userId), eq(farmScores.week, weekOf(now))));
+    await joinLeague(userId, state);
     return NextResponse.json({ save: { rev, state } });
   }
   try {
@@ -112,7 +125,9 @@ export async function POST(req: Request) {
       .values({ userId, state, imported, ...ratingStart(state, imported) })
       .onConflictDoNothing({ target: farmSaves.userId })
       .returning({ rev: farmSaves.rev });
-    return row ? NextResponse.json({ save: { rev: row.rev, state } }, { status: 201 }) : conflict(userId);
+    if (!row) return conflict(userId);
+    await joinLeague(userId, state);
+    return NextResponse.json({ save: { rev: row.rev, state } }, { status: 201 });
   } catch (err) {
     // The account was deleted while this browser was still signed in.
     if (errorCode(err) === '23503') return fail('Unauthorized', 401);
