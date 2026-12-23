@@ -463,6 +463,7 @@ export const UI_ES: UiMessages = {
       'Despediste a {name} (−${total}: sueldo proporcional ${prorata} + indemnización ${severance})',
   },
   auth: {
+    company: 'NOMBRE DE LA EMPRESA',
     logIn: 'INICIAR SESIÓN',
     signUp: 'CREAR CUENTA',
     email: 'CORREO',

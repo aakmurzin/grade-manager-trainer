@@ -1,3 +1,4 @@
+import { COMPANY_NAME, cleanName } from '@/game/farm/rating';
 import { z } from 'zod';
 import {
   CANDIDATES,
@@ -158,3 +159,6 @@ export function importSchema(now: number) {
     note: z.any().transform(() => null),
   }) satisfies z.ZodType<FarmState>;
 }
+
+/** The same rules at sign-up and when renaming. The database keeps names unique, whatever the case. */
+export const companyNameField = z.string().max(60).transform(cleanName).pipe(z.string().regex(COMPANY_NAME));

@@ -33,6 +33,7 @@ export async function GET() {
   return NextResponse.json({
     id: user.id,
     email: user.email,
+    companyName: user.companyName,
     managerLevel: user.managerLevel,
     gradeLinked: Boolean(user.gradeUserId),
   });
