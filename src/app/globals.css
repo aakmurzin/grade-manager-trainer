@@ -1077,6 +1077,166 @@ button {
   }
 }
 
+@media (max-width: 400px) {
+  .farm .hud {
+    gap: 6px;
+  }
+  .farm .hud .stat b {
+    font-size: 13px;
+  }
+  .farm .hud .stat small {
+    font-size: 9px;
+  }
+  .farm .hud-controls {
+    gap: 6px;
+  }
+  .farm .hud-controls .btn-ghost {
+    min-width: 34px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 340px) {
+  .farm .good img {
+    display: none;
+  }
+  .farm .stat.level {
+    min-width: 40px;
+  }
+}
+
+/* ---------- Farm P&L ---------- */
+
+.pnl-open {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+/* A thumb-sized target around a small number. */
+.pnl-open::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px -12px;
+}
+.pnl-open b {
+  color: var(--green-ink);
+}
+.pnl-open span {
+  display: block;
+  width: max-content;
+  margin-top: 2px;
+  padding: 0 5px;
+  font: 800 10px/14px var(--font-ui);
+  color: #fff;
+  background: var(--blue);
+}
+
+.pnl .money {
+  color: var(--green-ink);
+}
+.pnl .loss {
+  color: var(--red);
+}
+.pnl .none {
+  color: var(--border);
+}
+.pnl td.none {
+  color: var(--muted);
+}
+
+.pnl-weeks {
+  display: flex;
+  gap: 4px;
+}
+.pnl-weeks button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 72px;
+  min-height: 92px;
+  padding: 6px 2px 4px;
+  font: 700 11px var(--font-ui);
+  color: var(--navy);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.pnl-weeks button[aria-pressed='true'] {
+  background: var(--soft);
+  box-shadow: inset 0 -3px 0 var(--blue);
+}
+.pnl-weeks .all {
+  margin-left: auto;
+}
+.pnl-weeks span {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 60px;
+  margin-bottom: 4px;
+  border-bottom: 2px solid var(--border);
+}
+.pnl-weeks i {
+  width: 60%;
+  min-height: 3px;
+  background: currentColor;
+}
+.pnl-weeks small {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pnl table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.pnl caption {
+  padding-bottom: 6px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--muted);
+}
+.pnl th,
+.pnl td {
+  padding: 5px 0;
+  font-weight: 500;
+  text-align: left;
+}
+.pnl td {
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pnl .sum th,
+.pnl .sum td {
+  padding-top: 9px;
+  font-weight: 800;
+}
+.pnl tr:not(.sum) th {
+  padding-left: 12px;
+  color: var(--muted);
+}
+.pnl .total th,
+.pnl .total td {
+  border-top: 3px solid var(--ink);
+  font-size: 17px;
+}
+.pnl .total small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .grade-link {
   margin-top: 18px;
 }

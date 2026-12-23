@@ -8,6 +8,7 @@ import type { DomainId, RoleId, SkillTier } from '@/game/decisionLog/types';
 export const SEC = 1000;
 export const MIN = 60 * SEC;
 export const HOUR = 60 * MIN;
+export const WEEK = 7 * 24 * HOUR;
 
 export const START_MONEY = 400;
 /** Being away longer than this earns a "while you were away" summary. */
