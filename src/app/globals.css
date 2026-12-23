@@ -1703,3 +1703,45 @@ button.field-card:focus-visible {
   display: block;
   font-weight: 400;
 }
+
+.goal.is-surprise {
+  background: #ffe39a;
+}
+
+.surprise-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.surprise-head h2 {
+  margin: 0;
+}
+
+.surprise-head img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.surprise p {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+.surprise .btn-ghost {
+  margin-top: 18px;
+}
+
+.surprise .field-card:disabled {
+  cursor: default;
+  background: #efeaf5;
+}
+
+.need {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #a51c36;
+}

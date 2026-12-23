@@ -13,6 +13,7 @@ import {
 } from '@/components/farm/farmPanels';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
+import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
 import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
 import { useTopInset } from '@/components/play/useTopInset';
@@ -103,6 +104,7 @@ export function FarmShell({
   const [help, setHelp] = useState(false);
   const [pnl, setPnl] = useState(false);
   const [field, setField] = useState(false);
+  const [surprise, setSurprise] = useState(false);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -125,7 +127,7 @@ export function FarmShell({
   const note = state.note;
   const [toastId, setToastId] = useState<number | null>(null);
   // Except the notice about running costs: it is written while the save opens.
-  const seenNote = useRef(note?.key === 'costs' ? undefined : note?.id);
+  const seenNote = useRef(isNotice(note) ? undefined : note?.id);
   useEffect(() => {
     if (!note || note.id === seenNote.current) return;
     seenNote.current = note.id;
@@ -152,7 +154,7 @@ export function FarmShell({
       const step = trainingFor(p);
       return step?.ready && isFree(state, p) && state.money >= step.cost;
     }).length,
-    office: debtOf(state) || note?.key === 'costs' ? 1 : 0,
+    office: debtOf(state) || isNotice(note) ? 1 : 0,
   };
 
   const collect = (invoiceId: string) => {
@@ -270,7 +272,21 @@ export function FarmShell({
           onPerson={tapPerson}
         />
         <div className="scene-top" ref={topRef}>
-          {!placing && (
+          {!placing && state.event ? (
+            <div className="goal is-surprise">
+              <button type="button" className="goal-text" onClick={() => setSurprise(true)}>
+                <small>{t('farm.event.bar')}</small>
+                <b>
+                  {t(`farm.event.${state.event.kind}.title`, {
+                    name: state.staff.find((p) => p.id === state.event?.staffId)?.name ?? '',
+                  })}
+                </b>
+              </button>
+              <button type="button" className="btn" onClick={() => setSurprise(true)}>
+                {t('farm.event.open')}
+              </button>
+            </div>
+          ) : !placing && (
             <div className="goal">
               {goal ? (
                 <>
@@ -437,6 +453,8 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : surprise && state.event ? (
+        <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
       ) : pnl ? (
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : (
@@ -445,7 +463,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'costs', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'costs', 'taxes', 'events', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -484,6 +502,9 @@ export function FarmShell({
 
 /** By now there is something to lose. */
 const OFFER_LEVEL = 3;
+/** New rules that older companies should notice. */
+const isNotice = (note: FarmState['note']) => note?.key === 'costs' || note?.key === 'taxes';
+
 const OFFER_KEY = 'grade.farm.offered';
 function wasOffered() {
   try {

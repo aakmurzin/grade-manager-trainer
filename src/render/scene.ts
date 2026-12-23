@@ -1,4 +1,4 @@
-import type { RoleId } from '@/game/decisionLog/types';
+import type { FarmRole } from '@/game/farm/catalog';
 import type { DecorKind } from '@/game/farm/catalog';
 
 /** What the office picture needs to know. The trainer and the farm each translate their state into it. */
@@ -14,7 +14,7 @@ export interface OfficeScene {
 
 export interface ScenePerson {
   id: string;
-  role: RoleId;
+  role: FarmRole;
   name: string;
   /** Stays at the desk instead of strolling around. */
   busy: boolean;

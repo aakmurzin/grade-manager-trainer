@@ -245,6 +245,7 @@ export const ROLES = {
   lead_gen: { top: '#4fb45c', pants: '#574a78', shoes: '#f2eefa', short: 1 },
   team_lead: { top: '#a83e54', pants: '#3a3f66', shoes: '#6a4334' },
   accountant: { top: '#77709c', pants: '#4a4568', shoes: '#3b2c4a', sleeves: '#f7f3ff' },
+  qa: { top: '#f7f3ff', pants: '#3f5f8a', shoes: '#36827a' },
 };
 const stamp = (g, y, x, ...lines) => lines.forEach((l, j) => [...l].forEach((c, i) => { if (c !== '.' && g[y + j]?.[x + i] !== undefined) g[y + j][x + i] = c; }));
 function dress(role, t, sitting) {
@@ -257,9 +258,11 @@ function dress(role, t, sitting) {
   if (role === 'lead_gen') stamp(t, 0, 7, 'wwwwww', '..ww..', '...w..');
   if (role === 'team_lead') stamp(t, 0, 7, 'x....x', '.x..x.', '..xx..', '.wwww.', '.wyyw.', '.wwww.');
   if (role === 'accountant') stamp(t, 0, 7, 'wwwwww', 'wxxwxx', '.wxxx.', '..ww..', '...y..', '......', '...y..');
+  // A lab coat with a check mark.
+  if (role === 'qa') { stamp(t, 0, 7, 'xxxxxx', '.xxxx.', '..xx..', '..xx..'); stamp(t, 3, 4, '...x', 'x.x.', '.x..'); }
 }
 const PROP = { w: '#ffffff', x: '#d63a45', y: '#ffd24a', n: '#3a2c55', b: '#9a5f3a' };
-const TIE = { sales: '#e0404a', designer: '#e0404a', hr: '#ff5d73', team_lead: '#0351ff', accountant: '#2f9e6a' };
+const TIE = { sales: '#e0404a', designer: '#e0404a', hr: '#ff5d73', team_lead: '#0351ff', accountant: '#2f9e6a', qa: '#3fae7a' };
 
 export const CELL = { w: 26, h: 48 };
 export const FRAMES = ['idle', 'blink', 'tired', 'walk0', 'walk1', 'walk2', 'walk3', 'back0', 'back1', 'back2', 'back3', 'sit0', 'sit1', 'sitTired0', 'sitTired1'];

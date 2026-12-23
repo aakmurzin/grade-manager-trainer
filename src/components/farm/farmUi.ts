@@ -3,14 +3,15 @@ import {
   BILLS,
   BILL_LEVEL,
   CANDIDATES,
+  EVENT_LEVEL,
   PROJECTS,
   PROJECT_KINDS,
   ROLE_LEVEL,
   ROOM,
   officeTier,
+  type FarmRole,
 } from '@/game/farm/catalog';
 import { heldBy, isTired, type FarmState } from '@/game/farm/engine';
-import type { RoleId } from '@/game';
 import { roleLabel } from '@/components/play/format';
 import type { OfficeScene } from '@/render/scene';
 
@@ -61,12 +62,13 @@ export function unlocksAt(t: T, level: number): string[] {
     ...PROJECT_KINDS.filter((k) => PROJECTS[k].level === level).map((k) =>
       t('farm.level.project', { name: t(`farm.projects.${k}`) }),
     ),
-    ...(Object.keys(ROLE_LEVEL) as RoleId[])
+    ...(Object.keys(ROLE_LEVEL) as FarmRole[])
       .filter((r) => ROLE_LEVEL[r] === level)
       .map((r) => t('farm.level.role', { name: roleLabel(t, r), what: t(`farm.support.${r}`) })),
     ...(level === CANDIDATES.middleLevel ? [t('farm.level.middle')] : []),
     ...(level === CANDIDATES.seniorLevel ? [t('farm.level.senior')] : []),
     ...BILLS.filter((k) => BILL_LEVEL[k] === level).map((k) => t(`farm.level.${k}`)),
+    ...(level === EVENT_LEVEL ? [t('farm.level.events')] : []),
     ...(ROOM.level.indexOf(level) > 0 ? [t('farm.level.room')] : []),
     ...(officeTier(level) > officeTier(level - 1) ? [t('farm.level.office')] : []),
     t('farm.level.desk'),

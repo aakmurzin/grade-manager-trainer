@@ -5,7 +5,6 @@ import { Stars } from '@/components/farm/FieldDialog';
 import { duration } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
-import type { RoleId } from '@/game';
 import {
   BILLS,
   BILL_LEVEL,
@@ -17,9 +16,11 @@ import {
   FOOD,
   PROJECTS,
   SUPPORT,
+  TAX,
   TOOLS,
   officeTier,
   type DecorKind,
+  type FarmRole,
   type Goods,
 } from '@/game/farm/catalog';
 import {
@@ -50,6 +51,7 @@ import {
   roomOffer,
   salesFor,
   starsOf,
+  taxOf,
   trainingFor,
   type FarmAction,
   type FarmState,
@@ -62,13 +64,13 @@ import { decorKey, pxUrl } from '@/render/pixelArt';
 
 type PanelProps = { state: FarmState; now: number; act: (action: FarmAction) => void };
 
-function useFarmText() {
+export function useFarmText() {
   const { t, locale } = useLocale();
   return {
     t,
     fmt: (n: number) => money(n, locale),
     time: (ms: number) => duration(t, ms),
-    crew: (roles: readonly RoleId[]) => roles.map((r) => roleLabel(t, r)).join(' + '),
+    crew: (roles: readonly FarmRole[]) => roles.map((r) => roleLabel(t, r)).join(' + '),
   };
 }
 
@@ -534,6 +536,10 @@ function CostsCard({ state, now, act }: PanelProps) {
   const daily = dailyCosts(state);
   const total = (sums: typeof daily) => BILLS.reduce((n, k) => n + sums[k], 0);
   const debt = debtOf(state);
+  const tax = taxOf(state);
+  const accountant = state.staff.some((p) => p.role === 'accountant');
+  const taxLocked = tax.trick && perkLock(state, 'tax') > now;
+  const pct = (n: number) => Math.round(n * 1000) / 10;
   const heads = { food: state.staff.length, tools: state.staff.filter((p) => isMaker(p.role)).length };
   return (
     <>
@@ -548,7 +554,7 @@ function CostsCard({ state, now, act }: PanelProps) {
           {BILLS.filter((k) => level >= BILL_LEVEL[k]).map((k) => (
             <div key={k}>
               <dt>{t(`farm.pnl.${k}`)}</dt>
-              <dd>{fmt(Math.round(daily[k]))}</dd>
+              <dd>{k === 'tax' ? t('farm.costs.taxRate', { pct: pct(tax.rate) }) : fmt(Math.round(daily[k]))}</dd>
             </div>
           ))}
           <div className="total">
@@ -601,6 +607,38 @@ function CostsCard({ state, now, act }: PanelProps) {
               </div>
             );
           })}
+        {tax.full > 0 && (
+          <div className="perk" role="group" aria-label={t('farm.pnl.tax')}>
+            <b>{t('farm.pnl.tax')}</b>
+            {accountant ? (
+              <>
+                <div className="row tight">
+                  {[tax.full, tax.full * (1 - TAX.trick)].map((rate, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`chip grow${Number(tax.trick) === i ? ' is-active' : ''}`}
+                      aria-pressed={Number(tax.trick) === i}
+                      disabled={i === 0 && taxLocked}
+                      onClick={() => act({ type: 'SET_PERK', perk: 'tax', value: i })}
+                    >
+                      {t(`farm.costs.tax${i}`)}
+                      <small>{pct(rate)}%</small>
+                    </button>
+                  ))}
+                </div>
+                <span className="meta">{t('farm.costs.taxHint')}</span>
+                {taxLocked && (
+                  <span className="meta">{t('farm.costs.locked', { time: time(perkLock(state, 'tax') - now) })}</span>
+                )}
+              </>
+            ) : (
+              <span className="meta">
+                {t('farm.costs.taxAlone', { pct: pct(TAX.alone.rate), less: pct(TAX.junior.rate), best: pct(TAX.senior.rate) })}
+              </span>
+            )}
+          </div>
+        )}
         <p className="meta">{t('farm.costs.pause')}</p>
       </div>
     </>

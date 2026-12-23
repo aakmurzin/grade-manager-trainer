@@ -4,9 +4,10 @@ import { levelOf, weekOf, type FarmState, type LedgerWeek } from '@/game/farm/en
 /**
  * Weekly rating points: what the company earned by working. Bonuses are left out because they are
  * one-off, buying desks and furniture because it is an investment: counting it would push down everyone who grows.
+ * Surprises are luck, so they do not count either, but fines for tax tricks do.
  * Of the projects only the best ones of each day count, see RATED_PER_DAY.
  */
-export const pointsOf = (w: LedgerWeek) => 
+export const pointsOf = (w: LedgerWeek) =>
   (w.counted ?? w.clients - w.team) +
   w.orders -
   w.hiring -
