@@ -10,8 +10,8 @@ import {
   DESKS_PER_ROOM,
   EVENTS,
   FARM_DOMAINS,
-  FOOD,
   HOMES,
+  KITCHEN,
   MERCH,
   ORDERS,
   PROJECTS,
@@ -39,9 +39,10 @@ const cell = z.number().int().min(0).max(100);
 const at = z.number().finite();
 const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
 const decorKind = z.enum(DECOR_KINDS);
+const kitchenItem = z.enum(keysOf(KITCHEN));
 const sign = z.string().max(20);
 
-const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
+const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'REST' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
 const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
   z.object({ type: z.literal(type), at });
 
@@ -63,6 +64,9 @@ export const actionSchema = z.discriminatedUnion('type', [
   byId('LET_GO'),
   byId('HIRE'),
   byId('COFFEE'),
+  byId('REST'),
+  z.object({ type: z.literal('BUY_KITCHEN'), at, item: kitchenItem }),
+  z.object({ type: z.literal('SET_KITCHEN'), at, item: kitchenItem, on: z.boolean() }),
   byId('TRAIN'),
   byId('SELL_DECOR'),
   z.object({ type: z.literal('SELL'), at, leadId: id }),
@@ -106,7 +110,7 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('deal'), leadId: id, round: z.number().int().min(1).max(9), ...span }),
       z.object({ kind: z.literal('project'), projectId: id, ...span }),
       z.object({ kind: z.literal('training'), ...span }),
-      z.object({ kind: z.literal('away'), ...span }),
+      z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
   const lead = { id, kind, domain, price: count, back: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
@@ -136,7 +140,7 @@ export function importSchema(now: number) {
         activeAt: time.max(now + 60_000),
         sums: bills,
         owed: bills,
-        food: z.number().int().min(0).max(FOOD.length - 1),
+        food: z.number().int().min(0).max(2),
         tools: z.number().int().min(0).max(TOOLS.length - 1),
         foodTo: at.max(now + 2 * DAY),
         toolsTo: at.max(now + 2 * DAY),
@@ -190,6 +194,7 @@ export function importSchema(now: number) {
     wardrobe: z.array(z.enum(MERCH)).max(MERCH.length).optional(),
     // A day may already have begun where the player is.
     streak: z.object({ day: z.number().int().min(0).max(Math.floor(now / DAY) + 1), count: z.number().int().min(1).max(STREAK.length) }).optional(),
+    kitchen: z.partialRecord(kitchenItem, z.boolean()).optional(),
     fame: count.optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),
@@ -204,6 +209,8 @@ export function importSchema(now: number) {
           desk: z.number().int().min(0).max(DESKS_PER_ROOM - 1),
           energy: z.number().min(0).max(100),
           energyAt: time,
+          mood: z.number().min(0).max(100).optional(),
+          moodAt: time.max(now + 60_000).optional(),
           coffeeAt: at.max(now + DAY),
           tasks: count,
           task: task.nullable(),

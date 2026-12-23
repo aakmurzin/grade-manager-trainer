@@ -14,9 +14,15 @@ import {
   COFFEE,
   DEAL,
   DECOR,
-  DECOR_KINDS,
+  SHOP_DECOR,
   ENERGY,
-  FOOD,
+  KITCHEN,
+  COMFORT,
+  COMFORTS,
+  KITCHEN_ITEMS,
+  KITCHEN_KINDS,
+  MOOD,
+  isKitchen,
   HOMES,
   PROJECTS,
   SUPPORT,
@@ -31,7 +37,6 @@ import {
   canLetGo,
   candidateRefreshCost,
   closeChance,
-  comfortOf,
   crewFor,
   dailyCosts,
   dealMs,
@@ -66,6 +71,12 @@ import {
   type Lead,
   type Person,
   type Staff,
+  canRest,
+  comfortBonus,
+  kitchenOf,
+  moodOf,
+  moodRate,
+  supplyCost,
 } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { decorKey, pxUrl } from '@/render/pixelArt';
@@ -137,7 +148,7 @@ export function PausedNote({ state, now }: Pick<PanelProps, 'state' | 'now'>) {
   );
 }
 
-function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
+function GoodsLine({ goods, have, stock }: { goods: Goods; have?: Goods; stock?: Goods }) {
   return (
     <span className="goods">
       {(['design', 'code'] as const)
@@ -145,7 +156,7 @@ function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
         .map((g) => (
           <span key={g} className={have && have[g] < goods[g] ? 'short' : undefined}>
             <img className="px" src={pxUrl(`ui/good_${g}`)} alt={g} />
-            {have ? `${Math.min(have[g], goods[g])}/${goods[g]}` : `+${goods[g]}`}
+            {stock ? stock[g] : have ? `${Math.min(have[g], goods[g])}/${goods[g]}` : `+${goods[g]}`}
           </span>
         ))}
     </span>
@@ -344,6 +355,10 @@ export function OrdersPanel({ state, now, act }: PanelProps) {
   return (
     <>
       <p className="hint">{t('farm.orders.hint')}</p>
+      <p className="stock">
+        {t('farm.orders.have')}
+        <GoodsLine goods={{ design: 1, code: 1 }} stock={state.goods} />
+      </p>
       <div className="cards">
         {state.orders.map(({ order: o, readyAt }, slot) =>
           o ? (
@@ -378,6 +393,9 @@ export function OrdersPanel({ state, now, act }: PanelProps) {
                   ✕
                 </button>
               </div>
+              {(state.goods.design < o.need.design || state.goods.code < o.need.code) && (
+                <span className="meta">{t('farm.orders.short')}</span>
+              )}
             </div>
           ) : (
             <div key={slot} className="card">
@@ -393,11 +411,12 @@ export function OrdersPanel({ state, now, act }: PanelProps) {
 function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const { t, fmt, time } = useFarmText();
   const energy = Math.round(energyOf(state, p, now));
+  const mood = Math.round(moodOf(state, p, now));
   const step = trainingFor(p);
   const free = isFree(state, p);
   const task = p.task;
   const status = task
-    ? `${t(`farm.team.${task.kind}`)} · ${time(task.to - (task.kind === 'away' ? now : workClock(state, now)))}`
+    ? `${t(`farm.team.${task.kind === 'away' && task.rest ? 'dayOff' : task.kind}`)} · ${time(task.to - (task.kind === 'away' ? now : workClock(state, now)))}`
     : t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free');
   const coffeeWait = p.coffeeAt - now;
   const helper = !!SUPPORT[p.role];
@@ -429,6 +448,14 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
         </div>
         <b>{energy}</b>
       </div>
+      <div className="energy">
+        <span className="meta">{t('farm.team.mood')}</span>
+        <div className={`work-progress energy-bar${mood < MOOD.burnt ? ' low' : ''}`} aria-hidden>
+          <i style={{ width: `${mood}%` }} />
+        </div>
+        <b>{mood}</b>
+      </div>
+      {mood < MOOD.burnt && <span className="meta burnt">{t('farm.team.burnt')}</span>}
       {step && !step.ready && !helper && (
         <span className="meta">
           {t('farm.team.practice', { have: p.tasks, need: step.tasks, tier: t(`tiers.${step.to}`) })}
@@ -445,6 +472,11 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             ? t('farm.team.coffeeWait', { time: time(coffeeWait) })
             : t('farm.team.coffee', { amount: fmt(COFFEE.cost) })}
         </button>
+        {canRest(state, p, now) && (
+          <button type="button" className="btn-ghost grow" onClick={() => act({ type: 'REST', id: p.id })}>
+            {t('farm.team.rest', { time: time(MOOD.rest) })}
+          </button>
+        )}
         {step?.ready && (
           <button
             type="button"
@@ -557,6 +589,97 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
   );
 }
 
+/** The kitchen: bought once, supplied every day. The building decides what can be bought. */
+function KitchenCard({ state, now, act }: PanelProps) {
+  const { t, fmt, time } = useFarmText();
+  const level = levelOf(state);
+  const home = homeOf(state);
+  const has = kitchenOf(state);
+  const placed = state.decor.find((d) => isKitchen(d.kind));
+  const owned = Object.keys(has).length > 0;
+  const lock = perkLock(state, 'food');
+  const mood = state.staff.reduce((n, p) => n + moodOf(state, p, now), 0) / Math.max(1, state.staff.length);
+  const pct = (n: number) => Math.round(n * 100);
+  return (
+    <>
+      <h3>{t('farm.kitchen.title')}</h3>
+      <p className="hint">{t('farm.kitchen.hint')}</p>
+      <div className="card kitchen">
+        <div>
+          <b>{t('farm.kitchen.team', { n: Math.round(mood) })}</b>
+          <br />
+          <span className="meta">
+            {t('farm.kitchen.rate', { n: Math.round(moodRate(state)), work: MOOD.hour * 10 })}
+          </span>
+        </div>
+        {owned && (!placed || DECOR[placed.kind].w < DECOR[KITCHEN_KINDS[home]!].w) && (
+          <p className="debt" role="status">
+            {t(placed ? 'farm.kitchen.small' : 'farm.kitchen.noRoom')}
+          </p>
+        )}
+        <ul>
+          {KITCHEN_ITEMS.map((k) => {
+            const spec = KITCHEN[k];
+            const on = has[k];
+            const closed = home < spec.home || level < BILL_LEVEL.food;
+            const gives = [
+              t('farm.kitchen.mood', { n: spec.mood }),
+              ...(spec.rest ? [t('farm.kitchen.rest', { n: pct(spec.rest) })] : []),
+              ...(spec.price ? [t('farm.kitchen.price', { n: pct(spec.price) })] : []),
+            ];
+            return (
+              <li key={k} className={closed && on == null ? 'closed' : undefined}>
+                <img className="px" src={pxUrl(`decor/k_${k}`)} alt="" />
+                <div>
+                  <b>{t(`farm.kitchen.${k}`)}</b>
+                  <span className="meta">
+                    {gives.join(' · ')}
+                    {(on != null || !closed) && (
+                      <>
+                        <br />
+                        {t('farm.kitchen.day', { amount: fmt(supplyCost(state, k)) })}
+                      </>
+                    )}
+                  </span>
+                  {on != null ? (
+                    <button
+                      type="button"
+                      className={`chip${on ? ' is-active' : ''}`}
+                      aria-pressed={on}
+                      disabled={on && lock > now}
+                      onClick={() => act({ type: 'SET_KITCHEN', item: k, on: !on })}
+                    >
+                      {t(on ? 'farm.kitchen.on' : 'farm.kitchen.off')}
+                    </button>
+                  ) : closed ? (
+                    <span className="meta">
+                      {home < spec.home
+                        ? t('farm.kitchen.needs', { name: t(`farm.home.names.n${spec.home}`) })
+                        : t('farm.kitchen.level', { level: BILL_LEVEL.food })}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={state.money < spec.buy}
+                      onClick={() => act({ type: 'BUY_KITCHEN', item: k })}
+                    >
+                      {t('farm.kitchen.buy', { amount: fmt(spec.buy) })}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {lock > now && Object.values(has).some(Boolean) && (
+          <span className="meta">{t('farm.costs.locked', { time: time(lock - now) })}</span>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** Running costs: what a day costs, the next bill and what the player chooses to pay for. */
 function CostsCard({ state, now, act }: PanelProps) {
   const { t, fmt, time } = useFarmText();
@@ -571,7 +694,7 @@ function CostsCard({ state, now, act }: PanelProps) {
   const accountant = state.staff.some((p) => p.role === 'accountant');
   const taxLocked = tax.trick && perkLock(state, 'tax') > now;
   const pct = (n: number) => Math.round(n * 1000) / 10;
-  const heads = { food: state.staff.length, tools: state.staff.filter((p) => isMaker(p.role)).length };
+  const makers = state.staff.filter((p) => isMaker(p.role)).length;
   return (
     <>
       <h3>{t('farm.costs.title')}</h3>
@@ -596,48 +719,36 @@ function CostsCard({ state, now, act }: PanelProps) {
         <p className="meta">
           {t('farm.costs.next', { time: time(billing.billAt - now), amount: fmt(Math.round(total(nextBill(state, now)))) })}
         </p>
-        {(['food', 'tools'] as const)
-          .filter((perk) => level >= BILL_LEVEL[perk])
-          .map((perk) => {
-            const locked = perkLock(state, perk) > now;
-            const options = perk === 'food' ? FOOD : TOOLS;
-            return (
-              <div key={perk} className="perk" role="group" aria-label={t(`farm.pnl.${perk}`)}>
-                <b>{t(`farm.pnl.${perk}`)}</b>
-                <div className="row tight">
-                  {options.map((o, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className={`chip grow${billing[perk] === i ? ' is-active' : ''}`}
-                      aria-pressed={billing[perk] === i}
-                      disabled={i < billing[perk] && locked}
-                      onClick={() => act({ type: 'SET_PERK', perk, value: i })}
-                    >
-                      {t(`farm.costs.${perk}${i}`)}
-                      <small>{fmt(o.cost[tier]! * heads[perk])}</small>
-                    </button>
-                  ))}
-                </div>
-                {options.map(
-                  (o, i) =>
-                    o.price > 0 && (
-                      <span key={i} className="meta">
-                        {t(`farm.costs.${perk}${i}`)}:{' '}
-                        {t(`farm.costs.${perk}Hint`, {
-                          rest: 'rest' in o ? Math.round(o.rest * 100) : 0,
-                          bugs: 'bugs' in o ? Math.round((1 - o.bugs) * 100) : 0,
-                          price: Math.round(o.price * 100),
-                        })}
-                      </span>
-                    ),
-                )}
-                {locked && billing[perk] > 0 && (
-                  <span className="meta">{t('farm.costs.locked', { time: time(perkLock(state, perk) - now) })}</span>
-                )}
-              </div>
-            );
-          })}
+        {level >= BILL_LEVEL.tools && (
+          <div className="perk" role="group" aria-label={t('farm.pnl.tools')}>
+            <b>{t('farm.pnl.tools')}</b>
+            <div className="row tight">
+              {TOOLS.map((o, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`chip grow${billing.tools === i ? ' is-active' : ''}`}
+                  aria-pressed={billing.tools === i}
+                  disabled={i < billing.tools && perkLock(state, 'tools') > now}
+                  onClick={() => act({ type: 'SET_PERK', perk: 'tools', value: i })}
+                >
+                  {t(`farm.costs.tools${i}`)}
+                  <small>{fmt(o.cost[tier]! * makers)}</small>
+                </button>
+              ))}
+            </div>
+            <span className="meta">
+              {t('farm.costs.tools1')}:{' '}
+              {t('farm.costs.toolsHint', {
+                bugs: Math.round((1 - TOOLS[1]!.bugs) * 100),
+                price: Math.round(TOOLS[1]!.price * 100),
+              })}
+            </span>
+            {billing.tools > 0 && perkLock(state, 'tools') > now && (
+              <span className="meta">{t('farm.costs.locked', { time: time(perkLock(state, 'tools') - now) })}</span>
+            )}
+          </div>
+        )}
         {tax.full > 0 && (
           <div className="perk" role="group" aria-label={t('farm.pnl.tax')}>
             <b>{t('farm.pnl.tax')}</b>
@@ -675,6 +786,9 @@ function CostsCard({ state, now, act }: PanelProps) {
     </>
   );
 }
+
+/** 0.0125 → 1.3 */
+const pct1 = (n: number) => Math.round(n * 1000) / 10;
 
 export function OfficePanel({
   state,
@@ -757,17 +871,24 @@ export function OfficePanel({
           </div>
         </div>
       </fieldset>
+      <fieldset className="hold" disabled={!!moving}>
+        <KitchenCard state={state} now={now} act={act} />
+      </fieldset>
       <CostsCard state={state} now={now} act={act} />
       <fieldset className="hold" disabled={!!moving}>
         <h3>{t('build.decor')}</h3>
         <p className="hint">
-          {t('farm.decorHint', {
-            pct: Math.round(Math.min(ENERGY.comfortMax * 100, comfortOf(state))),
-            max: ENERGY.comfortMax * 100,
-          })}
+          {COMFORTS.map((k) => (
+            <span key={k} className="effect">
+              <b>
+                {t(`farm.furniture.${k}`)} +{pct1(comfortBonus(state, k))}%
+              </b>{' '}
+              {t(`farm.furniture.${k}Hint`, { max: pct1(COMFORT[k].max) })}
+            </span>
+          ))}
         </p>
         <div className="shop">
-          {DECOR_KINDS.map((kind) => (
+          {SHOP_DECOR.map((kind) => (
             <button
               key={kind}
               type="button"
@@ -781,7 +902,8 @@ export function OfficePanel({
               <b>{t(`decor.${kind}`)}</b>
               <span className="money">{fmt(DECOR[kind].cost)}</span>
               <span className="meta">
-                +{DECOR[kind].comfort} {t('build.comfort')}
+                {t(`farm.furniture.${DECOR[kind].for}`)} +
+                {pct1(DECOR[kind].comfort * COMFORT[DECOR[kind].for!].point)}%
               </span>
             </button>
           ))}

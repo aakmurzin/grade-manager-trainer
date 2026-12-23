@@ -4,15 +4,19 @@ import {
   BILLS,
   BILL_LEVEL,
   CANDIDATES,
+  DECOR,
   EVENT_LEVEL,
   HOMES,
   PROJECTS,
   PROJECT_KINDS,
   ROLE_LEVEL,
   ROOM,
+  isKitchen,
   type FarmRole,
+  type KitchenItem,
+  type KitchenKind,
 } from '@/game/farm/catalog';
-import { heldBy, isTired, type FarmState } from '@/game/farm/engine';
+import { heldBy, isBurnt, isTired, kitchenOf, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
 import type { Wear } from '@/render/pixelArt';
 import { GRADE_MARK, initialOf } from '@/render/pixelFont';
@@ -36,6 +40,13 @@ export function duration(t: T, ms: number): string {
 export const wearOf = (look: FarmState['look']): Wear | undefined =>
   look?.merch && { color: look.merch, letter: look.merch === 'grade' ? GRADE_MARK : initialOf(look.sign) };
 
+/** Kitchen sections, one per tile. What is not bought yet is an empty counter. */
+function kitchenSprites(kind: KitchenKind, has: NonNullable<FarmState['kitchen']>): string[] {
+  const one = (k: KitchenItem) => (k in has ? `decor/k_${k}` : 'decor/k_empty');
+  const first = 'kettle' in has && 'cookies' in has ? 'decor/k_both' : 'cookies' in has ? 'decor/k_cookies' : one('kettle');
+  return [first, one('coffee'), one('fruit'), one('fridge'), one('lunch'), one('bar')].slice(0, DECOR[kind].w);
+}
+
 export function farmScene(s: FarmState, now: number): OfficeScene {
   return {
     rooms: s.rooms.map((r) => ({
@@ -44,7 +55,9 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
         { length: r.desks },
         (_, i) => s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id ?? null,
       ),
-      decor: s.decor.filter((d) => d.roomId === r.id),
+      decor: s.decor
+        .filter((d) => d.roomId === r.id)
+        .map((d) => (isKitchen(d.kind) ? { ...d, sprites: kitchenSprites(d.kind, kitchenOf(s)) } : d)),
     })),
     people: s.staff.map((p) => {
       const held = heldBy(s, p.id);
@@ -54,7 +67,7 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
         role: p.role,
         name: p.name,
         busy: !!p.task || !!held,
-        tired: isTired(s, p, now),
+        tired: isTired(s, p, now) || isBurnt(s, p, now),
         progress: p.task,
         bubble:
           held?.crew[0] === p.id ? (held.bugs > 0 ? 'bug' : 'release') : owed ? 'money' : null,

@@ -111,7 +111,7 @@ export const INVOICE = { share: 0.1, min: 10 * SEC, max: 30 * MIN };
 
 export const LEADS = { every: 4 * MIN, base: 3, perLevel: 0.5, max: 12 };
 export const CANDIDATES = { count: 4, every: 3 * HOUR, refreshCost: 40, middleLevel: 5, seniorLevel: 10 };
-export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5, comfortMax: 0.6 };
+export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5 };
 export const COFFEE = { cost: 25, energy: 30, every: 2 * HOUR };
 
 export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number; cost: number; ms: number }>> = {
@@ -210,23 +210,55 @@ export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level
  */
 export type Bill = 'rent' | 'utilities' | 'food' | 'tools' | 'tax';
 export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools', 'tax'];
-export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8, tax: 9 };
+export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 3, tools: 8, tax: 9 };
 export const BILL_PAUSE = DAY;
 /** Per desk, empty ones too. */
 export const UTILITIES = [10, 25, 70];
-/** What the player picks: nothing, coffee, coffee and lunch. Per person.
- * `rest` is faster energy, `price` is what better work adds to the pay. For a busy team it is worth it, for an idle one it is not. */
-export const FOOD = [
-  { cost: [0, 0, 0], rest: 0, price: 0 },
-  { cost: [6, 16, 40], rest: 0.2, price: 0.03 },
-  { cost: [16, 45, 110], rest: 0.45, price: 0.07 },
-];
+/**
+ * The kitchen. The building (`home`, an index in HOMES) only opens an item; it is bought once with game
+ * money and then needs supplies, per person and day. `rest` is faster energy, `price` is what better work
+ * adds to the pay, `mood` is what it gives back in a day.
+ */
+export const KITCHEN = {
+  kettle: { home: 0, buy: 60, cost: [1, 3, 8], mood: 1, rest: 0.05, price: 0 },
+  cookies: { home: 0, buy: 120, cost: [2, 6, 15], mood: 2, rest: 0, price: 0 },
+  coffee: { home: 0, buy: 600, cost: [6, 16, 40], mood: 3, rest: 0.2, price: 0.03 },
+  fruit: { home: 1, buy: 700, cost: [4, 10, 25], mood: 3, rest: 0.05, price: 0 },
+  fridge: { home: 2, buy: 3_500, cost: [5, 12, 30], mood: 3, rest: 0.05, price: 0.01 },
+  lunch: { home: 3, buy: 15_000, cost: [10, 29, 70], mood: 5, rest: 0.25, price: 0.04 },
+  bar: { home: 4, buy: 120_000, cost: [8, 20, 50], mood: 4, rest: 0.1, price: 0.02 },
+};
+/** The kitchen as furniture, by building: each next one is a tile longer. */
+export const KITCHEN_KINDS = ['kitchen0', 'kitchen1', 'kitchen2', 'kitchen3', 'kitchen4'] as const;
+export type KitchenKind = (typeof KITCHEN_KINDS)[number];
+export const isKitchen = (kind: string): kind is KitchenKind => (KITCHEN_KINDS as readonly string[]).includes(kind);
+export type KitchenItem = keyof typeof KITCHEN;
+export const KITCHEN_ITEMS = Object.keys(KITCHEN) as KitchenItem[];
+/**
+ * Mood goes down with hours of work and slowly comes back by itself. People who work almost around the
+ * clock need a kitchen or a day off, or they burn out and work slower. Nobody leaves because of it.
+ */
+export const MOOD = {
+  start: 75,
+  /** What a day gives back. */
+  day: 14,
+  /** What an hour of work takes; tired people lose more. */
+  hour: 2.4,
+  tired: 1.5,
+  burnt: 25,
+  slow: 1.35,
+  happy: 80,
+  quick: 0.95,
+  /** A day off is offered below this and brings everything back. */
+  restBelow: 60,
+  rest: 12 * HOUR,
+};
 /** Free or paid software. Per Dev and Designer. */
 export const TOOLS = [
   { cost: [0, 0, 0], bugs: 1, price: 0 },
   { cost: [16, 45, 110], bugs: 0.6, price: 0.05 },
 ];
-export const TOP_PERKS = 1 + Math.max(...FOOD.map((f) => f.price)) + Math.max(...TOOLS.map((x) => x.price));
+export const TOP_PERKS = 1 + KITCHEN_ITEMS.reduce((n, k) => n + KITCHEN[k].price, 0) + Math.max(...TOOLS.map((x) => x.price));
 
 /**
  * A share of what the company earns after team pay, added to the daily bill. An accountant lowers it
@@ -413,20 +445,39 @@ export type DecorKind =
   | 'sofa'
   | 'server'
   | 'arcade'
-  | 'conference';
+  | 'conference'
+  | KitchenKind;
+
+/**
+ * Every piece of furniture gives points of one kind. A point is this share of faster rest, of mood that
+ * comes back, or of time saved on projects, up to `max`.
+ */
+export const COMFORTS = ['rest', 'mood', 'work'] as const;
+export type Comfort = (typeof COMFORTS)[number];
+export const COMFORT: Record<Comfort, { point: number; max: number }> = {
+  rest: { point: 0.01, max: 0.6 },
+  mood: { point: 0.01, max: 0.6 },
+  work: { point: 0.0025, max: 0.15 },
+};
 
 /** Footprint is in tiles. Sprites share the kind's name. */
-export const DECOR: Record<DecorKind, { cost: number; comfort: number; w: number; h: number }> = {
-  flowers: { cost: 100, comfort: 1, w: 1, h: 1 },
-  plant: { cost: 250, comfort: 2, w: 1, h: 1 },
-  tree: { cost: 500, comfort: 3, w: 1, h: 1 },
-  cooler: { cost: 800, comfort: 4, w: 1, h: 1 },
-  coffee: { cost: 1_300, comfort: 6, w: 1, h: 1 },
-  bookshelf: { cost: 1_600, comfort: 6, w: 1, h: 1 },
-  sofa: { cost: 2_400, comfort: 8, w: 2, h: 1 },
-  server: { cost: 3_000, comfort: 5, w: 1, h: 1 },
-  arcade: { cost: 4_500, comfort: 11, w: 1, h: 1 },
-  conference: { cost: 6_000, comfort: 12, w: 2, h: 2 },
+export const DECOR: Record<DecorKind, { cost: number; comfort: number; for?: Comfort; w: number; h: number }> = {
+  flowers: { cost: 100, comfort: 1, for: 'mood', w: 1, h: 1 },
+  plant: { cost: 250, comfort: 2, for: 'mood', w: 1, h: 1 },
+  tree: { cost: 500, comfort: 3, for: 'mood', w: 1, h: 1 },
+  cooler: { cost: 800, comfort: 4, for: 'rest', w: 1, h: 1 },
+  coffee: { cost: 1_300, comfort: 6, for: 'rest', w: 1, h: 1 },
+  bookshelf: { cost: 1_600, comfort: 6, for: 'work', w: 1, h: 1 },
+  sofa: { cost: 2_400, comfort: 8, for: 'rest', w: 2, h: 1 },
+  server: { cost: 3_000, comfort: 5, for: 'work', w: 1, h: 1 },
+  arcade: { cost: 4_500, comfort: 11, for: 'mood', w: 1, h: 1 },
+  conference: { cost: 6_000, comfort: 12, for: 'work', w: 2, h: 2 },
+  /** One per building. They come with the first thing bought, see KITCHEN. */
+  kitchen0: { cost: 0, comfort: 0, w: 2, h: 1 },
+  kitchen1: { cost: 0, comfort: 0, w: 3, h: 1 },
+  kitchen2: { cost: 0, comfort: 0, w: 4, h: 1 },
+  kitchen3: { cost: 0, comfort: 0, w: 5, h: 1 },
+  kitchen4: { cost: 0, comfort: 0, w: 6, h: 1 },
 };
 /** Looks only: they change nothing in the game. */
 export const STYLES = ['loft', 'neon', 'retro', 'minimal'] as const;
@@ -448,6 +499,9 @@ export const STREAK = {
 };
 
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
+/** The kitchen does their job now. Whoever has them keeps them. */
+const RETIRED: DecorKind[] = ['cooler', 'coffee'];
+export const SHOP_DECOR = DECOR_KINDS.filter((k) => !isKitchen(k) && !RETIRED.includes(k));
 export const DECOR_REFUND = 0.5;
 
 export type GoalMetric =

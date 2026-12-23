@@ -27,6 +27,7 @@ import {
   HOMES,
   STREAK,
   levelReward,
+  isKitchen,
   xpFor,
   type DecorKind,
   type GoalMetric,
@@ -113,6 +114,7 @@ export function FarmShell({
   /** Phone only: whether the action sheet is open. The desktop sidebar ignores it. */
   const [open, setOpen] = useState(true);
   const [help, setHelp] = useState(false);
+  const decorName = (kind: DecorKind) => t(isKitchen(kind) ? 'farm.kitchen.title' : `decor.${kind}`);
   const [pnl, setPnl] = useState(false);
   const [field, setField] = useState(false);
   const [surprise, setSurprise] = useState(false);
@@ -398,7 +400,7 @@ export function FarmShell({
         <div className="scene-bottom">
           {placing ? (
             <div className="popup">
-              <span>{t('build.place', { name: t(`decor.${placing.kind}`) })}</span>
+              <span>{t('build.place', { name: decorName(placing.kind) })}</span>
               <button type="button" className="btn" onClick={() => setPlacing(null)}>
                 {t('build.done')}
               </button>
@@ -406,7 +408,7 @@ export function FarmShell({
           ) : (
             selected && (
               <div className="popup">
-                <span>{t(`decor.${selected.kind}`)}</span>
+                <span>{decorName(selected.kind)}</span>
                 <button
                   type="button"
                   className="btn"
@@ -417,6 +419,7 @@ export function FarmShell({
                 >
                   {t('build.move')}
                 </button>
+                {!isKitchen(selected.kind) && (
                 <button
                   type="button"
                   className="btn-ghost"
@@ -427,6 +430,7 @@ export function FarmShell({
                 >
                   {t('build.sell', { amount: fmt(decorRefund(selected.kind)) })}
                 </button>
+                )}
               </div>
             )
           )}
@@ -563,7 +567,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
