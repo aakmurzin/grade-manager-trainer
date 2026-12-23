@@ -13,6 +13,8 @@ import {
 } from '@/game/farm/catalog';
 import { heldBy, isTired, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
+import type { Wear } from '@/render/pixelArt';
+import { initialOf } from '@/render/pixelFont';
 import type { OfficeScene } from '@/render/scene';
 
 /** 45 s · 4:32 · 1 h 20 m · 4 d 5 h */
@@ -28,6 +30,10 @@ export function duration(t: T, ms: number): string {
   const rest = m % 60;
   return `${Math.floor(m / 60)} ${t('farm.time.h')}${rest ? ` ${rest} ${t('farm.time.m')}` : ''}`;
 }
+
+/** What the team wears, when the company has merch. */
+export const wearOf = (look: FarmState['look']): Wear | undefined =>
+  look?.merch && { color: look.merch, letter: initialOf(look.sign) };
 
 export function farmScene(s: FarmState, now: number): OfficeScene {
   return {

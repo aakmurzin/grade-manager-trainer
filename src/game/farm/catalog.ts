@@ -365,6 +365,12 @@ export const DECOR: Record<DecorKind, { cost: number; comfort: number; w: number
   arcade: { cost: 4_500, comfort: 11, w: 1, h: 1 },
   conference: { cost: 6_000, comfort: 12, w: 2, h: 2 },
 };
+/** Looks only: they change nothing in the game. */
+export const STYLES = ['loft', 'neon', 'retro', 'minimal'] as const;
+export type OfficeStyle = (typeof STYLES)[number];
+export const MERCH = ['red', 'black', 'violet', 'yellow', 'green', 'blue'] as const;
+export type MerchColor = (typeof MERCH)[number];
+
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
 export const DECOR_REFUND = 0.5;
 

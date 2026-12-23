@@ -414,6 +414,18 @@ export const UI_ES: UiMessages = {
         refused: 'No pudimos pasar esta empresa a la cuenta. Sigue en este navegador.',
       },
     },
+    look: {
+      open: 'Aspecto: letrero, estilo, ropa',
+      title: 'Aspecto',
+      free: 'Cámbialo cuando quieras, por ahora es gratis.',
+      sign: 'Letrero',
+      signHint: 'En el edificio caben unas 8 letras. La primera va en las sudaderas. Si lo dejas vacío, se verá el logo de Grade.',
+      style: 'Estilo de la oficina',
+      merch: 'Ropa del equipo',
+      save: 'Aplicar',
+      styles: { own: 'El del edificio', loft: 'Loft', neon: 'Neón', retro: 'Retro 2000', minimal: 'Minimalismo' },
+      colors: { own: 'Ropa propia', red: 'Rojo', black: 'Negro', violet: 'Violeta', yellow: 'Amarillo', green: 'Verde', blue: 'Azul' },
+    },
     home: {
       names: { n0: 'Garaje', n1: 'Centro de negocios', n2: 'Planta entera', n3: 'Edificio propio', n4: 'Rascacielos' },
       ready: '¡La nueva oficina está lista!',

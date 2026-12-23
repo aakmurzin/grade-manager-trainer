@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
-import { duration, farmScene, unlocksAt } from '@/components/farm/farmUi';
+import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
 import {
   FarmTeamPanel,
   LeadsPanel,
@@ -14,6 +14,7 @@ import {
 } from '@/components/farm/farmPanels';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
+import { LookDialog } from '@/components/farm/LookDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
@@ -112,6 +113,7 @@ export function FarmShell({
   const [field, setField] = useState(false);
   const [surprise, setSurprise] = useState(false);
   const [home, setHome] = useState(false);
+  const [dressing, setDressing] = useState(false);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -274,13 +276,15 @@ export function FarmShell({
         ))}
         {moving ? (
           <div className="moving">
-            <HomePicture name={`move${works!.home}`} />
+            <HomePicture name={`move${works!.home}`} sign={state.look?.sign} />
           </div>
         ) : (
           <OfficeCanvas
             scene={farmScene(state, now)}
             focusRoom={state.rooms.length > 1 ? focusRoom : null}
             tier={look}
+            style={state.look?.style}
+            wear={wearOf(state.look)}
             placing={
               placing && {
                 movingId: placing.movingId,
@@ -444,6 +448,7 @@ export function FarmShell({
             <OfficePanel
               {...panel}
               onHome={() => setHome(true)}
+              onLook={() => setDressing(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
                 setPlacing({ kind });
@@ -511,6 +516,8 @@ export function FarmShell({
         <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
+      ) : dressing ? (
+        <LookDialog state={state} act={act} account={account} onClose={() => setDressing(false)} />
       ) : pnl ? (
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : (

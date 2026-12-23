@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { BILL_LEVEL, HOMES } from '@/game/farm/catalog';
 import {
@@ -12,11 +12,31 @@ import {
   type FarmAction,
   type FarmState,
 } from '@/game/farm/engine';
-import { pxUrl, spriteBox } from '@/render/pixelArt';
+import { SIGN_WIDTH, drawHome, pxUrl, spriteBox } from '@/render/pixelArt';
+import { fitText } from '@/render/pixelFont';
 
 /* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
-export function HomePicture({ name }: { name: string }) {
+/** `sign`: what is written on the building; the Grade logo without it. */
+export function HomePicture({ name, sign = '' }: { name: string; sign?: string }) {
   const { w, h } = spriteBox(`homes/${name}`);
+  const ref = useRef<HTMLCanvasElement>(null);
+  const text = fitText(sign, SIGN_WIDTH);
+  useEffect(() => {
+    if (!text) return;
+    let stale = false;
+    drawHome(name, text)
+      .then((drawn) => {
+        const ctx = ref.current?.getContext('2d');
+        if (stale || !ctx) return;
+        ctx.clearRect(0, 0, drawn.width, drawn.height);
+        ctx.drawImage(drawn, 0, 0);
+      })
+      .catch(() => console.error('Missing home', name));
+    return () => {
+      stale = true;
+    };
+  }, [name, text]);
+  if (text) return <canvas ref={ref} key={name} className="px home-picture" width={w} height={h} aria-hidden />;
   return <img className="px home-picture" src={pxUrl(`homes/${name}`)} width={w} height={h} alt="" />;
 }
 
@@ -52,7 +72,7 @@ export function HomeDialog({
     <div className="overlay" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
       <div className="dialog small home-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{ready ? t('farm.home.when') : name}</h2>
-        <HomePicture name={`home${home}`} />
+        <HomePicture name={`home${home}`} sign={state.look?.sign} />
         {ready ? (
           <>
             {[false, true].map((x) => (

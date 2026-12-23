@@ -1,6 +1,7 @@
 'use client';
 
 import { useFarmText } from '@/components/farm/farmPanels';
+import { wearOf } from '@/components/farm/farmUi';
 import { Face } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
 import { EVENTS, SLOW, type Effect, type EventKind } from '@/game/farm/catalog';
@@ -83,7 +84,7 @@ export function SurpriseDialog({
       <div className="dialog small surprise" onClick={(e) => e.stopPropagation()}>
         <div className="surprise-head">
           {person ? (
-            <Face role={person.role} name={person.name} />
+            <Face role={person.role} name={person.name} wear={wearOf(state.look)} />
           ) : (
             <img className="px" src={pxUrl(ICON[event.kind] ?? 'ui/nav_build')} alt="" />
           )}

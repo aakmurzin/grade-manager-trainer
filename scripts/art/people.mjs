@@ -1,4 +1,4 @@
-import { Scene, hex, lite, dark } from './lib.mjs';
+import { Scene, hex, lite, dark, ink } from './lib.mjs';
 // Hand-placed pixels, 18 wide, 3/4 view looking down-right. A person = face (by name) + outfit (by role).
 const FACE = `
 .HsSSSSSSSSSSSSS..
@@ -267,8 +267,14 @@ const TIE = { sales: '#e0404a', designer: '#e0404a', hr: '#ff5d73', team_lead: '
 export const CELL = { w: 26, h: 48 };
 export const FRAMES = ['idle', 'blink', 'tired', 'walk0', 'walk1', 'walk2', 'walk3', 'back0', 'back1', 'back2', 'back3', 'sit0', 'sit1', 'sitTired0', 'sitTired1'];
 
-export function personFrame(role, name, frame) {
-  const o = { ...NAMES[name], ...ROLES[role] }, H = hex(o.hair), S = hex(o.skin), T = hex(o.top), P = hex(o.pants), F = hex(o.shoes), Q = hex(o.cap ?? '#e8453c'), A = o.sleeves ? hex(o.sleeves) : T;
+/** Team merch is drawn once in key colours; the game swaps them for the picked colour and puts the company's letter in. */
+const KEY = '#fe10ee', LETTER = '#10fe30';
+export const MERCH = { red: '#e8453c', black: '#2b2f4a', violet: '#7a45c9', yellow: '#ffc83d', green: '#2fa390', blue: '#3f7be8' };
+const shades = (c) => { const T = hex(c), all = [T, dark(T, .22), dark(T, .4), lite(T, .22), dark(T, .35)]; return [...all, ...all.map(ink)].map((k) => k.join()); };
+/** Key colours and what each merch colour puts in their place, in the same order. */
+export const MERCH_ATLAS = { keys: shades(KEY), letter: hex(LETTER).join(), letterBox: [5, 5], colors: Object.fromEntries(Object.entries(MERCH).map(([k, c]) => [k, shades(c)])) };
+export function personFrame(role, name, frame, merch) {
+  const o = { ...NAMES[name], ...ROLES[role], ...(merch && { top: KEY, cap: KEY, sleeves: undefined, short: 0 }) }, H = hex(o.hair), S = hex(o.skin), T = hex(o.top), P = hex(o.pants), F = hex(o.shoes), Q = hex(o.cap ?? '#e8453c'), A = o.sleeves ? hex(o.sleeves) : T;
   const D = o.short ? S : A;
   const pal = { ...PROP, x: TIE[role] ?? PROP.x, n: role === 'designer' ? '#3a2c55' : '#8f86ad', H, h: lite(H, .2), S, l: lite(S, .3), s: dark(S, .2), B: dark(H, .1), K: '#241a38', W: '#ffffff', C: hex('#ff8d7d').map((v, i) => Math.round(v * .45 + S[i] * .55)), M: dark(S, .5), e: dark(S, .36), T, t: dark(T, .22), u: dark(T, .4), A, a: dark(A, .22), D, d: dark(D, .22), P, p: dark(P, .24), o: dark(P, .5), F, f: dark(F, .25), G: dark(F, .5), Q, q: lite(Q, .22), R: o.style === 'pony' ? hex('#ff5d73') : dark(Q, .35), J: '#2b2340', Z: '#8fd8ff' };
   const back = frame.startsWith('back'), sitting = frame.startsWith('sit'), tired = /tired/i.test(frame), step = /\d$/.test(frame) && !sitting ? +frame.at(-1) : -1;
@@ -281,7 +287,8 @@ export function personFrame(role, name, frame) {
   if (back && o.style === 'cap') for (let y = 6; y < 8; y++) head[y] = head[y].map((c, x) => (c === '.' || x > 15 ? '.' : y === 6 ? 'R' : 'H'));
   if (role === 'lead_gen') { stamp(head, eye - 1, 1, 'JJ', 'JJ', 'JJ', 'JJ'); if (!back) stamp(head, eye + 3, 2, 'J.......', '.JJJJ...', ''); for (const [x, y] of [[1, eye - 2], [1, eye - 3], [2, eye - 5], [1, eye - 4]]) head[y][x] = 'J'; }
   const torso = sitting ? rows(SIT[+frame.at(-1)]) : rows(TORSO);
-  if (!back) dress(role, torso, sitting);
+  if (merch) { pal['1'] = hex(LETTER); pal['2'] = hex(ROLES[role].top); stamp(torso, 0, 6, 'uuuuuuu'); if (!back) stamp(torso, 2, 6, '11111.ww', '11111.22', '11111.22', '11111', '11111'); }
+  else if (!back) dress(role, torso, sitting);
   if (step === 0 || step === 2) { const d = step === 0 ? 1 : -1; for (let y = 6; y < 11; y++) { const r = torso[y], L = r.slice(2, 5), X = r.slice(14, 17); if (d > 0) { r.splice(1, 3, ...L); r[4] = 'T'; r[5] = 'T'; } else { r.splice(15, 3, ...X); r[14] = 't'; } } }
   let legs = [];
   if (!sitting) { legs = rows(LEGS[step < 0 ? 'stand' : step % 2 ? 'pass' : 'stride']); if (step >= 2) legs = legs.map((r) => r.map((c) => ({ P: 'p', p: 'P', F: 'f', f: 'F' })[c] ?? c)); }
@@ -291,8 +298,8 @@ export function personFrame(role, name, frame) {
   s.sprite(head.map((r) => r.join('')), pal, 0, 0, all.length - drop, { bias: 60 });
   return s.finish();
 }
-export function personSheet(role) {
+export function personSheet(role, merch) {
   const names = Object.keys(NAMES), W = CELL.w * FRAMES.length, H = CELL.h * names.length, c = new Array(W * H).fill(null);
-  names.forEach((name, j) => FRAMES.forEach((f, i) => { const s = personFrame(role, name, f); for (let y = 0; y < CELL.h; y++) for (let x = 0; x < CELL.w; x++) c[(j * CELL.h + y) * W + i * CELL.w + x] = s.c[y * CELL.w + x]; }));
+  names.forEach((name, j) => FRAMES.forEach((f, i) => { const s = personFrame(role, name, f, merch); for (let y = 0; y < CELL.h; y++) for (let x = 0; x < CELL.w; x++) c[(j * CELL.h + y) * W + i * CELL.w + x] = s.c[y * CELL.w + x]; }));
   return { w: W, h: H, c };
 }

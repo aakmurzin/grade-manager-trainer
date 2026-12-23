@@ -4,11 +4,11 @@ import { useEffect, useRef } from 'react';
 /** Static browser env — avoids Pixi dynamic `import('./browserAll')` which breaks under Next webpack (`.split` on undefined chunk id). */
 import 'pixi.js/browser';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import { DECOR, type DecorKind } from '@/game/farm/catalog';
+import { DECOR, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
 import { deskSlot, roomGridSize } from '@/game/layout';
 import type { Earned, OfficeScene, OfficeTier, ScenePerson } from '@/render/scene';
 import { findPath, isoToScreen, screenToIso, tileCorner, type Point } from '@/render/iso';
-import { PixelTextures, decorKey, spriteBox, type PersonFrame } from '@/render/pixelArt';
+import { PixelTextures, decorKey, spriteBox, type PersonFrame, type Wear } from '@/render/pixelArt';
 
 const ROOM_GAP_X = 14;
 const DESK_LOOKS = 6;
@@ -25,6 +25,10 @@ type View = {
   /** Room index to show, or null for the whole company. */
   focusRoom: number | null;
   tier: OfficeTier;
+  /** Picked by the player; replaces the look of the tier. */
+  style?: OfficeStyle;
+  /** Team merch; without it people dress by role. */
+  wear?: Wear;
   placing: Placing | null;
   /** Pixels at the top covered by overlays (goal card, room switcher). */
   topInset: number;
@@ -39,13 +43,15 @@ function sceneKey(v: View, w: number, h: number): string {
     .join('|');
   // Allowed tiles depend on the layout above and on which item is in hand.
   const placing = v.placing ? (v.placing.movingId ?? 'new') : '';
-  return [rooms, placing, v.focusRoom, v.tier, v.topInset, w, h].join('#');
+  return [rooms, placing, v.focusRoom, v.style ?? v.tier, v.topInset, w, h].join('#');
 }
 
 export function OfficeCanvas({
   scene,
   focusRoom,
   tier,
+  style,
+  wear,
   placing = null,
   topInset = 0,
   earned,
@@ -56,6 +62,8 @@ export function OfficeCanvas({
   scene: OfficeScene;
   focusRoom: number | null;
   tier: OfficeTier;
+  style?: OfficeStyle;
+  wear?: Wear;
   placing?: Placing | null;
   topInset?: number;
   /** Changes when money comes in; floats up from whoever earned it. */
@@ -69,8 +77,8 @@ export function OfficeCanvas({
   const hostRef = useRef<HTMLDivElement>(null);
   const floatsRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<Container | null>(null);
-  const viewRef = useRef<View>({ scene, focusRoom, tier, placing, topInset });
-  viewRef.current = { scene, focusRoom, tier, placing, topInset };
+  const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, topInset });
+  viewRef.current = { scene, focusRoom, tier, style, wear, placing, topInset };
 
   useEffect(() => {
     let destroyed = false;
@@ -123,7 +131,7 @@ export function OfficeCanvas({
           key = nextKey;
           build(world, textures, v, width, height, app.renderer.resolution);
         }
-        animate(world, textures, v.scene.people, ticker.deltaMS || 16);
+        animate(world, textures, v.scene.people, v.wear, ticker.deltaMS || 16);
       });
     })();
 
@@ -297,7 +305,7 @@ function build(
     const info = { id: room.id, ox, grid };
     scene.rooms.push(info);
 
-    const { box } = prop(shells, `rooms/t${v.tier}_${grid}`, ox, 0, 0);
+    const { box } = prop(shells, `rooms/${v.style ?? `t${v.tier}`}_${grid}`, ox, 0, 0);
     bounds.x0 = Math.min(bounds.x0, box.x);
     bounds.y0 = Math.min(bounds.y0, box.y);
     bounds.x1 = Math.max(bounds.x1, box.x + box.w);
@@ -414,6 +422,7 @@ function animate(
   world: Container,
   textures: PixelTextures,
   people: ScenePerson[],
+  wear: Wear | undefined,
   deltaMs: number,
 ) {
   const scene = scenes.get(world);
@@ -485,7 +494,7 @@ function animate(
     else if (c.seated) frame = `${tired ? 'sitTired' : 'sit'}${typing}` as PersonFrame;
     else frame = tired ? 'tired' : now > c.blinkAt ? 'blink' : 'idle';
 
-    const tex = textures.person(person.role, person.name)?.[frame];
+    const tex = textures.person(person.role, person.name, wear)?.[frame];
     if (tex && c.sprite.texture !== tex) c.sprite.texture = tex;
     c.sprite.scale.x = c.flip ? -1 : 1;
     c.sprite.position.set(Math.round(c.x), Math.round(c.y));
