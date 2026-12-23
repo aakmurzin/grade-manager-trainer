@@ -46,8 +46,9 @@ export async function pushActions(rev: number, actions: TimedAction[], check: st
   return { rev: data.rev as number, state: data.state as FarmState | undefined };
 }
 
-export async function fetchRating(week: 'this' | 'last'): Promise<Rating> {
-  const { status, data } = await call('GET', undefined, false, `${URL}/rating?week=${week}`);
+/** `league`: a number, `all`, or empty for the player's own. */
+export async function fetchRating(week: 'this' | 'last', league: string): Promise<Rating> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/rating?week=${week}&league=${league}`);
   if (status !== 200) throw new Error(`Rating not loaded: ${status}`);
   return data as Rating;
 }

@@ -1167,8 +1167,8 @@ button {
   table-layout: auto;
 }
 .rating td:first-child {
-  width: 34px;
-  padding-left: 6px;
+  width: 38px;
+  padding-left: 10px;
   text-align: left;
   font-weight: 800;
 }
@@ -1186,6 +1186,24 @@ button {
 }
 .pnl .rating tr.mine:not(.sum) th {
   color: var(--ink);
+}
+.rating-league {
+  display: block;
+  margin: 12px 0;
+}
+.rating .rank-1 td:first-child,
+.rating .rank-2 td:first-child,
+.rating .rank-3 td:first-child {
+  box-shadow: inset 4px 0 0 var(--medal);
+}
+.rating .rank-1 {
+  --medal: #e8a915;
+}
+.rating .rank-2 {
+  --medal: #9aa3b5;
+}
+.rating .rank-3 {
+  --medal: #b8713a;
 }
 .rating-name {
   display: grid;
