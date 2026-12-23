@@ -6,6 +6,7 @@ import {
   DESKS_PER_ROOM,
   FARM_DOMAINS,
   ORDERS,
+  PROJECTS,
   PROJECT_KINDS,
   ROLE_LEVEL,
   ROOM,
@@ -79,6 +80,9 @@ export function importSchema(now: number) {
     ])
     .refine((t) => t.to >= t.from);
   const lead = { id, kind, domain, price: count };
+  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%.
+  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number }) =>
+    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor + 10;
   const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
@@ -108,7 +112,7 @@ export function importSchema(now: number) {
       )
       .min(1)
       .max(DESKS_PER_ROOM * ROOM.max),
-    leads: z.array(z.object(lead)).max(50),
+    leads: z.array(z.object(lead).refine(possible(1.16))).max(50),
     nextLeadAt: time.nullable(),
     projects: z
       .array(
@@ -118,18 +122,20 @@ export function importSchema(now: number) {
           crew: z.array(id).max(5),
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
-        }),
+        }).refine(possible(1.16)),
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time }))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time }).refine(possible(1.34)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,
     orders: z
       .array(
         z.object({
-          order: z.object({ id, client: z.enum(CLIENTS), need: goods, money: count, xp: count }).nullable(),
+          order: z.object({ id, client: z.enum(CLIENTS), need: goods, money: count, xp: count })
+            .refine((o) => o.money <= (o.need.design + o.need.code) * ORDERS.unit.design + 10 && o.xp <= (o.need.design + o.need.code) * ORDERS.xpPerUnit)
+            .nullable(),
           readyAt: time,
         }),
       )

@@ -1162,6 +1162,40 @@ button {
 .pnl .loss {
   color: var(--red);
 }
+
+.rating table {
+  table-layout: auto;
+}
+.rating td:first-child {
+  width: 34px;
+  padding-left: 6px;
+  text-align: left;
+  font-weight: 800;
+}
+.rating tr:not(.sum) th {
+  padding-left: 0;
+  color: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rating td:last-child {
+  padding-right: 6px;
+}
+.rating .mine {
+  background: var(--yellow);
+}
+.pnl .rating tr.mine:not(.sum) th {
+  color: var(--ink);
+}
+.rating-name {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.rating-name p {
+  margin: 0;
+}
+
 .pnl .none {
   color: var(--border);
 }

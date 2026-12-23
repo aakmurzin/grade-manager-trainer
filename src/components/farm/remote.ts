@@ -1,10 +1,11 @@
 import type { FarmState } from '@/game/farm/engine';
+import type { Rating } from '@/game/farm/rating';
 import type { RemoteSave, TimedAction } from '@/game/farm/sync';
 
 const URL = '/api/farm';
 
-async function call(method: string, body?: unknown, keepalive = false) {
-  const res = await fetch(URL, {
+async function call(method: string, body?: unknown, keepalive = false, url = URL) {
+  const res = await fetch(url, {
     method,
     keepalive,
     cache: 'no-store',
@@ -43,4 +44,15 @@ export async function pushActions(rev: number, actions: TimedAction[], check: st
   if (status === 409 && data.save) return { conflict: data.save as RemoteSave };
   if (status !== 200) throw new Error(`Actions not saved: ${status}`);
   return { rev: data.rev as number, state: data.state as FarmState | undefined };
+}
+
+export async function fetchRating(week: 'this' | 'last'): Promise<Rating> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/rating?week=${week}`);
+  if (status !== 200) throw new Error(`Rating not loaded: ${status}`);
+  return data as Rating;
+}
+
+export async function nameCompany(name: string): Promise<'ok' | 'taken' | 'invalid' | 'failed'> {
+  const { status } = await call('PUT', { name }, false, `${URL}/rating`);
+  return status === 200 ? 'ok' : status === 409 ? 'taken' : status === 400 ? 'invalid' : 'failed';
 }

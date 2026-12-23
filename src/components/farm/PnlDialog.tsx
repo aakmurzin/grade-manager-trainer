@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { GradeLink } from '@/components/GradeLink';
+import { RatingReport } from '@/components/farm/RatingReport';
 import { money } from '@/components/play/format';
 import { START_MONEY } from '@/game/farm/catalog';
 import {
@@ -21,7 +22,39 @@ import { moneyLocale } from '@/i18n/uiCatalog';
 const WEEKS = 6;
 const DAY = 24 * 60 * 60 * 1000;
 
+const TABS = ['pnl', 'rating'] as const;
+
+/** How the company is doing: its own numbers and its place among the others. */
 export function PnlDialog({ state, now, onClose }: { state: FarmState; now: number; onClose: () => void }) {
+  const { t } = useLocale();
+  const [tab, setTab] = useState<(typeof TABS)[number]>('pnl');
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={t(`farm.${tab}.title`)} onClick={onClose}>
+      <div className="dialog small pnl" onClick={(e) => e.stopPropagation()}>
+        <div className="row tight segments">
+          {TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`chip grow${tab === id ? ' is-active' : ''}`}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              {t(`farm.${id}.tab`)}
+            </button>
+          ))}
+        </div>
+        {tab === 'pnl' ? <PnlReport state={state} now={now} /> : <RatingReport />}
+        <button type="button" className="btn block" style={{ marginTop: 14 }} onClick={onClose}>
+          {t('common.ok')}
+        </button>
+        <GradeLink game="free-play" place={tab} compact />
+      </div>
+    </div>
+  );
+}
+
+function PnlReport({ state, now }: { state: FarmState; now: number }) {
   const { t, locale } = useLocale();
   const fmt = (n: number) => money(n, locale);
   const current = weekOf(now);
@@ -43,9 +76,7 @@ export function PnlDialog({ state, now, onClose }: { state: FarmState; now: numb
   const tone = (n: number) => (n < 0 ? 'loss' : n > 0 ? 'money' : 'none');
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="pnl-title" onClick={onClose}>
-      <div className="dialog small pnl" onClick={(e) => e.stopPropagation()}>
-        <h2 id="pnl-title">{t('farm.pnl.title')}</h2>
+    <>
         <div className="pnl-weeks" role="group" aria-label={t('farm.pnl.byWeek')}>
           {weeks.map((w) => {
             const p = profitOf(w).profit;
@@ -102,11 +133,6 @@ export function PnlDialog({ state, now, onClose }: { state: FarmState; now: numb
         </table>
         {owed > 0 && <p className="meta">{t('farm.pnl.owed', { amount: fmt(owed) })}</p>}
         {partial && <p className="meta">{t('farm.pnl.partial')}</p>}
-        <button type="button" className="btn block" onClick={onClose}>
-          {t('common.ok')}
-        </button>
-        <GradeLink game="free-play" place="pnl" compact />
-      </div>
-    </div>
+    </>
   );
 }

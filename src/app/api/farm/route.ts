@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, hasDatabase } from '@/db/client';
-import { farmSaves } from '@/db/schema';
-import { createFarm, type FarmState } from '@/game/farm/engine';
+import { errorCode } from '@/db/errorCode';
+import { farmSaves, farmScores } from '@/db/schema';
+import { createFarm, weekOf, type FarmState } from '@/game/farm/engine';
+import { baseNow, isFairStart, scoresSince, type RatingBase } from '@/game/farm/rating';
 import {
   CLOCK_SLACK,
   MAX_BATCH,
@@ -39,13 +41,32 @@ async function load(userId: string): Promise<RemoteSave | null> {
 }
 
 /** Writes only over revision `rev`, so two devices can never overwrite each other unnoticed. */
-async function store(userId: string, rev: number, state: FarmState, extra: { imported?: boolean; createdAt?: Date } = {}) {
+async function store(userId: string, rev: number, state: FarmState, extra: Partial<typeof farmSaves.$inferInsert> = {}) {
   const [row] = await getDb()
     .update(farmSaves)
     .set({ rev: rev + 1, state, updatedAt: new Date(), ...extra })
     .where(and(eq(farmSaves.userId, userId), eq(farmSaves.rev, rev)))
     .returning({ rev: farmSaves.rev });
   return row?.rev ?? null;
+}
+
+/** Where a company starts in the rating; `rated: false` when it is too big to be taken on trust. */
+function ratingStart(state: FarmState, imported: boolean) {
+  const base = baseNow(state);
+  return { rated: !imported || isFairStart(state), ratedWeek: base.week, ratedPoints: base.points };
+}
+
+async function saveScores(userId: string, state: FarmState, from: number, base: RatingBase) {
+  const rows = scoresSince(state, from, base).map((r) => ({ ...r, userId }));
+  if (!rows.length) return;
+  await getDb()
+    .insert(farmScores)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [farmScores.userId, farmScores.week],
+      set: { points: sql`excluded.points`, updatedAt: sql`now()` },
+      setWhere: sql`${farmScores.points} <> excluded.points`,
+    });
 }
 
 const conflict = async (userId: string) => NextResponse.json({ save: await load(userId) }, { status: 409 });
@@ -73,19 +94,28 @@ export async function POST(req: Request) {
   const state = brought ?? createFarm(now);
   const imported = !!brought;
   if (replace != null) {
-    const rev = await store(userId, replace, state, { imported, createdAt: new Date(now) });
-    return rev == null ? conflict(userId) : NextResponse.json({ save: { rev, state } });
+    const rev = await store(userId, replace, state, {
+      imported,
+      createdAt: new Date(now),
+      ...ratingStart(state, imported),
+    });
+    if (rev == null) return conflict(userId);
+    // One company a week: the points of the old one do not carry over.
+    await getDb()
+      .delete(farmScores)
+      .where(and(eq(farmScores.userId, userId), eq(farmScores.week, weekOf(now))));
+    return NextResponse.json({ save: { rev, state } });
   }
   try {
     const [row] = await getDb()
       .insert(farmSaves)
-      .values({ userId, state, imported })
+      .values({ userId, state, imported, ...ratingStart(state, imported) })
       .onConflictDoNothing({ target: farmSaves.userId })
       .returning({ rev: farmSaves.rev });
     return row ? NextResponse.json({ save: { rev: row.rev, state } }, { status: 201 }) : conflict(userId);
   } catch (err) {
     // The account was deleted while this browser was still signed in.
-    if (JSON.stringify(err, ['code', 'cause']).includes('23503')) return fail('Unauthorized', 401);
+    if (errorCode(err) === '23503') return fail('Unauthorized', 401);
     throw err;
   }
 }
@@ -105,12 +135,22 @@ export async function PUT(req: Request) {
   if (!parsed.success) return fail('Invalid actions', 400);
 
   const { rev, actions, check } = parsed.data;
-  const save = await load(userId);
-  if (save?.rev !== rev) return NextResponse.json({ save }, { status: 409 });
+  const [save] = await getDb().select().from(farmSaves).where(eq(farmSaves.userId, userId)).limit(1);
+  if (save?.rev !== rev) {
+    return NextResponse.json({ save: save ? { rev: save.rev, state: save.state } : null }, { status: 409 });
+  }
   const latest = Date.now() + CLOCK_SLACK;
   const state = replayAll(save.state, actions.map((a) => ({ ...a, at: Math.min(a.at, latest) })));
-  const next = await store(userId, rev, state);
+  // Companies saved before the rating existed join from where they are now.
+  const start =
+    save.rated == null
+      ? ratingStart(save.state, save.imported)
+      : { rated: save.rated, ratedWeek: save.ratedWeek!, ratedPoints: save.ratedPoints! };
+  const next = await store(userId, rev, state, start);
   if (next == null) return conflict(userId);
+  if (start.rated) {
+    await saveScores(userId, state, save.state.now, { week: start.ratedWeek, points: start.ratedPoints });
+  }
   const same = check === undefined || check === fingerprint(state);
   return NextResponse.json({ rev: next, state: same ? undefined : state });
 }
