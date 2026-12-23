@@ -6,9 +6,11 @@ import { getDb, hasDatabase } from '@/db/client';
 import { decisionLog, managerReports, sessions } from '@/db/schema';
 import { computeManagerReport } from '@/game/report/computeManagerReport';
 import type { DecisionLogEntry } from '@/game/decisionLog/types';
+import { COMPANY_PROFILES } from '@/game';
+import { rateLimited } from '@/lib/rateLimit';
 
 const startSchema = z.object({
-  companyType: z.string(),
+  companyType: z.string().refine((c) => Object.hasOwn(COMPANY_PROFILES, c)),
   speedSelected: z.number().int().min(1).max(3).optional(),
 });
 
@@ -55,6 +57,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
   }
 
+  if (await rateLimited('session', session.user.id, 60, 3600)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
+
   const parsed = startSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
@@ -74,19 +80,31 @@ export async function POST(req: Request) {
   return NextResponse.json({ session: row }, { status: 201 });
 }
 
+/** A full game logs a few hundred events. */
+const MAX_BODY = 2_000_000;
+const MAX_EVENTS = 5_000;
+
 const finishSchema = z.object({
   sessionId: z.string().uuid(),
-  finalBudget: z.number(),
+  finalBudget: z.number().min(-1e9).max(1e9),
   bankrupt: z.boolean(),
   events: z.array(
     z.object({
-      week: z.number().int(),
-      eventType: z.string(),
-      payload: z.unknown(),
-      createdAt: z.string().optional(),
+      week: z.number().int().min(0).max(1_000),
+      eventType: z.string().max(64),
+      payload: z.record(z.string(), z.unknown()),
+      createdAt: z.string().max(40).optional(),
     }),
-  ),
+  ).max(MAX_EVENTS),
 });
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 /** Finish session: persist decision_log + compute Manager Report server-side. */
 export async function PUT(req: Request) {
@@ -98,7 +116,11 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
   }
 
-  const parsed = finishSchema.safeParse(await req.json().catch(() => null));
+  const body = await req.text();
+  if (body.length > MAX_BODY) {
+    return NextResponse.json({ error: 'Too large' }, { status: 413 });
+  }
+  const parsed = finishSchema.safeParse(parseJson(body));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
   }
@@ -112,16 +134,8 @@ export async function PUT(req: Request) {
   if (!owned) {
     return NextResponse.json({ error: 'Session not found' }, { status: 404 });
   }
-
-  if (parsed.data.events.length) {
-    await db.insert(decisionLog).values(
-      parsed.data.events.map((e) => ({
-        sessionId: parsed.data.sessionId,
-        week: e.week,
-        eventType: e.eventType,
-        payload: e.payload as object,
-      })),
-    );
+  if (owned.finishedAt) {
+    return NextResponse.json({ error: 'Session already finished' }, { status: 409 });
   }
 
   const entries = parsed.data.events.map(
@@ -133,12 +147,29 @@ export async function PUT(req: Request) {
         eventType: e.eventType,
         payload: e.payload,
         createdAt: e.createdAt ?? new Date().toISOString(),
-      }) as DecisionLogEntry,
+      }) as unknown as DecisionLogEntry,
   );
-  const report = computeManagerReport(entries, {
-    finalBudget: parsed.data.finalBudget,
-    bankrupt: parsed.data.bankrupt,
-  });
+  // The log comes from the browser: a malformed one must not leave half a session behind.
+  let report: ReturnType<typeof computeManagerReport>;
+  try {
+    report = computeManagerReport(entries, {
+      finalBudget: parsed.data.finalBudget,
+      bankrupt: parsed.data.bankrupt,
+    });
+  } catch {
+    return NextResponse.json({ error: 'Invalid log' }, { status: 400 });
+  }
+
+  if (parsed.data.events.length) {
+    await db.insert(decisionLog).values(
+      parsed.data.events.map((e) => ({
+        sessionId: parsed.data.sessionId,
+        week: e.week,
+        eventType: e.eventType,
+        payload: e.payload,
+      })),
+    );
+  }
 
   await db
     .update(sessions)

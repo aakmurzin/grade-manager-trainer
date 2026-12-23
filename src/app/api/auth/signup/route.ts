@@ -1,39 +1,32 @@
 import { NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, hasDatabase } from '@/db/client';
 import { trainerUsers } from '@/db/schema';
+import { loginEnabled } from '@/lib/auth/secret';
+import { clientIp, rateLimited } from '@/lib/rateLimit';
 
 const bodySchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).max(128),
+  email: z.string().trim().toLowerCase().max(254).email(),
+  // bcrypt ignores everything past 72 bytes.
+  password: z.string().min(8).refine((p) => Buffer.byteLength(p) <= 72),
 });
 
 export async function POST(req: Request) {
-  if (!hasDatabase()) {
-    return NextResponse.json(
-      { error: 'Database not configured. Set DATABASE_URL in .env.local.' },
-      { status: 503 },
-    );
+  if (!loginEnabled || !hasDatabase()) {
+    return NextResponse.json({ error: 'Accounts are not available right now.', code: 'unavailable' }, { status: 503 });
+  }
+  if (await rateLimited('signup', clientIp(req), 10, 3600)) {
+    return NextResponse.json({ error: 'Too many attempts. Try again later.', code: 'tooMany' }, { status: 429 });
   }
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Invalid email or password (min 8 chars).' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid email or password (8 to 72 characters).', code: 'invalid' }, { status: 400 });
   }
 
-  const email = parsed.data.email.trim().toLowerCase();
+  const email = parsed.data.email;
   const db = getDb();
-  const existing = await db
-    .select({ id: trainerUsers.id })
-    .from(trainerUsers)
-    .where(eq(trainerUsers.email, email))
-    .limit(1);
-  if (existing.length) {
-    return NextResponse.json({ error: 'Email already registered.' }, { status: 409 });
-  }
-
   const passwordHash = await hash(parsed.data.password, 10);
   const [user] = await db
     .insert(trainerUsers)
@@ -42,7 +35,11 @@ export async function POST(req: Request) {
       passwordHash,
       managerLevel: 'trainee',
     })
+    .onConflictDoNothing({ target: trainerUsers.email })
     .returning({ id: trainerUsers.id, email: trainerUsers.email });
 
-  return NextResponse.json({ id: user!.id, email: user!.email }, { status: 201 });
+  if (!user) {
+    return NextResponse.json({ error: 'Email already registered.', code: 'taken' }, { status: 409 });
+  }
+  return NextResponse.json({ id: user.id, email: user.email }, { status: 201 });
 }

@@ -48,6 +48,8 @@ export const TIER: Record<
   middle: { time: 0.8, close: 0.82, bugs: 0.15, share: 0.2, commission: 0.07, hire: 3 },
   senior: { time: 0.65, close: 0.95, bugs: 0.05, share: 0.25, commission: 0.1, hire: 8 },
 };
+/** Share of every project each support person is paid, on top of the crew's and the seller's. */
+export const SUPPORT_PAY: Record<SkillTier, number> = { junior: 0.01, middle: 0.02, senior: 0.03 };
 /** Working in a familiar industry. */
 export const MATCH_CLOSE_BONUS = 0.15;
 export const MATCH_BUGS_FACTOR = 0.5;

@@ -4,29 +4,15 @@ import { compare } from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/db/client';
 import { trainerUsers } from '@/db/schema';
+import { authSecret, loginEnabled } from '@/lib/auth/secret';
+import { clientIp, rateLimited } from '@/lib/rateLimit';
 
-const secret =
-  process.env.AUTH_SECRET ??
-  process.env.NEXTAUTH_SECRET ??
-  (process.env.NODE_ENV === 'development'
-    ? 'dev-only-auth-secret'
-    : // Vercel/prod without env: keep Auth.js from 500-ing session probes (Dev Play still works).
-      // Set a real AUTH_SECRET in the host env before enabling login.
-      'grade-trainer-unset-auth-secret-replace-me');
-
-if (
-  process.env.NODE_ENV === 'production' &&
-  !process.env.AUTH_SECRET &&
-  !process.env.NEXTAUTH_SECRET
-) {
-  console.warn(
-    '[auth] AUTH_SECRET is not set — login sessions are insecure. Add AUTH_SECRET in Vercel env.',
-  );
-}
+/** Compared against when the email is unknown, so timing does not reveal who has an account. */
+const NO_USER_HASH = '$2b$10$'.padEnd(60, 'a');
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-  secret,
+  secret: authSecret,
   providers: [
     Credentials({
       name: 'Email',
@@ -34,13 +20,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
-        if (!hasDatabase()) return null;
+      async authorize(credentials, req) {
+        if (!loginEnabled || !hasDatabase()) return null;
         const email = String(credentials?.email ?? '')
           .trim()
           .toLowerCase();
         const password = String(credentials?.password ?? '');
-        if (!email || !password) return null;
+        if (!email || !password || email.length > 254 || password.length > 128) return null;
+        // Per address stops guessing one password on many accounts, per email the other way round.
+        const blocked = await Promise.all([
+          rateLimited('login-ip', clientIp(req), 30, 900),
+          rateLimited('login-email', email, 10, 900),
+        ]);
+        if (blocked.some(Boolean)) return null;
 
         const db = getDb();
         const [user] = await db
@@ -48,9 +40,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           .from(trainerUsers)
           .where(eq(trainerUsers.email, email))
           .limit(1);
-        if (!user?.passwordHash) return null;
-        const ok = await compare(password, user.passwordHash);
-        if (!ok) return null;
+        const ok = await compare(password, user?.passwordHash ?? NO_USER_HASH);
+        if (!ok || !user?.passwordHash) return null;
         return {
           id: user.id,
           email: user.email,
@@ -59,7 +50,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
-  session: { strategy: 'jwt' },
+  session: { strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 },
   pages: {
     signIn: '/login',
   },
