@@ -12,7 +12,6 @@ import {
   DEAL,
   DECOR,
   DECOR_REFUND,
-  DESKS_PER_ROOM,
   ENERGY,
   EVENTS,
   EVENT_EVERY,
@@ -23,17 +22,18 @@ import {
   FOOD,
   GOALS,
   HIRE_COST,
+  HOMES,
   HOUR,
   INVOICE,
   LEADS,
   LUCKY_START,
   MATCH_BUGS_FACTOR,
   MATCH_CLOSE_BONUS,
+  MOVERS,
   ORDERS,
   OWN_FIELD,
   PROJECTS,
   RAISE_MAX,
-  RENT,
   RATED_PER_DAY,
   PROJECT_KINDS,
   REPICK_LEVEL,
@@ -218,6 +218,12 @@ export interface FarmState {
   eventNext?: EventKind;
   /** New projects take longer until then. */
   slowTo?: number;
+  /** The building, an index in HOMES. Missing in saves from before buildings: see `homeOf`. */
+  home?: number;
+  /** The next building being fitted out, or ready and waiting for the move. */
+  works?: { home: number; from: number; readyAt: number; ready?: boolean };
+  /** On the move: all work is on hold and its times are already put off to after `to`. */
+  moving?: { from: number; to: number };
   money: number;
   xp: number;
   goods: Goods;
@@ -274,6 +280,25 @@ export function perksOf(s: FarmState) {
   return { food: FOOD[on ? s.billing!.food : 0]!, tools: TOOLS[on ? s.billing!.tools : 0]! };
 }
 
+/** Older companies get the building that fits what they already have and how their office looks. */
+export const homeOf = (s: FarmState) =>
+  s.home ??
+  Math.max(
+    s.rooms.length > 2 ? 3 : s.rooms.length > 1 ? 2 : s.rooms[0]!.desks > HOMES[0]!.desks ? 1 : 0,
+    officeTier(levelOf(s)) - 1,
+  );
+
+/** The next building; null in the last one. */
+export function homeOffer(s: FarmState) {
+  const home = homeOf(s) + 1;
+  const next = HOMES[home];
+  return next ? { ...next, home, needLevel: levelOf(s) < next.level ? next.level : null } : null;
+}
+export const moveMs = (home: number, movers: boolean) => HOMES[home]!.move * (movers ? MOVERS : 1);
+
+/** Time as work sees it: on the move everything stands still. */
+export const workClock = (s: FarmState, now: number) => s.moving?.to ?? now;
+
 /** Until when a paid option cannot be given up. */
 export type Perk = 'food' | 'tools' | 'tax';
 export const perkLock = (s: FarmState, perk: Perk) => s.billing?.[`${perk}To`] ?? 0;
@@ -297,7 +322,7 @@ export function dailyCosts(s: FarmState): Record<Bill, number> {
   const { food, tools } = perksOf(s);
   const from = (k: Bill, cost: number) => (level >= BILL_LEVEL[k] ? cost : 0);
   return {
-    rent: from('rent', s.rooms.length * RENT[i]!),
+    rent: from('rent', s.rooms.length * HOMES[homeOf(s)]!.rent + (s.works ? HOMES[s.works.home]!.rent : 0)),
     utilities: from('utilities', deskCount(s) * UTILITIES[i]!),
     food: from('food', s.staff.length * food.cost[i]!),
     tools: from('tools', s.staff.filter((p) => isMaker(p.role)).length * tools.cost[i]!),
@@ -442,12 +467,12 @@ export function deskOffer(s: FarmState) {
   const owned = deskCount(s);
   const cost = deskCost(owned);
   const cap = deskCap(levelOf(s));
-  const full = s.rooms.every((r) => r.desks >= DESKS_PER_ROOM);
+  const full = s.rooms.every((r) => r.desks >= HOMES[homeOf(s)]!.desks);
   return { cost, needLevel: owned >= cap ? owned - 2 : null, full };
 }
 export function roomOffer(s: FarmState) {
   const n = s.rooms.length;
-  if (n >= ROOM.max) return null;
+  if (n >= HOMES[homeOf(s)]!.rooms) return null;
   return { cost: ROOM.cost[n]!, needLevel: levelOf(s) < ROOM.level[n]! ? ROOM.level[n]! : null };
 }
 
@@ -489,6 +514,8 @@ function goalValue(s: FarmState, metric: GoalMetric): number {
       return comfortOf(s);
     case 'rooms':
       return s.rooms.length;
+    case 'home':
+      return homeOf(s) + 1;
   }
 }
 export function currentGoal(s: FarmState) {
@@ -728,6 +755,13 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
   }
 }
 
+/** Saves from before buildings: from now on the building is a fact, not a guess. */
+function settleHome(s: FarmState) {
+  if (s.home != null) return;
+  s.home = homeOf(s);
+  if (levelOf(s) >= HOMES[1]!.level) note(s, 'homes');
+}
+
 function startBilling(s: FarmState) {
   if (s.billing) {
     // Saves from before the tax.
@@ -845,7 +879,7 @@ function maybeSurprise(s: FarmState) {
     if (s.now >= s.event.askedAt + EVENT_WAIT) answer(s, EVENTS[s.event.kind].options.length - 1);
     return;
   }
-  if (levelOf(s) < EVENT_LEVEL || s.now < (s.eventAt ?? 0)) return;
+  if (s.moving || levelOf(s) < EVENT_LEVEL || s.now < (s.eventAt ?? 0)) return;
   s.eventAt = s.now + EVENT_EVERY.min + Math.round(rngFloat(s) * (EVENT_EVERY.max - EVENT_EVERY.min));
   const { audit, trick } = taxOf(s);
   const unit = dayEarnings(s);
@@ -961,12 +995,43 @@ function nextEvent(s: FarmState): Event | null {
     if (!slot.order) consider(slot.readyAt, (x) => void (x.orders[i]!.order = makeOrder(x)));
   });
   if (s.billing) consider(s.billing.billAt, sendBill);
+  if (s.works && !s.works.ready) {
+    consider(s.works.readyAt, (x) => {
+      x.works!.ready = true;
+      note(x, 'homeReady');
+    });
+  }
+  if (s.moving) consider(s.moving.to, moveIn);
   consider(s.candidatesAt, (x) => {
     x.candidates = makeCandidates(x);
     x.candidatesAt += CANDIDATES.every;
   });
   return next;
 }
+
+/** Puts off everything people are busy with and the next client. Payments and bills go on, and so does being ill. */
+function moveOut(s: FarmState, ms: number) {
+  for (const p of s.staff) {
+    if (!p.task || p.task.kind === 'away') continue;
+    p.task.from += ms;
+    p.task.to += ms;
+    p.energyAt += ms;
+  }
+  if (s.nextLeadAt != null) s.nextLeadAt += ms;
+  s.moving = { from: s.now, to: s.now + ms };
+}
+
+function moveIn(s: FarmState) {
+  // The rent changes here.
+  countCosts(s);
+  s.home = s.works!.home;
+  delete s.works;
+  delete s.moving;
+  if (s.home > 1 && s.rooms.length < HOMES[s.home]!.rooms) addRoom(s);
+  note(s, 'moved');
+}
+
+const addRoom = (s: FarmState) => void s.rooms.push({ id: `room-${s.rooms.length + 1}`, desks: ROOM.desks });
 
 /** Replays everything that ended before `now`, in order. Mutates `s`. */
 function replay(s: FarmState, now: number) {
@@ -997,6 +1062,8 @@ export type FarmAction =
   | { type: 'TRAIN'; id: string }
   | { type: 'BUY_DESK' }
   | { type: 'BUY_ROOM' }
+  | { type: 'START_WORKS' }
+  | { type: 'MOVE'; movers: boolean }
   | { type: 'PLACE_DECOR'; kind: DecorKind; roomId: string; gx: number; gy: number }
   | { type: 'MOVE_DECOR'; id: string; roomId: string; gx: number; gy: number }
   | { type: 'SELL_DECOR'; id: string }
@@ -1027,8 +1094,12 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
   return true;
 }
 
+/** What does not wait for the end of the move. */
+const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'ANSWER', 'SEEN_NEWS']);
+
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
+  if (s.moving && !ON_THE_MOVE.has(a.type)) return;
   switch (a.type) {
     case 'TICK':
       return;
@@ -1176,7 +1247,7 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'BUY_DESK': {
       const offer = deskOffer(s);
-      const room = s.rooms.find((r) => r.desks < DESKS_PER_ROOM);
+      const room = s.rooms.find((r) => r.desks < HOMES[homeOf(s)]!.desks);
       if (!room || offer.needLevel || !pay(s, 'office', offer.cost)) return;
       room.desks += 1;
       return;
@@ -1184,7 +1255,20 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'BUY_ROOM': {
       const offer = roomOffer(s);
       if (!offer || offer.needLevel || !pay(s, 'office', offer.cost)) return;
-      s.rooms.push({ id: `room-${s.rooms.length + 1}`, desks: ROOM.desks });
+      addRoom(s);
+      return;
+    }
+    case 'START_WORKS': {
+      const offer = homeOffer(s);
+      if (!offer || offer.needLevel || s.works || !pay(s, 'office', offer.cost)) return;
+      s.works = { home: offer.home, from: now, readyAt: now + offer.works };
+      return;
+    }
+    case 'MOVE': {
+      if (!s.works?.ready) return;
+      const { self, movers } = HOMES[s.works.home]!;
+      if (!pay(s, 'office', a.movers ? movers : self)) return;
+      moveOut(s, moveMs(s.works.home, a.movers));
       return;
     }
     case 'PLACE_DECOR':
@@ -1240,6 +1324,7 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   replay(s, action.at);
   if (action.type === 'TICK') return s;
   startBilling(s);
+  settleHome(s);
   settleEnergy(s);
   countCosts(s);
   s.billing!.activeAt = s.now;
@@ -1257,6 +1342,7 @@ export function createFarm(now: number, seed = Math.floor(Math.random() * 0x7fff
     now,
     rngState: initRngState(seed),
     seq: 0,
+    home: 0,
     money: START_MONEY,
     xp: 0,
     goods: { design: 0, code: 0 },

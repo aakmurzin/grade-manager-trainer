@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
 import { duration } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
@@ -14,6 +15,7 @@ import {
   DECOR_KINDS,
   ENERGY,
   FOOD,
+  HOMES,
   PROJECTS,
   SUPPORT,
   TAX,
@@ -39,6 +41,8 @@ import {
   freeDesk,
   heldBy,
   hireCost,
+  homeOf,
+  homeOffer,
   isFree,
   isMaker,
   leadCap,
@@ -53,6 +57,7 @@ import {
   starsOf,
   taxOf,
   trainingFor,
+  workClock,
   type FarmAction,
   type FarmState,
   type Lead,
@@ -117,6 +122,17 @@ function Bar({ from, to, now, kind }: { from: number; to: number; now: number; k
   );
 }
 
+/** On the move: how long everything waits. */
+export function PausedNote({ state, now }: Pick<PanelProps, 'state' | 'now'>) {
+  const { t, time } = useFarmText();
+  if (!state.moving) return null;
+  return (
+    <p className="paused" role="status">
+      {t('farm.home.paused', { time: time(state.moving.to - now) })}
+    </p>
+  );
+}
+
 function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
   return (
     <span className="goods">
@@ -134,6 +150,7 @@ function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
 
 export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField: () => void }) {
   const { t, fmt, time } = useFarmText();
+  const clock = workClock(state, now);
   const cap = leadCap(state);
   return (
     <>
@@ -148,7 +165,7 @@ export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField:
         {state.nextLeadAt == null
           ? t('farm.leads.full', { cap })
           : t('farm.leads.next', {
-              time: time(state.nextLeadAt - now),
+              time: time(state.nextLeadAt - clock),
               have: state.leads.length,
               cap,
             })}
@@ -168,10 +185,10 @@ export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField:
                       name: seller.name,
                       round: task.round,
                       rounds: DEAL.rounds,
-                      time: time(task.to - now),
+                      time: time(task.to - clock),
                     })}
                   </span>
-                  <Bar {...task} now={now} kind="lead" />
+                  <Bar {...task} now={clock} kind="lead" />
                 </>
               ) : (
                 <div className="row tight">
@@ -217,6 +234,7 @@ export function ProjectsPanel({
   onCollect,
 }: PanelProps & { onCollect: (invoiceId: string) => void }) {
   const { t, fmt, time, crew } = useFarmText();
+  const clock = workClock(state, now);
   const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   if (!projects.length && !state.invoices.length) {
     return <p className="empty">{t('farm.work.empty')}</p>;
@@ -249,61 +267,63 @@ export function ProjectsPanel({
             {i.price != null && <PayLine price={i.price} amount={i.amount} />}
           </div>
         ))}
-      {projects.map((p) => {
-        const team = state.staff.filter((x) => p.crew.includes(x.id));
-        const task = team[0]?.task;
-        const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
-        return (
-          <div key={p.id} className="card">
-            <Head lead={p} value={fmt(p.price)} own={p.domain === state.field} />
-            {p.status === 'doing' && task && (
-              <>
-                <span className="meta">
-                  {team.map((x) => x.name).join(', ')} · {time(task.to - now)}
-                </span>
-                <Bar {...task} now={now} kind="project" />
-              </>
-            )}
-            {p.status === 'done' &&
-              (p.bugs > 0 ? (
-                <button
-                  type="button"
-                  className="btn block bug"
-                  onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
-                >
-                  {t('farm.work.fix', { n: p.bugs })}
-                </button>
-              ) : (
+      <fieldset className="hold" disabled={!!state.moving}>
+        {projects.map((p) => {
+          const team = state.staff.filter((x) => p.crew.includes(x.id));
+          const task = team[0]?.task;
+          const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
+          return (
+            <div key={p.id} className="card">
+              <Head lead={p} value={fmt(p.price)} own={p.domain === state.field} />
+              {p.status === 'doing' && task && (
                 <>
-                  <GoodsLine goods={PROJECTS[p.kind].gives} />
-                  <PayLine {...payoutOf(state, p)} />
+                  <span className="meta">
+                    {team.map((x) => x.name).join(', ')} · {time(task.to - clock)}
+                  </span>
+                  <Bar {...task} now={clock} kind="project" />
+                </>
+              )}
+              {p.status === 'done' &&
+                (p.bugs > 0 ? (
                   <button
                     type="button"
-                    className="btn block"
-                    onClick={() => act({ type: 'RELEASE', projectId: p.id })}
+                    className="btn block bug"
+                    onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
                   >
-                    {t('farm.work.release')}
+                    {t('farm.work.fix', { n: p.bugs })}
                   </button>
-                </>
-              ))}
-            {plan && (
-              <button
-                type="button"
-                className="btn block"
-                disabled={plan.missing.length > 0}
-                onClick={() => act({ type: 'START', projectId: p.id })}
-              >
-                {plan.missing.length
-                  ? t('farm.work.missing', { crew: crew(plan.missing) })
-                  : t('farm.work.start', {
-                      names: plan.crew.map((x) => x.name).join(', '),
-                      time: time(projectMs(state, p, plan.crew, now)),
-                    })}
-              </button>
-            )}
-          </div>
-        );
-      })}
+                ) : (
+                  <>
+                    <GoodsLine goods={PROJECTS[p.kind].gives} />
+                    <PayLine {...payoutOf(state, p)} />
+                    <button
+                      type="button"
+                      className="btn block"
+                      onClick={() => act({ type: 'RELEASE', projectId: p.id })}
+                    >
+                      {t('farm.work.release')}
+                    </button>
+                  </>
+                ))}
+              {plan && (
+                <button
+                  type="button"
+                  className="btn block"
+                  disabled={plan.missing.length > 0}
+                  onClick={() => act({ type: 'START', projectId: p.id })}
+                >
+                  {plan.missing.length
+                    ? t('farm.work.missing', { crew: crew(plan.missing) })
+                    : t('farm.work.start', {
+                        names: plan.crew.map((x) => x.name).join(', '),
+                        time: time(projectMs(state, p, plan.crew, now)),
+                      })}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </fieldset>
     </div>
   );
 }
@@ -366,7 +386,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const free = isFree(state, p);
   const task = p.task;
   const status = task
-    ? `${t(`farm.team.${task.kind}`)} · ${time(task.to - now)}`
+    ? `${t(`farm.team.${task.kind}`)} · ${time(task.to - (task.kind === 'away' ? now : workClock(state, now)))}`
     : t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free');
   const coffeeWait = p.coffeeAt - now;
   const helper = !!SUPPORT[p.role];
@@ -479,7 +499,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
           <p className="hint">
             {seat
               ? t('farm.team.newIn', { time: time(state.candidatesAt - now) })
-              : t('farm.team.noDesk')}
+              : t(deskOffer(state).full && !roomOffer(state) ? 'farm.team.noRoom' : 'farm.team.noDesk')}
           </p>
           <div className="cards">
             {state.candidates.map((c) => {
@@ -650,72 +670,108 @@ export function OfficePanel({
   now,
   act,
   onPickDecor,
-}: PanelProps & { onPickDecor: (kind: DecorKind) => void }) {
-  const { t, fmt } = useFarmText();
+  onHome,
+}: PanelProps & { onPickDecor: (kind: DecorKind) => void; onHome: () => void }) {
+  const { t, fmt, time } = useFarmText();
+  const home = homeOf(state);
+  const next = homeOffer(state);
+  const { works, moving } = state;
   const desk = deskOffer(state);
   const room = roomOffer(state);
   return (
     <>
-      <h3>{t('build.space')}</h3>
-      <div className="cards">
-        <div className="card">
-          {!desk.full && (
-            <button
-              type="button"
-              className="btn block"
-              disabled={!!desk.needLevel || state.money < desk.cost}
-              onClick={() => act({ type: 'BUY_DESK' })}
-            >
-              {desk.needLevel
-                ? `${t('build.desk')} · ${t('farm.needLevel', { level: desk.needLevel })}`
-                : `${t('build.desk')} · ${fmt(desk.cost)}`}
-            </button>
-          )}
-          {room && (
-            <button
-              type="button"
-              className="btn-ghost block"
-              disabled={!!room.needLevel || state.money < room.cost}
-              onClick={() => act({ type: 'BUY_ROOM' })}
-            >
-              {room.needLevel
-                ? `${t('build.newRoom')} · ${t('farm.needLevel', { level: room.needLevel })}`
-                : `${t('build.newRoom')} · ${fmt(room.cost)}`}
-            </button>
-          )}
-          <span className="meta">
-            {t('farm.team.staff')}: {state.staff.length}/{deskCount(state)}
-          </span>
-        </div>
-      </div>
-      <CostsCard state={state} now={now} act={act} />
-      <h3>{t('build.decor')}</h3>
-      <p className="hint">
-        {t('farm.decorHint', {
-          pct: Math.round(Math.min(ENERGY.comfortMax * 100, comfortOf(state))),
-          max: ENERGY.comfortMax * 100,
-        })}
-      </p>
-      <div className="shop">
-        {DECOR_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className="shop-item"
-            disabled={state.money < DECOR[kind].cost}
-            onClick={() => onPickDecor(kind)}
-          >
-            <span className="shop-art">
-              <img className="px" src={pxUrl(decorKey(kind))} alt="" />
-            </span>
-            <b>{t(`decor.${kind}`)}</b>
-            <span className="money">{fmt(DECOR[kind].cost)}</span>
+      <h3>{t(`farm.home.names.n${home}`)}</h3>
+      <div className="card home-card">
+        <HomePicture name={works && !works.ready ? 'works' : `home${works?.home ?? home}`} />
+        {works && !works.ready && (
+          <>
             <span className="meta">
-              +{DECOR[kind].comfort} {t('build.comfort')}
+              {t('farm.home.building', { name: t(`farm.home.names.n${works.home}`), time: time(works.readyAt - now) })}
             </span>
+            <Bar from={works.from} to={works.readyAt} now={now} kind="project" />
+          </>
+        )}
+        {works?.ready && !moving && (
+          <button type="button" className="btn block" onClick={onHome}>
+            {t('farm.home.toMove', { name: t(`farm.home.names.n${works.home}`) })}
           </button>
-        ))}
+        )}
+        {!works && next && (
+          <button type="button" className={`${next.needLevel ? 'btn-ghost' : 'btn'} block`} onClick={onHome}>
+            {t(`farm.home.names.n${next.home}`)} ·{' '}
+            {next.needLevel ? t('farm.needLevel', { level: next.needLevel }) : fmt(next.cost)}
+          </button>
+        )}
+        {!works && (
+          <span className="meta">
+            {t('farm.home.holds', { rooms: HOMES[home]!.rooms, desks: HOMES[home]!.rooms * HOMES[home]!.desks })}
+          </span>
+        )}
       </div>
+      <fieldset className="hold" disabled={!!moving}>
+        <h3>{t('build.space')}</h3>
+        <div className="cards">
+          <div className="card">
+            {!desk.full && (
+              <button
+                type="button"
+                className="btn block"
+                disabled={!!desk.needLevel || state.money < desk.cost}
+                onClick={() => act({ type: 'BUY_DESK' })}
+              >
+                {desk.needLevel
+                  ? `${t('build.desk')} · ${t('farm.needLevel', { level: desk.needLevel })}`
+                  : `${t('build.desk')} · ${fmt(desk.cost)}`}
+              </button>
+            )}
+            {room && (
+              <button
+                type="button"
+                className="btn-ghost block"
+                disabled={!!room.needLevel || state.money < room.cost}
+                onClick={() => act({ type: 'BUY_ROOM' })}
+              >
+                {room.needLevel
+                  ? `${t('build.newRoom')} · ${t('farm.needLevel', { level: room.needLevel })}`
+                  : `${t('build.newRoom')} · ${fmt(room.cost)}`}
+              </button>
+            )}
+            <span className="meta">
+              {t('farm.team.staff')}: {state.staff.length}/{deskCount(state)}
+            </span>
+          </div>
+        </div>
+      </fieldset>
+      <CostsCard state={state} now={now} act={act} />
+      <fieldset className="hold" disabled={!!moving}>
+        <h3>{t('build.decor')}</h3>
+        <p className="hint">
+          {t('farm.decorHint', {
+            pct: Math.round(Math.min(ENERGY.comfortMax * 100, comfortOf(state))),
+            max: ENERGY.comfortMax * 100,
+          })}
+        </p>
+        <div className="shop">
+          {DECOR_KINDS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className="shop-item"
+              disabled={state.money < DECOR[kind].cost}
+              onClick={() => onPickDecor(kind)}
+            >
+              <span className="shop-art">
+                <img className="px" src={pxUrl(decorKey(kind))} alt="" />
+              </span>
+              <b>{t(`decor.${kind}`)}</b>
+              <span className="money">{fmt(DECOR[kind].cost)}</span>
+              <span className="meta">
+                +{DECOR[kind].comfort} {t('build.comfort')}
+              </span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
     </>
   );
 }

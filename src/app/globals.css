@@ -1745,3 +1745,83 @@ button.field-card:focus-visible {
   font-weight: 700;
   color: #a51c36;
 }
+
+/* Buildings and the move. */
+.hold {
+  display: contents;
+}
+
+.home-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.home-card .home-picture,
+.home-dialog .home-picture {
+  max-height: 190px;
+  width: auto;
+}
+
+.home-dialog p {
+  margin: 14px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.home-dialog .btn-ghost {
+  margin-top: 14px;
+}
+
+.home-dialog .field-card.is-active {
+  background: #fff1c4;
+  box-shadow: var(--frame);
+}
+
+.home-facts {
+  margin: 10px 0 0;
+}
+
+.home-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.home-facts dd {
+  margin: 0;
+  font-weight: 800;
+}
+
+.scene.is-moving {
+  background: repeating-linear-gradient(153.43deg, #a9dba0 0 28px, #a2d699 28px 56px);
+}
+
+.is-moving .cloud {
+  display: none;
+}
+
+.moving {
+  position: absolute;
+  inset: 84px 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.moving .home-picture {
+  width: 100%;
+  max-width: 560px;
+  height: 100%;
+  object-fit: contain;
+}
+
+.paused {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  background: #ffe39a;
+}

@@ -9,9 +9,11 @@ import {
   LeadsPanel,
   OfficePanel,
   OrdersPanel,
+  PausedNote,
   ProjectsPanel,
 } from '@/components/farm/farmPanels';
 import { FieldDialog } from '@/components/farm/FieldDialog';
+import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
@@ -19,8 +21,8 @@ import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
 import { useTopInset } from '@/components/play/useTopInset';
 import {
   DECOR,
+  HOMES,
   levelReward,
-  officeTier,
   xpFor,
   type DecorKind,
   type GoalMetric,
@@ -33,7 +35,10 @@ import {
   dealOf,
   debtOf,
   decorRefund,
+  deskCount,
   heldBy,
+  homeOf,
+  homeOffer,
   isFree,
   levelOf,
   salesFor,
@@ -71,6 +76,7 @@ const GOAL_TAB: Record<GoalMetric, Tab> = {
   decor: 'office',
   comfort: 'office',
   rooms: 'office',
+  home: 'office',
 };
 const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
 
@@ -105,6 +111,7 @@ export function FarmShell({
   const [pnl, setPnl] = useState(false);
   const [field, setField] = useState(false);
   const [surprise, setSurprise] = useState(false);
+  const [home, setHome] = useState(false);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -136,6 +143,12 @@ export function FarmShell({
     return () => window.clearTimeout(id);
   }, [note]);
 
+  const { works, moving } = state;
+  const look = HOMES[homeOf(state)]!.look;
+  const bigger = homeOffer(state);
+  // Out of desks and able to pay for a bigger building.
+  const outgrown =
+    !works && !!bigger && !bigger.needLevel && state.money >= bigger.cost && deskCount(state) >= HOMES[homeOf(state)]!.desks * HOMES[homeOf(state)]!.rooms;
   const goal = currentGoal(state);
   const selected = state.decor.find((d) => d.id === selectedId);
   const badges: Partial<Record<Tab, number>> = {
@@ -154,8 +167,13 @@ export function FarmShell({
       const step = trainingFor(p);
       return step?.ready && isFree(state, p) && state.money >= step.cost;
     }).length,
-    office: debtOf(state) || isNotice(note) ? 1 : 0,
+    office: debtOf(state) || isNotice(note) || outgrown || (works?.ready && !moving) ? 1 : 0,
   };
+  // Nobody can work on the move; only payments still come in.
+  if (moving) {
+    for (const k of ['leads', 'orders', 'team'] as const) badges[k] = 0;
+    badges.projects = state.invoices.filter((i) => i.dueAt <= now).length;
+  }
 
   const collect = (invoiceId: string) => {
     const invoice = state.invoices.find((i) => i.id === invoiceId);
@@ -250,29 +268,46 @@ export function FarmShell({
         </div>
       )}
 
-      <section className={`scene tier${officeTier(level)}`} aria-label={t('nav.build')}>
+      <section className={`scene tier${look}${moving ? ' is-moving' : ''}`} aria-label={t('nav.build')}>
         {(['c1', 'c2', 'c3'] as const).map((c) => (
           <div key={c} className={`cloud ${c}`} aria-hidden />
         ))}
-        <OfficeCanvas
-          scene={farmScene(state, now)}
-          focusRoom={state.rooms.length > 1 ? focusRoom : null}
-          tier={officeTier(level)}
-          placing={
-            placing && {
-              movingId: placing.movingId,
-              allowed: (roomId, gx, gy) =>
-                canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId),
+        {moving ? (
+          <div className="moving">
+            <HomePicture name={`move${works!.home}`} />
+          </div>
+        ) : (
+          <OfficeCanvas
+            scene={farmScene(state, now)}
+            focusRoom={state.rooms.length > 1 ? focusRoom : null}
+            tier={look}
+            placing={
+              placing && {
+                movingId: placing.movingId,
+                allowed: (roomId, gx, gy) =>
+                  canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId),
+              }
             }
-          }
-          topInset={topInset}
-          earned={earned}
-          onTile={placeAt}
-          onDecor={setSelectedId}
-          onPerson={tapPerson}
-        />
+            topInset={topInset}
+            earned={earned}
+            onTile={placeAt}
+            onDecor={setSelectedId}
+            onPerson={tapPerson}
+          />
+        )}
         <div className="scene-top" ref={topRef}>
-          {!placing && state.event ? (
+          {moving ? (
+            <div className="goal">
+              <div>
+                <b>
+                  {t('farm.home.moving', { name: t(`farm.home.names.n${works!.home}`) })} · {duration(t, moving.to - now)}
+                </b>
+                <div className="work-progress" aria-hidden>
+                  <i style={{ width: `${Math.min(100, ((now - moving.from) / (moving.to - moving.from)) * 100)}%` }} />
+                </div>
+              </div>
+            </div>
+          ) : !placing && state.event ? (
             <div className="goal is-surprise">
               <button type="button" className="goal-text" onClick={() => setSurprise(true)}>
                 <small>{t('farm.event.bar')}</small>
@@ -284,6 +319,16 @@ export function FarmShell({
               </button>
               <button type="button" className="btn" onClick={() => setSurprise(true)}>
                 {t('farm.event.open')}
+              </button>
+            </div>
+          ) : !placing && works?.ready ? (
+            <div className="goal is-surprise">
+              <button type="button" className="goal-text" onClick={() => setHome(true)}>
+                <small>{t(`farm.home.names.n${works.home}`)}</small>
+                <b>{t('farm.home.ready')}</b>
+              </button>
+              <button type="button" className="btn" onClick={() => setHome(true)}>
+                {t('farm.home.open')}
               </button>
             </div>
           ) : !placing && (
@@ -321,7 +366,7 @@ export function FarmShell({
               )}
             </div>
           )}
-          <RoomChips count={state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
+          <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
         </div>
         <div className="scene-bottom">
           {placing ? (
@@ -383,13 +428,22 @@ export function FarmShell({
           ))}
         </nav>
         <div className="sheet" key={tab}>
-          {tab === 'leads' && <LeadsPanel {...panel} onField={() => setField(true)} />}
+          <PausedNote state={state} now={now} />
+          {tab === 'leads' && (
+            <fieldset className="hold" disabled={!!moving}>
+              <LeadsPanel {...panel} onField={() => setField(true)} />
+            </fieldset>
+          )}
           {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} />}
-          {tab === 'orders' && <OrdersPanel {...panel} />}
-          {tab === 'team' && <FarmTeamPanel {...panel} />}
+          {(tab === 'orders' || tab === 'team') && (
+            <fieldset className="hold" disabled={!!moving}>
+              {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
+            </fieldset>
+          )}
           {tab === 'office' && (
             <OfficePanel
               {...panel}
+              onHome={() => setHome(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
                 setPlacing({ kind });
@@ -455,6 +509,8 @@ export function FarmShell({
         </div>
       ) : surprise && state.event ? (
         <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
+      ) : home ? (
+        <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : pnl ? (
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : (
@@ -463,7 +519,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'costs', 'taxes', 'events', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -503,7 +559,7 @@ export function FarmShell({
 /** By now there is something to lose. */
 const OFFER_LEVEL = 3;
 /** New rules that older companies should notice. */
-const isNotice = (note: FarmState['note']) => note?.key === 'costs' || note?.key === 'taxes';
+const isNotice = (note: FarmState['note']) => !!note && ['costs', 'taxes', 'homes'].includes(note.key);
 
 const OFFER_KEY = 'grade.farm.offered';
 function wasOffered() {
@@ -545,6 +601,7 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
               {t('farm.away.bills')} <b className="loss">{money(away.news.bills, locale)}</b>
             </li>
           )}
+          {state.works?.ready && !state.moving && <li>{t('farm.home.ready')}</li>}
           {owed > 0 && (
             <li>
               {t('farm.away.owed')} <b className="money">{money(owed, locale)}</b>

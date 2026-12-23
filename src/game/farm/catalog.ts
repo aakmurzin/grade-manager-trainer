@@ -165,7 +165,36 @@ export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
 };
 
 export const DESKS_PER_ROOM = 12;
-export const ROOM = { max: 4, level: [0, 10, 16, 22], cost: [0, 18_000, 90_000, 300_000], desks: 3 };
+export const ROOM = {
+  level: [0, 10, 16, 22, 28, 32, 36, 40],
+  cost: [0, 18_000, 90_000, 300_000, 1_200_000, 2_000_000, 3_000_000, 4_000_000],
+  desks: 3,
+};
+/**
+ * Buildings, in order. The next one is bought and fitted out while the company works, then the move
+ * itself puts all work on hold. Movers cost more and take `MOVERS` of the time. From the third on a
+ * building comes with one more room. `rent` is per room, `look` is the style of the rooms.
+ */
+export interface Home {
+  level: number;
+  cost: number;
+  rooms: number;
+  desks: number;
+  rent: number;
+  look: 1 | 2 | 3;
+  works: number;
+  move: number;
+  self: number;
+  movers: number;
+}
+export const HOMES: Home[] = [
+  { level: 1, cost: 0, rooms: 1, desks: 6, rent: 150, look: 1, works: 0, move: 0, self: 0, movers: 0 },
+  { level: 4, cost: 1_500, rooms: 1, desks: 12, rent: 500, look: 2, works: 2 * HOUR, move: 20 * MIN, self: 50, movers: 300 },
+  { level: 10, cost: 18_000, rooms: 2, desks: 12, rent: 1_000, look: 3, works: 8 * HOUR, move: 2 * HOUR, self: 500, movers: 3_000 },
+  { level: 16, cost: 90_000, rooms: 4, desks: 12, rent: 1_400, look: 3, works: 24 * HOUR, move: 4 * HOUR, self: 2_000, movers: 12_000 },
+  { level: 28, cost: 1_200_000, rooms: 8, desks: 12, rent: 1_800, look: 3, works: 48 * HOUR, move: 6 * HOUR, self: 6_000, movers: 40_000 },
+];
+export const MOVERS = 0.5;
 export const deskCost = (owned: number) => Math.round((250 * (owned - 2) ** 1.5 + 3 * (owned - 2) ** 3) / 10) * 10;
 export const deskCap = (level: number) => 3 + level;
 
@@ -176,14 +205,13 @@ export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level
 
 /**
  * Running costs, per day. They add up only while the player keeps coming back (see BILL_PAUSE), so a
- * long break costs no more than a day. The three numbers are for the three looks of the office.
+ * long break costs no more than a day. The three numbers go by level, see `officeTier`.
+ * Rent depends on the building, see HOMES.
  */
 export type Bill = 'rent' | 'utilities' | 'food' | 'tools' | 'tax';
 export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools', 'tax'];
 export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8, tax: 9 };
 export const BILL_PAUSE = DAY;
-/** Per room. */
-export const RENT = [150, 500, 1_400];
 /** Per desk, empty ones too. */
 export const UTILITIES = [10, 25, 70];
 /** What the player picks: nothing, coffee, coffee and lunch. Per person.
@@ -353,7 +381,8 @@ export type GoalMetric =
   | 'team'
   | 'comfort'
   | 'apps'
-  | 'rooms';
+  | 'rooms'
+  | 'home';
 
 /** Claimed strictly in order; the first ones double as the tutorial. */
 export const GOALS: { metric: GoalMetric; target: number; reward: number }[] = [
@@ -377,4 +406,6 @@ export const GOALS: { metric: GoalMetric; target: number; reward: number }[] = [
   { metric: 'rooms', target: 2, reward: 5_000 },
   { metric: 'comfort', target: 70, reward: 6_000 },
   { metric: 'level', target: 15, reward: 10_000 },
+  { metric: 'home', target: 4, reward: 20_000 },
+  { metric: 'home', target: 5, reward: 100_000 },
 ];
