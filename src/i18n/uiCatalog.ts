@@ -290,6 +290,10 @@ const UI_EN = {
     fired: 'Fired {name} (−${total}: pro-rata ${prorata} + severance ${severance})',
   },
   auth: {
+    google: 'Continue with Google',
+    or: 'or with email',
+    googleFailed: 'Google sign-in did not work. Try again.',
+    googleOnly: 'If you have signed in with Google before, use that button.',
     company: 'COMPANY NAME',
     logIn: 'LOG IN',
     signUp: 'SIGN UP',
@@ -622,6 +626,10 @@ const UI_RU: UiMessages = {
     fired: 'Уволен {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
   auth: {
+    google: 'Войти через Google',
+    or: 'или по email',
+    googleFailed: 'Не получилось войти через Google. Попробуй ещё раз.',
+    googleOnly: 'Если раньше входил через Google, нажми эту кнопку.',
     company: 'НАЗВАНИЕ КОМПАНИИ',
     logIn: 'ВОЙТИ',
     signUp: 'РЕГИСТРАЦИЯ',
@@ -954,6 +962,10 @@ const UI_UA: UiMessages = {
     fired: 'Звільнено {name} (−${total}: про-рата ${prorata} + severance ${severance})',
   },
   auth: {
+    google: 'Увійти через Google',
+    or: 'або за email',
+    googleFailed: 'Не вдалося увійти через Google. Спробуй ще раз.',
+    googleOnly: 'Якщо раніше входив через Google, натисни цю кнопку.',
     company: 'НАЗВА КОМПАНІЇ',
     logIn: 'УВІЙТИ',
     signUp: 'РЕЄСТРАЦІЯ',

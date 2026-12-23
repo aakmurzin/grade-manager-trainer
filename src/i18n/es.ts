@@ -836,6 +836,10 @@ export const UI_ES: UiMessages = {
       'Despediste a {name} (−${total}: sueldo proporcional ${prorata} + indemnización ${severance})',
   },
   auth: {
+    google: 'Continuar con Google',
+    or: 'o con correo',
+    googleFailed: 'No se pudo entrar con Google. Inténtalo de nuevo.',
+    googleOnly: 'Si antes entraste con Google, usa ese botón.',
     company: 'NOMBRE DE LA EMPRESA',
     logIn: 'INICIAR SESIÓN',
     signUp: 'CREAR CUENTA',
