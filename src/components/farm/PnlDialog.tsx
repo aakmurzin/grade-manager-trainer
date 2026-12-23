@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { GradeLink } from '@/components/GradeLink';
 import { RatingReport } from '@/components/farm/RatingReport';
 import { money } from '@/components/play/format';
-import { START_MONEY } from '@/game/farm/catalog';
+import { BILLS, START_MONEY, type Bill } from '@/game/farm/catalog';
 import {
   COSTS,
   INCOME,
@@ -116,7 +116,7 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
               <th scope="row">{t('farm.pnl.costs')}</th>
               <td>{fmt(0 - costs)}</td>
             </tr>
-            {COSTS.map((k) => (
+            {COSTS.filter((k) => flows[k] || !BILLS.includes(k as Bill)).map((k) => (
               <tr key={k}>
                 <th scope="row">{t(`farm.pnl.${k}`)}</th>
                 <td>{fmt(0 - flows[k])}</td>

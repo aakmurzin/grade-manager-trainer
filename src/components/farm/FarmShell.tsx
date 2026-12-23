@@ -30,6 +30,7 @@ import {
   crewFor,
   currentGoal,
   dealOf,
+  debtOf,
   decorRefund,
   heldBy,
   isFree,
@@ -123,7 +124,8 @@ export function FarmShell({
   // News pops up for a few seconds; whatever is already there on load is old.
   const note = state.note;
   const [toastId, setToastId] = useState<number | null>(null);
-  const seenNote = useRef(note?.id);
+  // Except the notice about running costs: it is written while the save opens.
+  const seenNote = useRef(note?.key === 'costs' ? undefined : note?.id);
   useEffect(() => {
     if (!note || note.id === seenNote.current) return;
     seenNote.current = note.id;
@@ -150,6 +152,7 @@ export function FarmShell({
       const step = trainingFor(p);
       return step?.ready && isFree(state, p) && state.money >= step.cost;
     }).length,
+    office: debtOf(state) || note?.key === 'costs' ? 1 : 0,
   };
 
   const collect = (invoiceId: string) => {
@@ -236,7 +239,12 @@ export function FarmShell({
       )}
       {!notice && note && toastId === note.id && (
         <div className="note" role="status">
-          <span>{t(`farm.note.${note.key}`, note.params)}</span>
+          <span>
+            {t(
+              `farm.note.${note.key}`,
+              'amount' in note.params ? { ...note.params, amount: fmt(Number(note.params.amount)) } : note.params,
+            )}
+          </span>
         </div>
       )}
 
@@ -437,7 +445,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'costs', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -511,6 +519,11 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
                 {t(`farm.away.${k}`)} <b>{away.news[k]}</b>
               </li>
             ))}
+          {!!away.news.bills && (
+            <li>
+              {t('farm.away.bills')} <b className="loss">{money(away.news.bills, locale)}</b>
+            </li>
+          )}
           {owed > 0 && (
             <li>
               {t('farm.away.owed')} <b className="money">{money(owed, locale)}</b>

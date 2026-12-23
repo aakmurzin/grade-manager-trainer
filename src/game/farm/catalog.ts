@@ -8,7 +8,8 @@ import type { DomainId, RoleId, SkillTier } from '@/game/decisionLog/types';
 export const SEC = 1000;
 export const MIN = 60 * SEC;
 export const HOUR = 60 * MIN;
-export const WEEK = 7 * 24 * HOUR;
+export const DAY = 24 * HOUR;
+export const WEEK = 7 * DAY;
 
 export const START_MONEY = 400;
 /** Being away longer than this earns a "while you were away" summary. */
@@ -165,6 +166,32 @@ export const deskCap = (level: number) => 3 + level;
 export const xpFor = (level: number) => Math.round(12 * (level - 1) ** 2 + 0.35 * (level - 1) ** 4);
 export const levelReward = (level: number) => 50 * level;
 export const officeTier = (level: number): 1 | 2 | 3 => (level >= 12 ? 3 : level >= 6 ? 2 : 1);
+
+/**
+ * Running costs, per day. They add up only while the player keeps coming back (see BILL_PAUSE), so a
+ * long break costs no more than a day. The three numbers are for the three looks of the office.
+ */
+export type Bill = 'rent' | 'utilities' | 'food' | 'tools';
+export const BILLS: Bill[] = ['rent', 'utilities', 'food', 'tools'];
+export const BILL_LEVEL: Record<Bill, number> = { rent: 5, utilities: 6, food: 7, tools: 8 };
+export const BILL_PAUSE = DAY;
+/** Per room. */
+export const RENT = [150, 500, 1_400];
+/** Per desk, empty ones too. */
+export const UTILITIES = [10, 25, 70];
+/** What the player picks: nothing, coffee, coffee and lunch. Per person.
+ * `rest` is faster energy, `price` is what better work adds to the pay. For a busy team it is worth it, for an idle one it is not. */
+export const FOOD = [
+  { cost: [0, 0, 0], rest: 0, price: 0 },
+  { cost: [6, 16, 40], rest: 0.2, price: 0.03 },
+  { cost: [16, 45, 110], rest: 0.45, price: 0.07 },
+];
+/** Free or paid software. Per Dev and Designer. */
+export const TOOLS = [
+  { cost: [0, 0, 0], bugs: 1, price: 0 },
+  { cost: [16, 45, 110], bugs: 0.6, price: 0.05 },
+];
+export const TOP_PERKS = 1 + Math.max(...FOOD.map((f) => f.price)) + Math.max(...TOOLS.map((x) => x.price));
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**
