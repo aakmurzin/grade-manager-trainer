@@ -38,6 +38,7 @@ import {
   PROJECT_KINDS,
   REPICK_LEVEL,
   ROLE_LEVEL,
+  STREAK,
   ROOM,
   STARS,
   STAR_PRICE,
@@ -228,6 +229,10 @@ export interface FarmState {
   moving?: { from: number; to: number };
   /** How the company looks. Whatever is missing keeps the usual look. */
   look?: { style?: OfficeStyle; merch?: MerchColor; sign?: string };
+  /** Merch the company owns and may put on. */
+  wardrobe?: MerchColor[];
+  /** Days in a row: the last one the bonus was taken on (by the player's calendar) and its place in the week. */
+  streak?: { day: number; count: number };
   money: number;
   xp: number;
   goods: Goods;
@@ -759,6 +764,12 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
   }
 }
 
+/** Merch picked in the days when it was free stays with the company. */
+function settleWardrobe(s: FarmState) {
+  const worn = s.look?.merch;
+  if (worn && !s.wardrobe?.includes(worn)) s.wardrobe = [...(s.wardrobe ?? []), worn];
+}
+
 /** Saves from before buildings: from now on the building is a fact, not a guess. */
 function settleHome(s: FarmState) {
   if (s.home != null) return;
@@ -843,6 +854,26 @@ function earned(s: FarmState, amount: number) {
 }
 
 /* ---------- Surprises ---------- */
+
+/** Where the player is in the week of daily bonuses. */
+export function streakOf(s: FarmState, now: number, offset: number) {
+  const today = Math.floor((now + offset * 60_000) / DAY);
+  const last = s.streak;
+  const alive = !!last && today <= last.day + 1;
+  return {
+    today,
+    /** The first deal comes first: a newcomer has enough to look at. */
+    ready: s.stats.won > 0 && (!last || today > last.day),
+    /** Days in a row so far. */
+    count: alive ? last.count : 0,
+    /** The day of the week the next bonus is for. */
+    next: alive ? (last.count % STREAK.length) + 1 : 1,
+    missed: !!last && !alive && last.count < STREAK.length,
+  };
+}
+
+export const streakReward = (s: FarmState, day: number) =>
+  Math.max(STREAK.min[day - 1]!, Math.round((STREAK.share[day - 1]! * dayEarnings(s)) / 10) * 10);
 
 /** What an average day brings: the bigger of the usual and today's, never tiny. */
 export const dayEarnings = (s: FarmState) => Math.max(100, s.billing?.daily ?? 0, s.billing?.daily ? 0 : (s.billing?.earned ?? 0));
@@ -1075,6 +1106,8 @@ export type FarmAction =
   | { type: 'SET_PERK'; perk: Perk; value: number }
   | { type: 'ANSWER'; id: string; choice: number }
   | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
+  /** `offset`: minutes between UTC and the player's clock. */
+  | { type: 'CLAIM_DAY'; offset: number }
   | { type: 'SEEN_NEWS' };
 
 /** Comfort and HR change the refill rate, so bank what everyone regained at the old rate first. */
@@ -1100,7 +1133,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_LOOK', 'ANSWER', 'SEEN_NEWS']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_LOOK', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -1316,10 +1349,24 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'SET_LOOK':
       s.look = {
         ...(a.style && { style: a.style }),
-        ...(a.merch && { merch: a.merch }),
+        ...(a.merch && s.wardrobe?.includes(a.merch) && { merch: a.merch }),
         ...(a.sign && { sign: a.sign }),
       };
       return;
+    case 'CLAIM_DAY': {
+      const { ready, today, next } = streakOf(s, now, a.offset);
+      if (!ready) return;
+      const reward = streakReward(s, next);
+      s.streak = { day: today, count: next };
+      earn(s, 'bonus', reward);
+      note(s, 'streak', { day: next, amount: reward });
+      if (next === STREAK.length && !s.wardrobe?.includes('grade')) {
+        s.wardrobe = [...(s.wardrobe ?? []), 'grade'];
+        // Whoever already wears something of their own keeps it on.
+        s.look = { merch: 'grade', ...s.look };
+      }
+      return;
+    }
     case 'ANSWER':
       if (s.event?.id === a.id) answer(s, a.choice);
       return;
@@ -1337,6 +1384,7 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   if (action.type === 'TICK') return s;
   startBilling(s);
   settleHome(s);
+  settleWardrobe(s);
   settleEnergy(s);
   countCosts(s);
   s.billing!.activeAt = s.now;

@@ -368,8 +368,21 @@ export const DECOR: Record<DecorKind, { cost: number; comfort: number; w: number
 /** Looks only: they change nothing in the game. */
 export const STYLES = ['loft', 'neon', 'retro', 'minimal'] as const;
 export type OfficeStyle = (typeof STYLES)[number];
-export const MERCH = ['red', 'black', 'violet', 'yellow', 'green', 'blue'] as const;
+/** Hoodies with the company's own letter. They will be sold; until then nobody new can get them. */
+export const OWN_MERCH = ['red', 'black', 'violet', 'yellow', 'green', 'blue'] as const;
+/** Grade hoodies cannot be bought: they are given for a week without a missed day. */
+export const MERCH = ['grade', ...OWN_MERCH] as const;
 export type MerchColor = (typeof MERCH)[number];
+
+/**
+ * The bonus for coming every day. It grows with the company: a share of what it earns in a day, but not
+ * less than `min`. A missed day starts the week over. Bonuses do not count in the rating.
+ */
+export const STREAK = {
+  length: 7,
+  share: [0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.25],
+  min: [30, 40, 50, 60, 80, 100, 300],
+};
 
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
 export const DECOR_REFUND = 0.5;
