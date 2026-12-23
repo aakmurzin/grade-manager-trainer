@@ -13,6 +13,8 @@ import {
   ROLE_LEVEL,
   ROOM,
   TIER,
+  TOP_HIT,
+  TOP_PRICE,
 } from '@/game/farm/catalog';
 import { COSTS, INCOME, NO_NEWS, type FarmState } from '@/game/farm/engine';
 import type { TimedAction } from '@/game/farm/sync';
@@ -31,6 +33,7 @@ const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'C
 
 export const actionSchema = z.discriminatedUnion('type', [
   bare('TICK'),
+  z.object({ type: z.literal('PICK_FIELD'), at, field: z.enum(FARM_DOMAINS) }),
   bare('REFRESH_CANDIDATES'),
   bare('BUY_DESK'),
   bare('BUY_ROOM'),
@@ -81,8 +84,8 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('training'), ...span }),
     ])
     .refine((t) => t.to >= t.from);
-  const lead = { id, kind, domain, price: count };
-  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%.
+  const lead = { id, kind, domain, price: count, back: z.boolean().optional() };
+  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, a hit on top.
   const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number }) =>
     Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor + 10;
   const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, sum])) as Record<
@@ -95,6 +98,9 @@ export function importSchema(now: number) {
     now: time.max(now + 60_000),
     rngState: z.number().int().min(0).max(0xffffffff),
     seq: count,
+    field: domain.optional(),
+    fame: count.optional(),
+    repicked: z.boolean().optional(),
     money: sum.min(0),
     xp: count,
     goods,
@@ -114,7 +120,7 @@ export function importSchema(now: number) {
       )
       .min(1)
       .max(DESKS_PER_ROOM * ROOM.max),
-    leads: z.array(z.object(lead).refine(possible(1.16))).max(50),
+    leads: z.array(z.object(lead).refine(possible(1.16 * TOP_PRICE))).max(50),
     nextLeadAt: time.nullable(),
     projects: z
       .array(
@@ -124,11 +130,11 @@ export function importSchema(now: number) {
           crew: z.array(id).max(5),
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
-        }).refine(possible(1.16)),
+        }).refine(possible(1.16 * TOP_PRICE)),
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time }).refine(possible(1.34)))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,

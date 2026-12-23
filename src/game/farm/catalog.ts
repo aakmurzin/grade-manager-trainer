@@ -38,7 +38,54 @@ export const PROJECTS: Record<ProjectKind, ProjectSpec> = {
 };
 export const PROJECT_KINDS = Object.keys(PROJECTS) as ProjectKind[];
 
-export const FARM_DOMAINS: DomainId[] = ['ecommerce', 'fintech', 'healthtech', 'gaming'];
+export type FarmField = Extract<DomainId, 'ecommerce' | 'fintech' | 'healthtech' | 'gaming'>;
+export const FARM_DOMAINS: FarmField[] = ['ecommerce', 'fintech', 'healthtech', 'gaming'];
+
+export interface FieldSpec {
+  /** Time between leads. The only number here that touches clients from other industries too. */
+  leads: number;
+  /** How often clients pick the longer of two random projects; below zero, the shorter one. */
+  size: number;
+  price: number;
+  time: number;
+  /** Added to the chance to close. */
+  close: number;
+  /** Chance of bugs, and the share of the price each one takes away. */
+  bugs: number;
+  fine: number;
+  /** How long the client takes to pay. */
+  pay: number;
+  /** Chance that a client comes back after a release. That deal always closes. */
+  back: number;
+  /** A release can be a hit or a flop: chance and what happens to the price. */
+  hit?: { chance: number; price: number };
+  flop?: { chance: number; price: number };
+}
+
+/**
+ * What a company specializes in. Each field has its own rhythm but should earn about the same a week
+ * for the same time in the game, or everyone would end up in one of them.
+ */
+export const FIELDS: Record<FarmField, FieldSpec> = {
+  ecommerce: { leads: 0.7, size: -0.25, price: 1.13, time: 0.85, close: 0.05, bugs: 1, fine: 0, pay: 0.3, back: 0 },
+  fintech: { leads: 1, size: 0.12, price: 1.17, time: 1.15, close: -0.15, bugs: 1.3, fine: 0.05, pay: 1, back: 0 },
+  healthtech: { leads: 1, size: 0, price: 1.05, time: 1, close: 0, bugs: 1, fine: 0, pay: 6, back: 0.35 },
+  gaming: {
+    leads: 1, size: 0, price: 1.05, time: 1, close: 0, bugs: 1, fine: 0, pay: 1, back: 0,
+    hit: { chance: 0.15, price: 1.8 },
+    flop: { chance: 0.2, price: 0.5 },
+  },
+};
+/** Share of clients and candidates from the company's own field. */
+export const OWN_FIELD = 0.6;
+/** Changing your mind is free once, below this level. */
+export const REPICK_LEVEL = 5;
+/** Experience from projects in the own field needed for each star, and what a star adds to the price there. */
+export const STARS = [0, 80, 800, 5_000, 20_000];
+export const STAR_PRICE = 0.05;
+/** The most a project can cost compared with PROJECTS, before a marketer or a hit. */
+export const TOP_PRICE = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].price)) * (1 + STAR_PRICE * (STARS.length - 1));
+export const TOP_HIT = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].hit?.price ?? 1));
 
 /** Per tier: how long work takes, chance to close a deal, chance of bugs, share of the price they keep. */
 export const TIER: Record<

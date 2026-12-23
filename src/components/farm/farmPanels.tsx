@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { Stars } from '@/components/farm/FieldDialog';
 import { duration } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
-import { fieldLabel, money, roleLabel } from '@/components/play/format';
+import { money, roleLabel } from '@/components/play/format';
 import type { RoleId } from '@/game';
 import {
   COFFEE,
@@ -37,6 +38,7 @@ import {
   projectMs,
   roomOffer,
   salesFor,
+  starsOf,
   trainingFor,
   type FarmAction,
   type FarmState,
@@ -60,7 +62,7 @@ function useFarmText() {
 }
 
 /* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
-function Head({ lead, value }: { lead: Pick<Lead, 'kind' | 'domain'>; value: string }) {
+function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean }) {
   const { t, crew } = useFarmText();
   return (
     <div className="card-head">
@@ -68,8 +70,10 @@ function Head({ lead, value }: { lead: Pick<Lead, 'kind' | 'domain'>; value: str
       <div>
         <strong>{t(`farm.projects.${lead.kind}`)}</strong>
         <span className="meta">
-          {fieldLabel(lead.domain)} · {crew(PROJECTS[lead.kind].crew)}
+          {own && <span className="own">★ </span>}
+          {t(`farm.field.names.${lead.domain}`)} · {crew(PROJECTS[lead.kind].crew)}
         </span>
+        {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
       </div>
       <span className="money">{value}</span>
     </div>
@@ -115,11 +119,18 @@ function GoodsLine({ goods, have }: { goods: Goods; have?: Goods }) {
   );
 }
 
-export function LeadsPanel({ state, now, act }: PanelProps) {
+export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField: () => void }) {
   const { t, fmt, time } = useFarmText();
   const cap = leadCap(state);
   return (
     <>
+      {state.field && (
+        <button type="button" className="field-line" onClick={onField}>
+          <b>{t(`farm.field.names.${state.field}`)}</b>
+          <Stars count={starsOf(state)} />
+          <span aria-hidden>?</span>
+        </button>
+      )}
       <p className="hint">
         {state.nextLeadAt == null
           ? t('farm.leads.full', { cap })
@@ -136,7 +147,7 @@ export function LeadsPanel({ state, now, act }: PanelProps) {
           const task = seller?.task?.kind === 'deal' ? seller.task : null;
           return (
             <div key={lead.id} className="card">
-              <Head lead={lead} value={fmt(lead.price)} />
+              <Head lead={lead} value={fmt(lead.price)} own={lead.domain === state.field} />
               {seller && task ? (
                 <>
                   <span className="meta">
@@ -207,6 +218,7 @@ export function ProjectsPanel({
               <img className="px project-icon" src={pxUrl(`ui/project_${i.kind}`)} alt="" />
               <div>
                 <strong>{t(`farm.projects.${i.kind}`)}</strong>
+                {i.luck && <span className={`fit ${i.luck}`}>{t(`farm.work.${i.luck}`)}</span>}
                 <span className="meta">
                   {i.dueAt <= now
                     ? t('farm.work.paid')
@@ -230,7 +242,7 @@ export function ProjectsPanel({
         const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
         return (
           <div key={p.id} className="card">
-            <Head lead={p} value={fmt(p.price)} />
+            <Head lead={p} value={fmt(p.price)} own={p.domain === state.field} />
             {p.status === 'doing' && task && (
               <>
                 <span className="meta">
@@ -355,7 +367,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
           </strong>
           <span className="meta">
             <TierTag tier={p.tier} />{' '}
-            {helper ? t(`farm.support.${p.role}`) : fieldLabel(p.domain)}
+            {helper ? t(`farm.support.${p.role}`) : t(`farm.field.names.${p.domain}`)}
             <br />
             <PayShare p={p} />
             <br />
@@ -469,7 +481,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
                       </strong>
                       <span className="meta">
                         <TierTag tier={c.tier} />{' '}
-                        {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : fieldLabel(c.domain)}
+                        {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : t(`farm.field.names.${c.domain}`)}
                         <br />
                         <PayShare p={c} />
                       </span>

@@ -11,6 +11,7 @@ import {
   DESKS_PER_ROOM,
   ENERGY,
   FARM_DOMAINS,
+  FIELDS,
   GOALS,
   HIRE_COST,
   HOUR,
@@ -20,11 +21,15 @@ import {
   MATCH_BUGS_FACTOR,
   MATCH_CLOSE_BONUS,
   ORDERS,
+  OWN_FIELD,
   PROJECTS,
   RATED_PER_DAY,
   PROJECT_KINDS,
+  REPICK_LEVEL,
   ROLE_LEVEL,
   ROOM,
+  STARS,
+  STAR_PRICE,
   START_MONEY,
   SUPPORT,
   SUPPORT_PAY,
@@ -37,6 +42,7 @@ import {
   xpFor,
   type ClientId,
   type DecorKind,
+  type FarmField,
   type Goods,
   type GoalMetric,
   type ProjectKind,
@@ -77,6 +83,8 @@ export interface Lead {
   kind: ProjectKind;
   domain: DomainId;
   price: number;
+  /** A client who liked the last project: the deal closes for sure. */
+  back?: boolean;
 }
 
 export interface Project extends Lead {
@@ -95,6 +103,8 @@ export interface Invoice {
   price?: number;
   amount: number;
   dueAt: number;
+  /** A game that took off or failed. */
+  luck?: 'hit' | 'flop';
 }
 
 export type Order = { id: string; client: ClientId; need: Goods; money: number; xp: number };
@@ -132,6 +142,12 @@ export interface FarmState {
   now: number;
   rngState: number;
   seq: number;
+  /** What the company specializes in. Missing until the player picks; then nothing below applies. */
+  field?: FarmField;
+  /** Experience from projects in this field, see STARS. */
+  fame?: number;
+  /** The free change of mind is used up. */
+  repicked?: boolean;
   money: number;
   xp: number;
   goods: Goods;
@@ -171,6 +187,15 @@ export function levelOf(s: Pick<FarmState, 'xp'>): number {
   return level;
 }
 
+/** The rules of the company's own field; null for clients from any other. */
+export const ownField = (s: FarmState, x: { domain: DomainId }) =>
+  s.field && s.field === x.domain ? FIELDS[s.field] : null;
+
+/** Reputation in the own field, 1 to 5. */
+export const starsOf = (s: FarmState) => STARS.filter((from) => (s.fame ?? 0) >= from).length;
+
+export const canPickField = (s: FarmState) => !s.field || (!s.repicked && levelOf(s) < REPICK_LEVEL);
+
 export const comfortOf = (s: FarmState) => s.decor.reduce((n, d) => n + DECOR[d.kind].comfort, 0);
 export const deskCount = (s: FarmState) => s.rooms.reduce((n, r) => n + r.desks, 0);
 
@@ -202,7 +227,12 @@ const timeFactor = (s: FarmState, p: Staff, now: number) =>
   TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1);
 
 export const closeChance = (s: FarmState, p: Person, lead: Lead) =>
-  s.stats.won < LUCKY_START ? 1 : Math.min(1, TIER[p.tier].close + (p.domain === lead.domain ? MATCH_CLOSE_BONUS : 0));
+  s.stats.won < LUCKY_START || lead.back
+    ? 1
+    : Math.min(
+        1,
+        TIER[p.tier].close + (p.domain === lead.domain ? MATCH_CLOSE_BONUS : 0) + (ownField(s, lead)?.close ?? 0),
+      );
 
 export const dealMs = (s: FarmState, p: Staff, lead: Lead, now: number) =>
   Math.round(clamp(PROJECTS[lead.kind].ms * DEAL.share, DEAL.min, DEAL.max) * timeFactor(s, p, now));
@@ -238,7 +268,10 @@ const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, l
 
 export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: number) =>
   Math.round(
-    PROJECTS[project.kind].ms * mean(crew.map((p) => timeFactor(s, p, now))) * (1 - supportOf(s, 'team_lead')),
+    PROJECTS[project.kind].ms *
+      (ownField(s, project)?.time ?? 1) *
+      mean(crew.map((p) => timeFactor(s, p, now))) *
+      (1 - supportOf(s, 'team_lead')),
   );
 
 /** Share of a project this person is paid. In a bigger crew the makers split theirs. */
@@ -434,7 +467,13 @@ function addXp(s: FarmState, xp: number) {
   for (let l = before + 1; l <= after; l++) earn(s, 'bonus', levelReward(l));
 }
 
-const leadEvery = (s: FarmState) => LEADS.every * (1 - supportOf(s, 'lead_gen'));
+const leadEvery = (s: FarmState) =>
+  LEADS.every * (1 - supportOf(s, 'lead_gen')) * (s.field ? FIELDS[s.field].leads : 1);
+
+function pickDomain(s: FarmState): DomainId {
+  if (s.field && rngFloat(s) < OWN_FIELD) return s.field;
+  return rngPick(s, FARM_DOMAINS.filter((d) => d !== s.field));
+}
 
 function makeLead(s: FarmState, kind?: ProjectKind): Lead {
   const level = levelOf(s);
@@ -443,9 +482,39 @@ function makeLead(s: FarmState, kind?: ProjectKind): Lead {
   // Clients mostly ask for what the team can do; a stray one hints whom to hire next.
   const doable = open.filter((k) => PROJECTS[k].crew.every((r) => makers.has(r)));
   const pool = doable.length && rngFloat(s) < 0.85 ? doable : open;
-  const k = kind ?? rngPick(s, pool);
-  const price = Math.round((PROJECTS[k].price * rngInt(s, 88, 116)) / 1000) * 10;
-  return { id: nextId(s, 'l'), kind: k, domain: rngPick(s, FARM_DOMAINS), price };
+  let k = kind ?? rngPick(s, pool);
+  const roll = rngInt(s, 88, 116);
+  const domain = pickDomain(s);
+  const own = ownField(s, { domain });
+  if (own?.size && !kind && rngFloat(s) < Math.abs(own.size)) {
+    const other = rngPick(s, pool);
+    if ((PROJECTS[other].ms - PROJECTS[k].ms) * own.size > 0) k = other;
+  }
+  return { id: nextId(s, 'l'), kind: k, domain, price: priceOf(s, k, domain, roll) };
+}
+
+function priceOf(s: FarmState, kind: ProjectKind, domain: DomainId, roll: number) {
+  const own = ownField(s, { domain });
+  const factor = own ? own.price * (1 + STAR_PRICE * (starsOf(s) - 1)) : 1;
+  return Math.round((PROJECTS[kind].price * factor * roll) / 1000) * 10;
+}
+
+/** After a release: the client may come back with the same kind of work. */
+function comeBack(s: FarmState, project: Project) {
+  const own = ownField(s, project);
+  if (!own?.back || rngFloat(s) >= own.back || s.leads.length >= leadCap(s)) return;
+  const { kind, domain } = project;
+  s.leads.unshift({ id: nextId(s, 'l'), kind, domain, price: priceOf(s, kind, domain, rngInt(s, 88, 116)), back: true });
+  if (s.leads.length >= leadCap(s)) s.nextLeadAt = null;
+  note(s, 'back');
+}
+
+function luckOf(s: FarmState, project: Project): Invoice['luck'] {
+  const own = ownField(s, project);
+  if (!own?.hit || !own.flop) return undefined;
+  const roll = rngFloat(s);
+  if (roll < own.hit.chance) return 'hit';
+  return roll < own.hit.chance + own.flop.chance ? 'flop' : undefined;
 }
 
 function takeLead(s: FarmState, id: string): Lead | undefined {
@@ -469,7 +538,7 @@ function makeCandidates(s: FarmState): Person[] {
     const fresh = NAMES.filter((n) => !used.has(n));
     const name = rngPick(s, fresh.length ? fresh : NAMES);
     used.add(name);
-    return { id: nextId(s, 'p'), name, role, tier, domain: rngPick(s, FARM_DOMAINS) };
+    return { id: nextId(s, 'p'), name, role, tier, domain: pickDomain(s) };
   });
 }
 
@@ -502,7 +571,11 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     s.news.done += 1;
     const crew = s.staff.filter((x) => project.crew.includes(x.id));
     const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain ? MATCH_BUGS_FACTOR : 1)));
-    if (s.stats.released >= LUCKY_START && rngFloat(s) < risk) project.bugs = rngInt(s, 1, 3);
+    const own = ownField(s, project);
+    if (s.stats.released >= LUCKY_START && rngFloat(s) < risk * (own?.bugs ?? 1)) {
+      project.bugs = rngInt(s, 1, 3);
+      if (own?.fine) project.price = Math.round(project.price * (1 - own.fine * project.bugs));
+    }
     return;
   }
   const open = s.leads.find((l) => l.id === task.leadId);
@@ -569,6 +642,7 @@ function replay(s: FarmState, now: number) {
 
 export type FarmAction =
   | { type: 'TICK' }
+  | { type: 'PICK_FIELD'; field: FarmField }
   | { type: 'SELL'; leadId: string }
   | { type: 'DECLINE_LEAD'; leadId: string }
   | { type: 'START'; projectId: string }
@@ -617,6 +691,18 @@ function apply(s: FarmState, a: FarmAction): void {
   switch (a.type) {
     case 'TICK':
       return;
+    case 'PICK_FIELD': {
+      if (!canPickField(s) || s.field === a.field) return;
+      if (s.field) s.repicked = true;
+      s.field = a.field;
+      s.fame = 0;
+      // Nothing has happened yet: the founders and the first clients are from this field too.
+      if (!s.stats.won && !s.staff.some((p) => p.task)) {
+        for (const p of s.staff) p.domain = a.field;
+        for (const l of s.leads) l.domain = a.field;
+      }
+      return;
+    }
     case 'SELL': {
       const lead = s.leads.find((l) => l.id === a.leadId);
       const p = lead && salesFor(s, lead, now)[0];
@@ -651,7 +737,9 @@ function apply(s: FarmState, a: FarmAction): void {
       const project = s.projects.find((p) => p.id === a.projectId && p.status === 'done');
       if (!project || project.bugs > 0) return;
       const spec = PROJECTS[project.kind];
-      const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant'));
+      const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant')) * (ownField(s, project)?.pay ?? 1);
+      const luck = luckOf(s, project);
+      const factor = luck ? ownField(s, project)![luck]!.price : 1;
       s.projects = s.projects.filter((p) => p !== project);
       s.goods.design += spec.gives.design;
       s.goods.code += spec.gives.code;
@@ -659,11 +747,19 @@ function apply(s: FarmState, a: FarmAction): void {
         id: nextId(s, 'i'),
         staffId: project.crew[0]!,
         kind: project.kind,
-        ...payoutOf(s, project),
+        ...payoutOf(s, { ...project, price: project.price * factor }),
         dueAt: now + Math.round(wait),
+        ...(luck && { luck }),
       });
+      if (luck) note(s, luck);
       s.stats.released += 1;
       if (project.kind === 'app') s.stats.apps += 1;
+      if (ownField(s, project)) {
+        const before = starsOf(s);
+        s.fame = (s.fame ?? 0) + spec.xp;
+        if (starsOf(s) > before) note(s, 'star', { stars: starsOf(s) });
+      }
+      comeBack(s, project);
       addXp(s, spec.xp);
       return;
     }
