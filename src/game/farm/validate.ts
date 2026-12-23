@@ -1,11 +1,13 @@
 import { COMPANY_NAME, cleanName } from '@/game/farm/rating';
 import { z } from 'zod';
 import {
+  BILLS,
   CANDIDATES,
   CLIENTS,
   DECOR_KINDS,
   DESKS_PER_ROOM,
   FARM_DOMAINS,
+  FOOD,
   ORDERS,
   PROJECTS,
   RATED_PER_DAY,
@@ -13,7 +15,9 @@ import {
   ROLE_LEVEL,
   ROOM,
   TIER,
+  TOOLS,
   TOP_HIT,
+  TOP_PERKS,
   TOP_PRICE,
 } from '@/game/farm/catalog';
 import { COSTS, INCOME, NO_NEWS, type FarmState } from '@/game/farm/engine';
@@ -33,6 +37,7 @@ const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'C
 
 export const actionSchema = z.discriminatedUnion('type', [
   bare('TICK'),
+  z.object({ type: z.literal('SET_PERK'), at, perk: z.enum(['food', 'tools']), value: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal('PICK_FIELD'), at, field: z.enum(FARM_DOMAINS) }),
   bare('REFRESH_CANDIDATES'),
   bare('BUY_DESK'),
@@ -66,6 +71,7 @@ const sum = z.number().finite().min(-1e10).max(1e10);
  */
 export function importSchema(now: number) {
   const time = z.number().min(now - 800 * DAY).max(now + 60 * DAY);
+  const owed = z.number().min(0).max(1e8);
   const goods = z.object({ design: count, code: count });
   const kind = z.enum(PROJECT_KINDS);
   const domain = z.enum(FARM_DOMAINS);
@@ -85,13 +91,15 @@ export function importSchema(now: number) {
     ])
     .refine((t) => t.to >= t.from);
   const lead = { id, kind, domain, price: count, back: z.boolean().optional() };
-  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, a hit on top.
+  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top.
   const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number }) =>
     Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor + 10;
-  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, sum])) as Record<
+  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
   >;
+
+  const bills = z.object({ rent: owed, utilities: owed, food: owed, tools: owed });
 
   return z.object({
     v: z.literal(1),
@@ -99,6 +107,20 @@ export function importSchema(now: number) {
     rngState: z.number().int().min(0).max(0xffffffff),
     seq: count,
     field: domain.optional(),
+    billing: z
+      .object({
+        // A bill far away would mean no costs at all.
+        billAt: time.max(now + 2 * DAY),
+        billFrom: time.max(now + 60_000),
+        activeAt: time.max(now + 60_000),
+        sums: bills,
+        owed: bills,
+        food: z.number().int().min(0).max(FOOD.length - 1),
+        tools: z.number().int().min(0).max(TOOLS.length - 1),
+        foodTo: at.max(now + 2 * DAY),
+        toolsTo: at.max(now + 2 * DAY),
+      })
+      .optional(),
     fame: count.optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),
@@ -134,7 +156,7 @@ export function importSchema(now: number) {
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT)))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,

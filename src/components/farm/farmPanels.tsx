@@ -7,13 +7,18 @@ import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
 import type { RoleId } from '@/game';
 import {
+  BILLS,
+  BILL_LEVEL,
   COFFEE,
   DEAL,
   DECOR,
   DECOR_KINDS,
   ENERGY,
+  FOOD,
   PROJECTS,
   SUPPORT,
+  TOOLS,
+  officeTier,
   type DecorKind,
   type Goods,
 } from '@/game/farm/catalog';
@@ -23,8 +28,10 @@ import {
   closeChance,
   comfortOf,
   crewFor,
+  dailyCosts,
   dealMs,
   dealOf,
+  debtOf,
   deskCount,
   deskOffer,
   energyOf,
@@ -32,9 +39,13 @@ import {
   heldBy,
   hireCost,
   isFree,
+  isMaker,
   leadCap,
+  levelOf,
+  nextBill,
   payShare,
   payoutOf,
+  perkLock,
   projectMs,
   roomOffer,
   salesFor,
@@ -513,8 +524,92 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
   );
 }
 
+/** Running costs: what a day costs, the next bill and what the player chooses to pay for. */
+function CostsCard({ state, now, act }: PanelProps) {
+  const { t, fmt, time } = useFarmText();
+  const level = levelOf(state);
+  const billing = state.billing;
+  if (!billing || level < BILL_LEVEL.rent) return null;
+  const tier = officeTier(level) - 1;
+  const daily = dailyCosts(state);
+  const total = (sums: typeof daily) => BILLS.reduce((n, k) => n + sums[k], 0);
+  const debt = debtOf(state);
+  const heads = { food: state.staff.length, tools: state.staff.filter((p) => isMaker(p.role)).length };
+  return (
+    <>
+      <h3>{t('farm.costs.title')}</h3>
+      <div className="card costs">
+        {debt > 0 && (
+          <p className="debt" role="status">
+            {t('farm.costs.debt', { amount: fmt(debt) })}
+          </p>
+        )}
+        <dl>
+          {BILLS.filter((k) => level >= BILL_LEVEL[k]).map((k) => (
+            <div key={k}>
+              <dt>{t(`farm.pnl.${k}`)}</dt>
+              <dd>{fmt(Math.round(daily[k]))}</dd>
+            </div>
+          ))}
+          <div className="total">
+            <dt>{t('farm.costs.day')}</dt>
+            <dd>{fmt(Math.round(total(daily)))}</dd>
+          </div>
+        </dl>
+        <p className="meta">
+          {t('farm.costs.next', { time: time(billing.billAt - now), amount: fmt(Math.round(total(nextBill(state, now)))) })}
+        </p>
+        {(['food', 'tools'] as const)
+          .filter((perk) => level >= BILL_LEVEL[perk])
+          .map((perk) => {
+            const locked = perkLock(state, perk) > now;
+            const options = perk === 'food' ? FOOD : TOOLS;
+            return (
+              <div key={perk} className="perk" role="group" aria-label={t(`farm.pnl.${perk}`)}>
+                <b>{t(`farm.pnl.${perk}`)}</b>
+                <div className="row tight">
+                  {options.map((o, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`chip grow${billing[perk] === i ? ' is-active' : ''}`}
+                      aria-pressed={billing[perk] === i}
+                      disabled={i < billing[perk] && locked}
+                      onClick={() => act({ type: 'SET_PERK', perk, value: i })}
+                    >
+                      {t(`farm.costs.${perk}${i}`)}
+                      <small>{fmt(o.cost[tier]! * heads[perk])}</small>
+                    </button>
+                  ))}
+                </div>
+                {options.map(
+                  (o, i) =>
+                    o.price > 0 && (
+                      <span key={i} className="meta">
+                        {t(`farm.costs.${perk}${i}`)}:{' '}
+                        {t(`farm.costs.${perk}Hint`, {
+                          rest: 'rest' in o ? Math.round(o.rest * 100) : 0,
+                          bugs: 'bugs' in o ? Math.round((1 - o.bugs) * 100) : 0,
+                          price: Math.round(o.price * 100),
+                        })}
+                      </span>
+                    ),
+                )}
+                {locked && billing[perk] > 0 && (
+                  <span className="meta">{t('farm.costs.locked', { time: time(perkLock(state, perk) - now) })}</span>
+                )}
+              </div>
+            );
+          })}
+        <p className="meta">{t('farm.costs.pause')}</p>
+      </div>
+    </>
+  );
+}
+
 export function OfficePanel({
   state,
+  now,
   act,
   onPickDecor,
 }: PanelProps & { onPickDecor: (kind: DecorKind) => void }) {
@@ -555,6 +650,7 @@ export function OfficePanel({
           </span>
         </div>
       </div>
+      <CostsCard state={state} now={now} act={act} />
       <h3>{t('build.decor')}</h3>
       <p className="hint">
         {t('farm.decorHint', {

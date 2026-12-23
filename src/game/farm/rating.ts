@@ -1,12 +1,17 @@
-import { LEAGUES } from '@/game/farm/catalog';
+import { BILLS, LEAGUES } from '@/game/farm/catalog';
 import { levelOf, weekOf, type FarmState, type LedgerWeek } from '@/game/farm/engine';
 
 /**
  * Weekly rating points: what the company earned by working. Bonuses are left out because they are
- * one-off, the office because it is an investment: counting it would push down everyone who grows.
+ * one-off, buying desks and furniture because it is an investment: counting it would push down everyone who grows.
  * Of the projects only the best ones of each day count, see RATED_PER_DAY.
  */
-export const pointsOf = (w: LedgerWeek) => (w.counted ?? w.clients - w.team) + w.orders - w.hiring - w.training;
+export const pointsOf = (w: LedgerWeek) => 
+  (w.counted ?? w.clients - w.team) +
+  w.orders -
+  w.hiring -
+  w.training -
+  BILLS.reduce((n, k) => n + (w[k] ?? 0), 0);
 
 /** 1 for the smallest companies. */
 export const leagueOf = (level: number) => LEAGUES.filter((from) => level >= from).length;
