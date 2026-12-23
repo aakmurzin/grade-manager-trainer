@@ -36,10 +36,34 @@ export async function GET() {
     companyName: user.companyName,
     managerLevel: user.managerLevel,
     gradeLinked: Boolean(user.gradeUserId),
+    hasPassword: Boolean(user.passwordHash),
+    marketing: Boolean(user.marketingConsentAt),
+    marketingAsked: Boolean(user.marketingAskedAt),
   });
 }
 
-/** Deletes the account and everything it holds. Asks for the password: an open laptop is not consent. */
+/** Turns marketing emails on or off. */
+export async function PATCH(req: Request) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasDatabase()) return NextResponse.json({ error: 'Accounts are not available right now.' }, { status: 503 });
+  const body = (await readJson(req, 1_000)) as { marketing?: unknown } | null;
+  if (typeof body?.marketing !== 'boolean') return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+  const now = new Date();
+  const [row] = await getDb()
+    .update(trainerUsers)
+    .set({ marketingConsentAt: body.marketing ? now : null, marketingAskedAt: now })
+    .where(eq(trainerUsers.id, userId))
+    .returning({ id: trainerUsers.id });
+  if (!row) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  return NextResponse.json({ marketing: body.marketing });
+}
+
+/**
+ * Deletes the account and everything it holds. An open laptop is not consent, so it asks for the
+ * password, or for the email to be typed when the account signs in with Google and has none.
+ */
 export async function DELETE(req: Request) {
   const session = await auth();
   const userId = session?.user?.id;
@@ -49,15 +73,18 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
   }
 
-  const body = (await readJson(req, 1_000)) as { password?: unknown } | null;
+  const body = (await readJson(req, 1_000)) as { password?: unknown; email?: unknown } | null;
   const db = getDb();
   const [user] = await db
-    .select({ passwordHash: trainerUsers.passwordHash })
+    .select({ passwordHash: trainerUsers.passwordHash, email: trainerUsers.email })
     .from(trainerUsers)
     .where(eq(trainerUsers.id, userId))
     .limit(1);
-  if (typeof body?.password !== 'string' || !user?.passwordHash || !(await compare(body.password, user.passwordHash))) {
-    return NextResponse.json({ error: 'Wrong password' }, { status: 403 });
+  const confirmed = user?.passwordHash
+    ? typeof body?.password === 'string' && (await compare(body.password, user.passwordHash))
+    : !!user && typeof body?.email === 'string' && body.email.trim().toLowerCase() === user.email;
+  if (!confirmed) {
+    return NextResponse.json({ error: 'Wrong password or email' }, { status: 403 });
   }
 
   const own = db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId));

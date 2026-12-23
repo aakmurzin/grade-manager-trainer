@@ -15,6 +15,7 @@ import {
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
+import { NewsDialog } from '@/components/farm/NewsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
@@ -126,6 +127,22 @@ export function FarmShell({
   useEffect(() => setBig(!!dealId), [dealId]);
   const [dressing, setDressing] = useState(false);
   const [hoodies, setHoodies] = useState(false);
+  /** The address to ask about marketing emails for; null when there is nothing to ask. */
+  const [askNews, setAskNews] = useState<string | null>(null);
+  const weekDone = account && !!state.wardrobe?.includes('grade');
+  useEffect(() => {
+    if (!weekDone) return;
+    let stale = false;
+    fetch('/api/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me: { email: string; marketing?: boolean; marketingAsked?: boolean } | null) => {
+        if (!stale && me?.marketing === false && me.marketingAsked === false) setAskNews(me.email);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [weekDone]);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -561,6 +578,8 @@ export function FarmShell({
             act({ type: 'CLAIM_DAY', offset: utcOffset() });
           }}
         />
+      ) : askNews && !placing ? (
+        <NewsDialog email={askNews} onClose={() => setAskNews(null)} />
       ) : (
         help && (
           <div className="overlay" role="dialog" aria-modal="true" onClick={() => setHelp(false)}>

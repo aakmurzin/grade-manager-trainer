@@ -13,6 +13,7 @@ const bodySchema = z.object({
   email: z.string().trim().toLowerCase().max(254).email(),
   // bcrypt ignores everything past 72 bytes.
   password: z.string().min(8).refine((p) => Buffer.byteLength(p) <= 72),
+  marketing: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -38,7 +39,13 @@ export async function POST(req: Request) {
   try {
     [user] = await db
       .insert(trainerUsers)
-      .values({ email, passwordHash, companyName: parsed.data.company, managerLevel: 'trainee' })
+      .values({
+        email,
+        passwordHash,
+        companyName: parsed.data.company,
+        managerLevel: 'trainee',
+        marketingConsentAt: parsed.data.marketing ? new Date() : null,
+      })
       .onConflictDoNothing({ target: trainerUsers.email })
       .returning({ id: trainerUsers.id, email: trainerUsers.email });
   } catch (err) {

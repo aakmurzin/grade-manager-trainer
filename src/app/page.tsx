@@ -53,6 +53,8 @@ export default function HomePage() {
       <footer className="title-foot">
         <Link href="/history">{t('home.history')}</Link>
         <Link href="/profile">{t('home.profile')}</Link>
+        <Link href="/privacy">{t('legal.privacy')}</Link>
+        <Link href="/terms">{t('legal.terms')}</Link>
         <a href={gradeUrl('trainer', 'title')} target="_blank" rel="noopener">
           grade.app
         </a>

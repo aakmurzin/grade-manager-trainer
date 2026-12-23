@@ -492,6 +492,13 @@ export const UI_ES: UiMessages = {
       owed: 'Por cobrar: {amount}. Cuenta cuando lo cobres.',
       partial: 'Tu empresa es anterior a este informe: el dinero que se movió antes no está incluido.',
     },
+    news: {
+      title: '¿Quieres saber qué viene?',
+      body: 'Podemos escribirte sobre nuevos edificios, eventos y regalos del juego, y sobre productos de Grade. Puedes darte de baja en cualquier momento, en tu perfil o desde cualquier correo.',
+      where: 'Los correos llegarán a {email}',
+      yes: 'Sí, escríbanme',
+      no: 'No, gracias',
+    },
     account: {
       loadFailed: 'No pudimos abrir tu partida guardada. Revisa tu conexión e inténtalo de nuevo.',
       retry: 'Intentar de nuevo',
@@ -835,7 +842,18 @@ export const UI_ES: UiMessages = {
     fired:
       'Despediste a {name} (−${total}: sueldo proporcional ${prorata} + indemnización ${severance})',
   },
+  legal: {
+    privacy: 'Privacidad',
+    terms: 'Términos',
+    updated: 'Actualizado:',
+  },
   auth: {
+    marketing: 'Escríbanme sobre nuevos edificios, eventos y regalos del juego, y sobre productos de Grade. Puedo darme de baja en cualquier momento.',
+    agree: 'Al continuar, aceptas:',
+    google: 'Continuar con Google',
+    or: 'o con correo',
+    googleFailed: 'No se pudo entrar con Google. Inténtalo de nuevo.',
+    googleOnly: 'Si antes entraste con Google, usa ese botón.',
     company: 'NOMBRE DE LA EMPRESA',
     logIn: 'INICIAR SESIÓN',
     signUp: 'CREAR CUENTA',
@@ -861,6 +879,8 @@ export const UI_ES: UiMessages = {
     },
   },
   profile: {
+    deleteHintEmail: 'Tu cuenta, tu empresa del juego libre y tus resultados del simulador se borrarán para siempre. Escribe tu correo para confirmar.',
+    wrongEmail: 'Ese no es el correo de esta cuenta.',
     title: 'PERFIL',
     managerLevel: 'NIVEL DE GERENTE',
     email: 'CORREO',

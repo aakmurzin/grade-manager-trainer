@@ -16,6 +16,8 @@ export default function ProfilePage() {
     email?: string;
     companyName?: string | null;
     managerLevel?: string;
+    hasPassword?: boolean;
+    marketing?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function ProfilePage() {
         <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
           {me?.email ?? auth?.user?.email ?? '—'}
         </div>
+        {me?.marketing != null && <Marketing initial={me.marketing} />}
         {status === 'authenticated' ? (
           <button
             type="button"
@@ -73,12 +76,49 @@ export default function ProfilePage() {
         )}
         <GradeLink game="trainer" place="profile" compact />
       </div>
-      {status === 'authenticated' && <DeleteAccount userId={auth?.user?.id} />}
+      {status === 'authenticated' && <DeleteAccount userId={auth?.user?.id} hasPassword={me?.hasPassword ?? true} />}
+      <p className="auth-links">
+        <Link href="/privacy">{t('legal.privacy')}</Link>
+        <Link href="/terms">{t('legal.terms')}</Link>
+      </p>
     </main>
   );
 }
 
-function DeleteAccount({ userId }: { userId: string | undefined }) {
+function Marketing({ initial }: { initial: boolean }) {
+  const { t } = useLocale();
+  const [on, setOn] = useState(initial);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function change(marketing: boolean) {
+    setPending(true);
+    const res = await fetch('/api/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ marketing }),
+    }).catch(() => null);
+    setPending(false);
+    setFailed(!res?.ok);
+    if (res?.ok) setOn(marketing);
+  }
+
+  return (
+    <>
+      <label className="consent">
+        <input type="checkbox" checked={on} disabled={pending} onChange={(e) => void change(e.target.checked)} />
+        <span>{t('auth.marketing')}</span>
+      </label>
+      {failed && (
+        <p role="alert" style={{ color: 'var(--red)', fontSize: 14, margin: 0 }}>
+          {t('auth.errors.network')}
+        </p>
+      )}
+    </>
+  );
+}
+
+function DeleteAccount({ userId, hasPassword }: { userId: string | undefined; hasPassword: boolean }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,13 +126,13 @@ function DeleteAccount({ userId }: { userId: string | undefined }) {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const password = String(new FormData(e.currentTarget).get('password') ?? '');
+    const proof = String(new FormData(e.currentTarget).get('proof') ?? '');
     setPending(true);
     setError(null);
     const res = await fetch('/api/me', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(hasPassword ? { password: proof } : { email: proof }),
     }).catch(() => null);
     if (res?.ok) {
       if (userId) localStorage.removeItem(accountKey(userId));
@@ -101,7 +141,7 @@ function DeleteAccount({ userId }: { userId: string | undefined }) {
     }
     setPending(false);
     setError(
-      res?.status === 403 ? 'profile.wrongPassword' : res?.status === 429 ? 'auth.errors.tooMany' : 'auth.errors.network',
+      res?.status === 403 ? (hasPassword ? 'profile.wrongPassword' : 'profile.wrongEmail') : res?.status === 429 ? 'auth.errors.tooMany' : 'auth.errors.network',
     );
   }
 
@@ -118,10 +158,16 @@ function DeleteAccount({ userId }: { userId: string | undefined }) {
       style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
       onSubmit={onSubmit}
     >
-      <p style={{ margin: 0, lineHeight: 1.5 }}>{t('profile.deleteHint')}</p>
+      <p style={{ margin: 0, lineHeight: 1.5 }}>{t(hasPassword ? 'profile.deleteHint' : 'profile.deleteHintEmail')}</p>
       <label>
-        <span className="label">{t('auth.password')}</span>
-        <input className="input" type="password" name="password" required autoComplete="current-password" />
+        <span className="label">{t(hasPassword ? 'auth.password' : 'auth.email')}</span>
+        <input
+          className="input"
+          type={hasPassword ? 'password' : 'email'}
+          name="proof"
+          required
+          autoComplete={hasPassword ? 'current-password' : 'off'}
+        />
       </label>
       {error && (
         <p role="alert" style={{ color: 'var(--red)', fontSize: 14, margin: 0 }}>
