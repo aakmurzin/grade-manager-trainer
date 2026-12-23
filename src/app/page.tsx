@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { gradeUrl } from '@/components/GradeLink';
 import { LocaleSelect } from '@/components/LocaleSelect';
 import { useLocale } from '@/i18n/LocaleProvider';
@@ -16,6 +17,8 @@ const MODES = [
 
 export default function HomePage() {
   const { t } = useLocale();
+  const { status } = useSession();
+  const signedIn = status === 'authenticated';
 
   return (
     <main className="title-screen">
@@ -23,8 +26,8 @@ export default function HomePage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/assets/ui/grade_logo_sm.png?v=2" alt={t('home.brand')} width={60} height={60} />
         <LocaleSelect variant="bare" />
-        <Link className="btn-ghost" href="/login">
-          {t('home.logIn')}
+        <Link className="btn-ghost" href={signedIn ? '/profile' : '/login'}>
+          {t(signedIn ? 'home.profile' : 'home.logIn')}
         </Link>
       </header>
       <div className="title-copy">

@@ -1,0 +1,46 @@
+import type { FarmState } from '@/game/farm/engine';
+import type { RemoteSave, TimedAction } from '@/game/farm/sync';
+
+const URL = '/api/farm';
+
+async function call(method: string, body?: unknown, keepalive = false) {
+  const res = await fetch(URL, {
+    method,
+    keepalive,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+    ...(body !== undefined && {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+/** `off`: no account to save to (signed out, or accounts are down for good). Throws when it may work later. */
+export async function fetchSave(): Promise<{ off: true } | { off: false; now: number; save: RemoteSave | null }> {
+  const { status, data } = await call('GET');
+  if (status === 401 || status === 503) return { off: true };
+  if (status !== 200) throw new Error(`Save not loaded: ${status}`);
+  return { off: false, now: data.now, save: data.save };
+}
+
+/**
+ * Puts a company into the account: `state`, or a new one. `replace` names the revision it takes over.
+ * Null when the server finds the company broken.
+ */
+export async function putCompany(state: FarmState | null, replace: number | null) {
+  const { status, data } = await call('POST', { state, replace });
+  if (status === 409 && data.save) return { save: data.save as RemoteSave, taken: true };
+  if (status === 400) return null;
+  if (status !== 200 && status !== 201) throw new Error(`Company not saved: ${status}`);
+  return { save: data.save as RemoteSave, taken: false };
+}
+
+/** Sends what the player did. `state` comes back only when the server got a different result. */
+export async function pushActions(rev: number, actions: TimedAction[], check: string | undefined, keepalive: boolean) {
+  const { status, data } = await call('PUT', { rev, actions, check }, keepalive);
+  if (status === 409 && data.save) return { conflict: data.save as RemoteSave };
+  if (status !== 200) throw new Error(`Actions not saved: ${status}`);
+  return { rev: data.rev as number, state: data.state as FarmState | undefined };
+}

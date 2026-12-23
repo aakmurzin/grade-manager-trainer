@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { signOut, useSession } from 'next-auth/react';
 import { LocaleSelect } from '@/components/LocaleSelect';
 import { BrandLogo } from '@/components/BrandLogo';
+import { GradeLink } from '@/components/GradeLink';
+import { accountKey } from '@/game/farm/save';
 import { useLocale } from '@/i18n/LocaleProvider';
 
 export default function ProfilePage() {
@@ -13,13 +15,12 @@ export default function ProfilePage() {
   const [me, setMe] = useState<{
     email?: string;
     managerLevel?: string;
-    gradeLinked?: boolean;
   } | null>(null);
 
   useEffect(() => {
     if (status !== 'authenticated') return;
     void fetch('/api/me')
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then(setMe)
       .catch(() => setMe(null));
   }, [status]);
@@ -49,12 +50,6 @@ export default function ProfilePage() {
         <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
           {me?.email ?? auth?.user?.email ?? '—'}
         </div>
-        <button type="button" className="btn-ghost" disabled title="Phase 2">
-          {t('profile.linkGrade')}
-        </button>
-        <p style={{ fontSize: 12, color: 'var(--muted2)', marginTop: 8 }}>
-          {t('profile.linkHint')}
-        </p>
         {status === 'authenticated' ? (
           <button
             type="button"
@@ -69,7 +64,69 @@ export default function ProfilePage() {
             <Link href="/login">{t('profile.logIn')}</Link>
           </p>
         )}
+        <GradeLink game="trainer" place="profile" compact />
       </div>
+      {status === 'authenticated' && <DeleteAccount userId={auth?.user?.id} />}
     </main>
+  );
+}
+
+function DeleteAccount({ userId }: { userId: string | undefined }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const password = String(new FormData(e.currentTarget).get('password') ?? '');
+    setPending(true);
+    setError(null);
+    const res = await fetch('/api/me', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    }).catch(() => null);
+    if (res?.ok) {
+      if (userId) localStorage.removeItem(accountKey(userId));
+      await signOut({ callbackUrl: '/' });
+      return;
+    }
+    setPending(false);
+    setError(
+      res?.status === 403 ? 'profile.wrongPassword' : res?.status === 429 ? 'auth.errors.tooMany' : 'auth.errors.network',
+    );
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className="btn-ghost danger" style={{ marginTop: 20 }} onClick={() => setOpen(true)}>
+        {t('profile.delete')}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="panel"
+      style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
+      onSubmit={onSubmit}
+    >
+      <p style={{ margin: 0, lineHeight: 1.5 }}>{t('profile.deleteHint')}</p>
+      <label>
+        <span className="label">{t('auth.password')}</span>
+        <input className="input" type="password" name="password" required autoComplete="current-password" />
+      </label>
+      {error && (
+        <p role="alert" style={{ color: 'var(--red)', fontSize: 14, margin: 0 }}>
+          {t(error)}
+        </p>
+      )}
+      <button type="submit" className="btn-ghost danger" disabled={pending}>
+        {t('profile.deleteForever')}
+      </button>
+      <button type="button" className="btn-ghost" disabled={pending} onClick={() => setOpen(false)}>
+        {t('profile.cancel')}
+      </button>
+    </form>
   );
 }
