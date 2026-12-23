@@ -269,7 +269,7 @@ export const FRAMES = ['idle', 'blink', 'tired', 'walk0', 'walk1', 'walk2', 'wal
 
 /** Team merch is drawn once in key colours; the game swaps them for the picked colour and puts the company's letter in. */
 const KEY = '#fe10ee', LETTER = '#10fe30';
-export const MERCH = { red: '#e8453c', black: '#2b2f4a', violet: '#7a45c9', yellow: '#ffc83d', green: '#2fa390', blue: '#3f7be8' };
+export const MERCH = { grade: '#0351ff', red: '#e8453c', black: '#2b2f4a', violet: '#7a45c9', yellow: '#ffc83d', green: '#2fa390', blue: '#3f7be8' };
 const shades = (c) => { const T = hex(c), all = [T, dark(T, .22), dark(T, .4), lite(T, .22), dark(T, .35)]; return [...all, ...all.map(ink)].map((k) => k.join()); };
 /** Key colours and what each merch colour puts in their place, in the same order. */
 export const MERCH_ATLAS = { keys: shades(KEY), letter: hex(LETTER).join(), letterBox: [5, 5], colors: Object.fromEntries(Object.entries(MERCH).map(([k, c]) => [k, shades(c)])) };

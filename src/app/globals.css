@@ -1889,3 +1889,73 @@ button.field-card:focus-visible {
   gap: 14px;
   margin-top: 20px;
 }
+
+.look small {
+  font-weight: 500;
+}
+
+.look:disabled {
+  cursor: default;
+  background: #efeaf5;
+}
+
+.is-soon {
+  margin-top: 12px;
+}
+
+.is-soon .look,
+.is-soon .look:hover {
+  cursor: default;
+  background: #efeaf5;
+}
+
+/* Daily bonus. */
+.streak p {
+  margin: 14px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.streak-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.streak-days li {
+  padding: 8px 0;
+  font-weight: 800;
+  text-align: center;
+  background: #fff;
+  box-shadow: var(--line);
+}
+
+.streak-days .is-done {
+  color: #fff;
+  background: var(--green-ink);
+}
+
+.streak-days .is-today {
+  background: #ffe39a;
+  box-shadow: var(--frame);
+}
+
+.streak-prize {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.streak .face {
+  height: 96px;
+}
+
+.streak-team {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}

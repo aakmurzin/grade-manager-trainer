@@ -15,6 +15,7 @@ const GLYPHS: Record<string, string> = {
   Ф: '#####/#.#.#/#####/..#../..#..', Ц: '#.#./#.#./#.#./####/...#', Ч: '#.#/#.#/###/..#/..#', Ш: '#.#.#/#.#.#/#.#.#/#.#.#/#####',
   Щ: '#.#.#./#.#.#./#.#.#./######/.....#', Ъ: '##../.#../.###/.#.#/.###', Ы: '#...#/#...#/###.#/#.#.#/###.#', Ь: '#../#../###/#.#/###',
   Э: '###/..#/.##/..#/###', Ю: '#.###/#.#.#/###.#/#.#.#/#.###', Я: '###/#.#/###/.##/#.#',
+  '▲': '..#../.###./.#.#./##.##/#.#.#',
   ' ': '../../../../..', '.': '././././#', '-': '../../##/../..', _: '.../.../.../.../###', "'": '#/#/././.', '&': '.#../#.#./.#../#.#./.#.#',
 };
 const SAME: Record<string, string> = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', Х: 'X', І: 'I', '’': "'", Ł: 'L', Ø: 'O', Æ: 'E', ẞ: 'B' };
@@ -45,6 +46,9 @@ export function fitText(name: string, width: number): string {
   while (letters.length && !fits(letters.join(''))) letters.pop();
   return letters.join('');
 }
+
+/** The Grade logo instead of a letter. */
+export const GRADE_MARK = '▲';
 
 /** The letter on the team's hoodies. */
 export const initialOf = (name: string | undefined) => [...(name ?? '')].find((c) => /[\p{L}\p{N}]/u.test(c) && glyph(c))?.toUpperCase() ?? 'G';

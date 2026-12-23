@@ -15,6 +15,7 @@ import {
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
+import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
@@ -23,6 +24,7 @@ import { useTopInset } from '@/components/play/useTopInset';
 import {
   DECOR,
   HOMES,
+  STREAK,
   levelReward,
   xpFor,
   type DecorKind,
@@ -43,6 +45,7 @@ import {
   isFree,
   levelOf,
   salesFor,
+  streakOf,
   trainingFor,
   type FarmAction,
   type FarmState,
@@ -114,6 +117,7 @@ export function FarmShell({
   const [surprise, setSurprise] = useState(false);
   const [home, setHome] = useState(false);
   const [dressing, setDressing] = useState(false);
+  const [hoodies, setHoodies] = useState(false);
   const [offered, setOffered] = useState(true);
   // localStorage exists only in the browser.
   useEffect(() => setOffered(wasOffered()), []);
@@ -517,16 +521,28 @@ export function FarmShell({
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
-        <LookDialog state={state} act={act} account={account} onClose={() => setDressing(false)} />
+        <LookDialog state={state} now={now} act={act} account={account} onClose={() => setDressing(false)} />
       ) : pnl ? (
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
+      ) : hoodies ? (
+        <HoodiesDialog state={state} onClose={() => setHoodies(false)} />
+      ) : !placing && streakOf(state, now, utcOffset()).ready ? (
+        <StreakDialog
+          state={state}
+          now={now}
+          onClaim={() => {
+            const { next } = streakOf(state, now, utcOffset());
+            if (next === STREAK.length) setHoodies(true);
+            act({ type: 'CLAIM_DAY', offset: utcOffset() });
+          }}
+        />
       ) : (
         help && (
           <div className="overlay" role="dialog" aria-modal="true" onClick={() => setHelp(false)}>
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'pnl', 'energy', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'streak', 'pnl', 'energy', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
