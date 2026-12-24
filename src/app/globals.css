@@ -2579,3 +2579,19 @@ button.field-card:focus-visible {
 .cards:not(:empty) + .cards {
   margin-top: 12px;
 }
+
+.city-top {
+  flex-wrap: wrap;
+}
+
+.city-found .btn-ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  height: auto;
+  padding: 10px 14px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

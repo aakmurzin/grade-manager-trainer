@@ -147,7 +147,12 @@ export function FarmShell({
   const job = state.projects.find((p) => p.id === choice && p.status === 'ready' && !p.load);
   const [dressing, setDressing] = useState(false);
   const [city, setCity] = useState(false);
-  const closeCity = useCallback(() => setCity(false), []);
+  /** The city opens with the search for a player. */
+  const [searching, setSearching] = useState(false);
+  const closeCity = useCallback(() => {
+    setCity(false);
+    setSearching(false);
+  }, []);
   const [hoodies, setHoodies] = useState(false);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
   /** An account made with Google has no company name yet, and without it the company is not in the city or the rating. */
@@ -574,7 +579,7 @@ export function FarmShell({
         </div>
       </aside>
 
-      {city && <CityScreen state={state} account={account} now={now} act={act} desk={desk} onClose={closeCity} />}
+      {city && <CityScreen state={state} account={account} now={now} act={act} desk={desk} search={searching} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -688,6 +693,7 @@ export function FarmShell({
           desk={desk}
           onCity={() => {
             setInviting(false);
+            setSearching(true);
             setCity(true);
           }}
           onClose={() => setInviting(false)}
