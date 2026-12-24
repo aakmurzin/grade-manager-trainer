@@ -6,6 +6,7 @@ import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { HOMES, NEW_YEAR } from '@/game/farm/catalog';
 import { CITY_NEIGHBOURS, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
 import { awardsOf, homeOf, secondOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
+import { isRude } from '@/game/farm/rude';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
       .leftJoin(farmScores, scored)
       .where(and(shown, sql`lower(${trainerUsers.companyName}) = lower(${cleanName(asked.slice(0, 60))})`))
       .limit(1);
-    if (!row) return fail('No such company', 404);
+    if (!row || isRude(row.name!)) return fail('No such company', 404);
     const company = companyOf(row.name!, row.state, row.place, row.league);
     return answer({
       ...company,
@@ -125,7 +126,7 @@ export async function GET(req: Request) {
     .orderBy(asc(farmSaves.createdAt), asc(farmSaves.userId));
 
   return answer({
-    companies: rows.map((r) => companyOf(r.name!, r.state, r.place, r.league)),
-    me: me ? { name: me.name, hidden: !!me.hiddenAt } : null,
+    companies: rows.filter((r) => !isRude(r.name!)).map((r) => companyOf(r.name!, r.state, r.place, r.league)),
+    me: me ? { name: me.name && !isRude(me.name) ? me.name : null, hidden: !!me.hiddenAt } : null,
   });
 }

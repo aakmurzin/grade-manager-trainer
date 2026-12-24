@@ -14,7 +14,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import type { FarmState } from '@/game/farm/engine';
+import type { FarmField, Treat } from '@/game/farm/catalog';
+import type { FarmState, GiftProject } from '@/game/farm/engine';
 
 /** HANDOFF §4 — trainer schema (Neon / Postgres). */
 
@@ -74,6 +75,40 @@ export const farmScores = pgTable(
     primaryKey({ columns: [t.userId, t.week] }),
     index('farm_scores_week_points_idx').on(t.week, t.points),
     index('farm_scores_week_league_points_idx').on(t.week, t.league, t.points),
+  ],
+);
+
+/** What two companies do together: a contract for both, a project one gives to the other, or a present for its team. See lib/coop.ts. */
+export const farmCoop = pgTable(
+  'farm_coop',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kind: text('kind').$type<'joint' | 'gift' | 'treat'>().notNull(),
+    /** Who invites or gives. Stays without a name when the account is deleted. */
+    hostId: uuid('host_id').references(() => trainerUsers.id, { onDelete: 'set null' }),
+    /** Null until somebody opens the link and accepts. */
+    guestId: uuid('guest_id').references(() => trainerUsers.id, { onDelete: 'set null' }),
+    /** Of the invite link. */
+    code: text('code').unique(),
+    /** Set when a contract is accepted: an index in COOP_SIZES and the industry of each half. */
+    size: integer('size'),
+    hostField: text('host_field').$type<FarmField>(),
+    guestField: text('guest_field').$type<FarmField>(),
+    treat: text('treat').$type<Treat>(),
+    project: jsonb('project').$type<GiftProject>(),
+    /** What a gift was in the giver's company, so that none is passed on twice. */
+    source: text('source'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    declinedAt: timestamp('declined_at', { withTimezone: true }),
+    dueAt: timestamp('due_at', { withTimezone: true }),
+    hostDoneAt: timestamp('host_done_at', { withTimezone: true }),
+    guestDoneAt: timestamp('guest_done_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('farm_coop_host_idx').on(t.hostId, t.createdAt),
+    index('farm_coop_guest_idx').on(t.guestId, t.createdAt),
+    uniqueIndex('farm_coop_source_uidx').on(t.hostId, t.source),
   ],
 );
 

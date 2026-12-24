@@ -127,6 +127,8 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
           </span>
         )}
         {lead.big && <span className="fit">{t('farm.big.title')}</span>}
+        {lead.coop && <span className="fit">{t('farm.coop.title')}</span>}
+        {lead.gift && <span className="fit">{t('farm.coop.fromFriend')}</span>}
       </div>
       <span className="money">{value}</span>
     </div>
@@ -312,7 +314,10 @@ export function ProjectsPanel({
   onBig,
   onCrew,
   onPick,
+  onGive,
 }: PanelProps & {
+  /** Asks who gets the project, when there are friends to give it to. */
+  onGive?: (projectId: string) => void;
   onCollect: (invoiceId: string) => void;
   onBig: () => void;
   /** Opens the choice of people for a stage of the big contract. */
@@ -322,9 +327,9 @@ export function ProjectsPanel({
 }) {
   const { t, fmt, time, crew } = useFarmText();
   const clock = workClock(state, now);
-  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big) - Number(!!a.big) || Number(!!b.need) - Number(!!a.need));
+  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big || !!b.coop) - Number(!!a.big || !!a.coop) || Number(!!b.need) - Number(!!a.need));
   const saved = savedForBig(state, now).length > 0;
-  const late = (p: Lead) => !!p.big && now > (state.big?.dueAt ?? Infinity);
+  const late = (p: Lead) => now > ((p.big ? state.big?.dueAt : p.coop ? state.joint?.dueAt : null) ?? Infinity);
   if (!projects.length && !state.invoices.length && !state.big) {
     return <p className="empty">{t('farm.work.empty')}</p>;
   }
@@ -340,6 +345,8 @@ export function ProjectsPanel({
               <div>
                 <strong>{t(`farm.projects.${i.kind}`)}</strong>
                 {i.big && <span className="fit">{t('farm.big.title')}</span>}
+                {i.coop && <span className="fit">{t('farm.coop.title')}</span>}
+                {i.gift && <span className="fit">{t('farm.coop.fromFriend')}</span>}
                 {i.luck && <span className={`fit ${i.luck}`}>{t(`farm.work.${i.luck}`)}</span>}
                 <span className="meta">
                   {i.dueAt <= now
@@ -428,8 +435,8 @@ export function ProjectsPanel({
                 </div>
               )}
               {plan && plan.missing.length > 0 && partnerTakes(state, p, now) && (
-                <button type="button" className="btn-ghost block" onClick={() => act({ type: 'PARTNER', projectId: p.id })}>
-                  {t(ownField(state, p) ? 'farm.partner.fame' : 'farm.partner.give', { sum: fmt(partnerPays(p)) })}
+                <button type="button" className="btn-ghost block" onClick={() => (onGive ? onGive(p.id) : act({ type: 'PARTNER', projectId: p.id }))}>
+                  {onGive ? t('farm.coop.giveOpen', { sum: fmt(partnerPays(p)) }) : t(ownField(state, p) ? 'farm.partner.fame' : 'farm.partner.give', { sum: fmt(partnerPays(p)) })}
                   <span className="meta">{t('farm.partner.left', { n: partnerLeft(state, now) })}</span>
                 </button>
               )}

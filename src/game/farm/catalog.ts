@@ -90,6 +90,39 @@ export const FREE_STARS = 3;
 export const SECOND = { level: 10, people: 3, main: 0.5, own: 0.3 };
 /** A studio next door takes ready projects off your hands: up to `perDay`, for this share of the price. */
 export const PARTNER = { perDay: 3, share: 0.3 };
+/**
+ * A contract for two companies: everyone does a half in their own industry. `pay` compares with ordinary
+ * projects that take as much work, `bonus` comes on top when both halves are ready in time.
+ */
+export const COOP = {
+  level: 5,
+  pay: 1.2,
+  bonus: 0.2,
+  days: 3,
+  /** An unfinished half waits this long after the deadline, then the partner studio takes it. */
+  grace: DAY,
+  /** One contract at a time, and the next one not sooner than this after the last one was accepted. */
+  every: 2 * DAY,
+  inviteDays: 7,
+};
+/** The last one both companies have the level for. */
+export const COOP_SIZES: { level: number; kind: ProjectKind; load: number }[] = [
+  { level: 5, kind: 'bot', load: 3 },
+  { level: 8, kind: 'shop', load: 2 },
+  { level: 12, kind: 'app', load: 2 },
+];
+/** Small presents for the whole team of another company. Everyone there gets the energy or the mood. */
+export const TREATS = {
+  coffee: { cost: 100, energy: 20, mood: 0 },
+  pizza: { cost: 300, energy: 0, mood: 10 },
+  card: { cost: 0, energy: 0, mood: 4 },
+};
+export type Treat = keyof typeof TREATS;
+export const TREAT_KINDS = Object.keys(TREATS) as Treat[];
+/** How many a player can send and enjoy in a day (one a day to the same company), and how long one waits. */
+export const TREAT = { perDay: 3, wait: 3 * DAY };
+/** A project from a friend: their share of the price, and how long it can be taken. */
+export const GIFT = { share: 0.7, wait: DAY };
 /** The most a project can cost compared with PROJECTS, before a marketer or a hit. */
 export const TOP_PRICE = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].price)) * (1 + STAR_PRICE * (STARS.length - 1));
 export const TOP_HIT = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].hit?.price ?? 1));

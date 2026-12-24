@@ -15,6 +15,7 @@ import {
 } from '@/game/farm/sync';
 import { actionSchema, importSchema } from '@/game/farm/validate';
 import { auth } from '@/lib/auth';
+import { confirmed, report } from '@/lib/coop';
 import { readJson } from '@/lib/readJson';
 import { rateLimited } from '@/lib/rateLimit';
 
@@ -155,7 +156,8 @@ export async function PUT(req: Request) {
     return NextResponse.json({ save: save ? { rev: save.rev, state: save.state } : null }, { status: 409 });
   }
   const latest = Date.now() + CLOCK_SLACK;
-  const state = replayAll(save.state, actions.map((a) => ({ ...a, at: Math.min(a.at, latest) })));
+  const known = await confirmed(userId, save.state, actions);
+  const state = replayAll(save.state, known.map((a) => ({ ...a, at: Math.min(a.at, latest) })));
   // Companies saved before the rating existed join from where they are now.
   const start =
     save.rated == null
@@ -166,6 +168,8 @@ export async function PUT(req: Request) {
   if (start.rated) {
     await saveScores(userId, state, save.state.now, { week: start.ratedWeek, points: start.ratedPoints });
   }
+  // The save is what counts; if this fails, the next look at joint work repeats it.
+  await report(userId, state, save.state).catch((err) => console.error('[coop] not reported', err));
   const same = check === undefined || check === fingerprint(state);
   return NextResponse.json({ rev: next, state: same ? undefined : state });
 }

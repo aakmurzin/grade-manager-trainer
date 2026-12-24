@@ -1,4 +1,5 @@
 import type { City, CityOffice } from '@/game/farm/city';
+import type { Coop, CoopError, CoopInvite, CoopRequest } from '@/game/farm/coop';
 import type { FarmState } from '@/game/farm/engine';
 import type { Rating } from '@/game/farm/rating';
 import type { RemoteSave, TimedAction } from '@/game/farm/sync';
@@ -71,4 +72,26 @@ export async function fetchOffice(name: string): Promise<CityOffice | null> {
 export async function nameCompany(name: string): Promise<'ok' | 'taken' | 'invalid' | 'failed'> {
   const { status } = await call('PUT', { name }, false, `${URL}/rating`);
   return status === 200 ? 'ok' : status === 409 ? 'taken' : status === 400 ? 'invalid' : 'failed';
+}
+
+/** Null without a company in the account. */
+export async function fetchCoop(): Promise<Coop | null> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/coop`);
+  if (status === 401 || status === 404) return null;
+  if (status !== 200) throw new Error(`Joint work not loaded: ${status}`);
+  return data as Coop;
+}
+
+/** Who sent the link; null when it does not work any more. */
+export async function fetchInvite(code: string): Promise<CoopInvite | null> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/coop?code=${encodeURIComponent(code)}`);
+  if (status === 404) return null;
+  if (status !== 200) throw new Error(`Invite not loaded: ${status}`);
+  return data as CoopInvite;
+}
+
+export async function sendCoop(request: CoopRequest): Promise<Coop | CoopError> {
+  const { status, data } = await call('POST', request, false, `${URL}/coop`);
+  if (status === 200) return data as Coop;
+  return status === 409 ? (data.error as CoopError) : 'failed';
 }

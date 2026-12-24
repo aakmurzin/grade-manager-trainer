@@ -15,4 +15,6 @@ export const CLOCK_SLACK = 2_000;
 export const replayAll = (state: FarmState, actions: TimedAction[]) => actions.reduce(farmReducer, state);
 
 /** Differs as soon as two replays part ways: every random roll and every new id moves it. */
-export const fingerprint = (s: FarmState) => [s.now, s.rngState, s.seq, s.money, s.xp].join(':');
+export const fingerprint = ({ now, rngState, seq, money, xp, joint }: FarmState) =>
+  // The terms of a contract for two come from the server, so the browser must have the same ones.
+  [now, rngState, seq, money, xp, ...(joint ? [joint.price, joint.dueAt] : [])].join(':');
