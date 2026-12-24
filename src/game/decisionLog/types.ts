@@ -308,3 +308,6 @@ export function createDecisionEntry<T extends DecisionEventType>(
     createdAt: new Date().toISOString(),
   } as Extract<DecisionLogEntry, { eventType: T }>;
 }
+
+/** Weeks of a saved game the server is told about while it is played. */
+export const REACHED_WEEKS = [2, 4, 8, 16, 32] as const;

@@ -15,7 +15,7 @@ import {
 import { CrewDialog } from '@/components/farm/CrewDialog';
 import { MakerDialog, SellerDialog } from '@/components/farm/PickDialog';
 import { NameForm } from '@/components/farm/RatingReport';
-import { CoopCards, CoopDialog, GiveDialog, JoinDialog, TreatCards, useInviteCode } from '@/components/farm/CoopDialog';
+import { CoopCards, CoopDialog, FriendDialog, GiveDialog, JoinDialog, TreatCards, useInviteCode } from '@/components/farm/CoopDialog';
 import { useCoop } from '@/components/farm/useCoop';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
@@ -186,6 +186,7 @@ export function FarmShell({
   const desk = useCoop(account, state, now, act);
   const invited = useInviteCode();
   const [inviting, setInviting] = useState(false);
+  const [befriending, setBefriending] = useState(false);
   /** The project a friend or the studio may take. */
   const [giving, setGiving] = useState<string | null>(null);
   const given = state.projects.find((p) => p.id === giving && p.status === 'ready');
@@ -263,7 +264,7 @@ export function FarmShell({
     const fresh = (x: { id: string }) => !state.gifts?.includes(x.id);
     const over = state.joint && coop.joint?.terms.id === state.joint.id && coop.joint.both != null && (state.joint.released || state.joint.lost);
     badges.projects = (badges.projects ?? 0) + (level >= COOP.level ? coop.incoming.length : 0) + coop.gifts.filter(fresh).length + (over ? 1 : 0);
-    badges.team = (badges.team ?? 0) + (canEnjoy(state, now) ? coop.treats.filter(fresh).length : 0);
+    badges.team = (badges.team ?? 0) + coop.treats.filter((x) => fresh(x) && (x.treat === 'welcome' || canEnjoy(state, now))).length;
   }
   if (deal) badges.projects = (badges.projects ?? 0) + 1;
   // Nobody can work on the move; only payments still come in.
@@ -556,9 +557,9 @@ export function FarmShell({
               <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
             </fieldset>
           )}
-          {tab === 'projects' && <CoopCards {...panel} desk={desk} account={account} onOpen={() => setInviting(true)} />}
+          {tab === 'projects' && <CoopCards {...panel} desk={desk} account={account} onOpen={() => (level >= COOP.level ? setInviting(true) : setBefriending(true))} />}
           {tab === 'team' && <TreatCards {...panel} desk={desk} />}
-          {tab === 'projects' && <ProjectsPanel {...panel} onGive={level >= COOP.level && (desk.coop || !account) ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onGive={desk.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -684,7 +685,7 @@ export function FarmShell({
           account={account}
           onInvite={() => {
             setGiving(null);
-            setInviting(true);
+            setBefriending(true);
           }}
           onClose={() => setGiving(null)}
         />
@@ -696,8 +697,14 @@ export function FarmShell({
             setSearching(true);
             setCity(true);
           }}
+          onFriend={() => {
+            setInviting(false);
+            setBefriending(true);
+          }}
           onClose={() => setInviting(false)}
         />
+      ) : befriending ? (
+        <FriendDialog desk={desk} account={account} onClose={() => setBefriending(false)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
@@ -726,7 +733,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

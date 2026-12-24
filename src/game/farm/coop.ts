@@ -1,4 +1,4 @@
-import type { FarmField, Treat } from '@/game/farm/catalog';
+import type { FarmField, Present } from '@/game/farm/catalog';
 import type { GiftProject, JointTerms } from '@/game/farm/engine';
 
 /** What the player sees of joint work with others. Nobody's email or id is here. */
@@ -21,16 +21,19 @@ export type Coop = {
     both: boolean | null;
   } | null;
   gifts: { id: string; from: string; project: GiftProject; until: number }[];
-  treats: { id: string; from: string; treat: Treat }[];
-  /** Whom a project can be given to: `to` is a contract with them. */
-  friends: { to: string; name: string }[];
+  treats: { id: string; from: string; treat: Present }[];
+  /** Came by a link or shared a contract; `to` is the row that says so. */
+  friends: { to: string; name: string; level: number }[];
+  /** Of the link for friends; null until the player asks for one. */
+  link: string | null;
 };
 
 /** What an invite link shows before it is accepted. */
-export type CoopInvite = { id: string; from: string; level: number; field: FarmField | null };
+export type CoopInvite = { kind: 'joint' | 'friend'; id: string; from: string; level: number; field: FarmField | null };
 
 export type CoopRequest =
   | { do: 'invite'; name?: string; friend?: string }
+  | { do: 'link' }
   | { do: 'accept' | 'decline' | 'cancel'; id: string };
 /** Reasons an answer is no; the texts are in `farm.coop.errors`. */
 export type CoopError = 'name' | 'level' | 'busy' | 'theyBusy' | 'gone' | 'self' | 'failed';

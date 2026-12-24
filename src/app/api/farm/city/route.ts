@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { farmScene } from '@/components/farm/farmUi';
 import { getDb, hasDatabase } from '@/db/client';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
-import { HOMES, NEW_YEAR } from '@/game/farm/catalog';
-import { CITY_FIND, CITY_NEIGHBOURS, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
+import { DAY, HOMES, NEW_YEAR } from '@/game/farm/catalog';
+import { CITY_AWAY_DAYS, CITY_FIND, CITY_NEIGHBOURS, cityOf, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
 import { awardsOf, homeOf, secondOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
+import { friendsOf } from '@/lib/coop';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
 import atlas from '@/render/pixelAtlas.json';
 import type { OfficeScene } from '@/render/scene';
@@ -127,24 +128,59 @@ export async function GET(req: Request) {
         .where(eq(trainerUsers.id, userId))
         .limit(1)
     : [];
-  // Whoever played last lives next door; within the city the oldest go first, so that houses rarely move.
-  const recent = db
-    .select({ id: farmSaves.userId })
-    .from(farmSaves)
-    .innerJoin(trainerUsers, eq(trainerUsers.id, farmSaves.userId))
-    .where(and(shown, userId ? ne(farmSaves.userId, userId) : undefined))
-    .orderBy(desc(farmSaves.updatedAt))
-    .limit(CITY_NEIGHBOURS);
-  const rows = await db
-    .select({ name: trainerUsers.companyName, state: outside, place, league: farmScores.league })
-    .from(farmSaves)
-    .innerJoin(trainerUsers, eq(trainerUsers.id, farmSaves.userId))
-    .leftJoin(farmScores, scored)
-    .where(inArray(farmSaves.userId, recent))
-    .orderBy(asc(farmSaves.createdAt), asc(farmSaves.userId));
+  const scores = userId
+    ? await db
+        .select({ league: farmScores.league, points: farmScores.points })
+        .from(farmScores)
+        .where(and(eq(farmScores.userId, userId), eq(farmScores.week, weekOf(now))))
+        .limit(1)
+    : [];
+  const mine = scores[0];
+  const others = and(
+    shown,
+    userId ? ne(farmSaves.userId, userId) : undefined,
+    gt(farmSaves.updatedAt, new Date(now - CITY_AWAY_DAYS * DAY)),
+  );
+  const ids = (most: number, order: SQL[], where?: SQL) =>
+    db
+      .select({ id: farmSaves.userId })
+      .from(farmSaves)
+      .innerJoin(trainerUsers, eq(trainerUsers.id, farmSaves.userId))
+      .leftJoin(farmScores, scored)
+      .where(and(others, where))
+      .orderBy(...order, asc(farmSaves.userId))
+      .limit(most)
+      .then((list) => list.map((r) => r.id));
+  const born = userId ? sql`(select created_at from farm_saves where user_id = ${userId})` : null;
+  const none = Promise.resolve<string[]>([]);
+  const [friends, near, rivals, leaders, guests] = await Promise.all([
+    // The table of friends must not take the city down with it.
+    userId ? friendsOf(userId).catch(() => []) : none,
+    ids(CITY_NEIGHBOURS, born ? [sql`abs(extract(epoch from ${farmSaves.createdAt} - ${born})) nulls last`] : [desc(farmSaves.updatedAt)]),
+    mine?.league
+      ? ids(CITY_NEIGHBOURS, [sql`abs(${farmScores.points} - ${mine.points})`], and(eq(farmScores.league, mine.league), gt(farmScores.points, 0)))
+      : none,
+    ids(CITY_NEIGHBOURS, [desc(farmScores.points)], gt(farmScores.points, 0)),
+    ids(CITY_NEIGHBOURS, [sql`md5(${farmSaves.userId}::text || ${String(Math.floor(now / DAY))})`]),
+  ]);
+  const chosen = cityOf({ friends, near, rivals, leaders, guests });
+  const found = chosen.length
+    ? await db
+        .select({ id: farmSaves.userId, since: farmSaves.createdAt, name: trainerUsers.companyName, state: outside, place, league: farmScores.league })
+        .from(farmSaves)
+        .innerJoin(trainerUsers, eq(trainerUsers.id, farmSaves.userId))
+        .leftJoin(farmScores, scored)
+        // A friend may have hidden the company.
+        .where(and(shown, inArray(farmSaves.userId, chosen)))
+    : [];
+  const rows = chosen.flatMap((id) => found.find((r) => r.id === id) ?? []);
+  // A guest has no neighbours of their own: the oldest come first, so that houses rarely move.
+  if (!userId) rows.sort((a, b) => a.since.getTime() - b.since.getTime());
 
   return answer({
-    companies: rows.filter((r) => !isRude(r.name!)).map((r) => companyOf(r.name!, r.state, r.place, r.league)),
+    companies: rows
+      .filter((r) => !isRude(r.name!))
+      .map((r) => ({ ...companyOf(r.name!, r.state, r.place, r.league), ...(friends.includes(r.id) && { friend: true }) })),
     me: me ? { name: me.name && !isRude(me.name) ? me.name : null, hidden: !!me.hiddenAt } : null,
   });
 }

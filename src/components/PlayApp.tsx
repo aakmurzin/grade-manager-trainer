@@ -17,6 +17,7 @@ import {
   type ManagerLevel,
   type SpeedMultiplier,
 } from '@/game';
+import { REACHED_WEEKS } from '@/game/decisionLog/types';
 import { computeManagerReport } from '@/game/report/computeManagerReport';
 import { BrandLogo } from '@/components/BrandLogo';
 import { LocaleSelect } from '@/components/LocaleSelect';
@@ -26,6 +27,8 @@ import { OfficeShell } from '@/components/play/OfficeShell';
 import { OnboardingPanel } from '@/components/OnboardingGuide';
 import { PLTable } from '@/components/PLTable';
 import { useLocale } from '@/i18n/LocaleProvider';
+
+const REACHED: number[] = [...REACHED_WEEKS];
 
 type Run = { key: number; initial: GameState; remoteSessionId: string | null };
 
@@ -221,6 +224,17 @@ function GameSession({
       }),
     });
   }, [state.gameOver, remoteSessionId, saved, state.budget, state.bankrupt, state.decisionLog]);
+
+  // The log is sent only at the end, so without this nobody would know where unfinished games stop.
+  const reached = REACHED.includes(state.week) && !state.gameOver ? state.week : null;
+  useEffect(() => {
+    if (!reached || !remoteSessionId) return;
+    void fetch('/api/sessions', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: remoteSessionId, week: reached }),
+    }).catch(() => {});
+  }, [reached, remoteSessionId]);
 
   if (report) {
     return (

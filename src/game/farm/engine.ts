@@ -41,6 +41,7 @@ import {
   GIFT,
   TREAT,
   TREATS,
+  WELCOME,
   FREE_STARS,
   PARTNER,
   SECOND,
@@ -100,6 +101,7 @@ import {
   type NeedTier,
   type OfficeStyle,
   type ProjectKind,
+  type Present,
   type Treat,
   type TwistKind,
   type TwistOption,
@@ -1768,7 +1770,7 @@ export type FarmAction =
   | { type: 'JOINT_START'; joint: JointTerms }
   | { type: 'JOINT_END'; id: string; both: boolean }
   | { type: 'TAKE_GIFT'; id: string; project: GiftProject }
-  | { type: 'TAKE_TREAT'; id: string; treat: Treat }
+  | { type: 'TAKE_TREAT'; id: string; treat: Present }
   /** `to`: the name of a company in the city. */
   | { type: 'SEND_TREAT'; to: string; treat: Treat }
   | { type: 'SELL'; leadId: string; by?: string }
@@ -1917,7 +1919,13 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     }
     case 'TAKE_TREAT': {
-      if (s.gifts?.includes(a.id) || !canEnjoy(s, now)) return;
+      if (s.gifts?.includes(a.id)) return;
+      if (a.treat === 'welcome') {
+        s.gifts = [...(s.gifts ?? []), a.id].slice(-50);
+        earn(s, 'bonus', WELCOME.money);
+        return;
+      }
+      if (!canEnjoy(s, now)) return;
       s.gifts = [...(s.gifts ?? []), a.id].slice(-50);
       const today = treatsOf(s, now);
       s.treats = { ...today, got: today.got + 1 };

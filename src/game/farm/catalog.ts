@@ -118,6 +118,9 @@ export const TREATS = {
   card: { cost: 0, energy: 0, mood: 4 },
 };
 export type Treat = keyof typeof TREATS;
+/** For both when a friend comes by a link: to the one who invites for the first few friends, to the newcomer once. */
+export const WELCOME = { money: 300, friends: 5, wait: 60 * DAY };
+export type Present = Treat | 'welcome';
 export const TREAT_KINDS = Object.keys(TREATS) as Treat[];
 /** How many a player can send and enjoy in a day (one a day to the same company), and how long one waits. */
 export const TREAT = { perDay: 3, wait: 3 * DAY };

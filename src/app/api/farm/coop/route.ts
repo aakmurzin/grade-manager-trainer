@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hasDatabase } from '@/db/client';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
-import { accept, cancel, coopOf, decline, invite, inviteBy } from '@/lib/coop';
+import { accept, cancel, coopOf, decline, invite, inviteBy, link } from '@/lib/coop';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
 import { readJson } from '@/lib/readJson';
 
@@ -27,6 +27,7 @@ export async function GET(req: Request) {
 
 const request = z.discriminatedUnion('do', [
   z.object({ do: z.literal('invite'), name: z.string().max(60).transform(cleanName).optional(), friend: z.uuid().optional() }),
+  z.object({ do: z.literal('link') }),
   z.object({ do: z.literal('accept'), id: z.uuid() }),
   z.object({ do: z.literal('decline'), id: z.uuid() }),
   z.object({ do: z.literal('cancel'), id: z.uuid() }),
@@ -48,7 +49,9 @@ export async function POST(req: Request) {
         ? await accept(userId, a.id)
         : a.do === 'decline'
           ? await decline(userId, a.id)
-          : await cancel(userId);
+          : a.do === 'link'
+            ? await link(userId)
+            : await cancel(userId);
   if (typeof error === 'string') return fail(error, 409);
   return answer(await coopOf(userId));
 }
