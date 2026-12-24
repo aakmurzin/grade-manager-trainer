@@ -809,12 +809,12 @@ export function freeDesk(s: FarmState): { roomId: string; desk: number } | null 
 }
 
 /** The company always keeps one Sales and one maker, or it could never earn again. */
-export function canLetGo(s: FarmState, p: Staff): boolean {
-  if (!isFree(s, p)) return false;
+export function isLast(s: FarmState, p: Staff): boolean {
   const last = (same: (r: FarmRole) => boolean) =>
     same(p.role) && s.staff.filter((x) => same(x.role)).length < 2;
-  return !last((r) => r === 'sales') && !last(isMaker);
+  return last((r) => r === 'sales') || last(isMaker);
 }
+export const canLetGo = (s: FarmState, p: Staff) => isFree(s, p) && !isLast(s, p);
 
 /** Why the next desk or room cannot be bought; null when it can. */
 export function deskOffer(s: FarmState) {

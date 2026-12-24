@@ -55,6 +55,7 @@ import {
   homeOf,
   homeOffer,
   isFree,
+  isLast,
   isMaker,
   leadCap,
   levelOf,
@@ -70,6 +71,7 @@ import {
   projectMs,
   roomOffer,
   salesFor,
+  supportOf,
   savedForBig,
   fieldsOf,
   ownField,
@@ -174,7 +176,7 @@ function Skill({ role, tier }: { role: Person['role']; tier: Person['tier'] }) {
           t('farm.team.skill.leads', { n: pct(help![tier]) }),
         ]
       : []),
-    ...(help && role !== 'lead_gen' ? [t('farm.team.skill.help', { n: pct(help[tier]) })] : []),
+    ...(help && role !== 'lead_gen' ? [t(`farm.team.skill.${role}`, { n: pct(help[tier]) })] : []),
     ...(!help && time < 1 ? [t('farm.team.skill.fast', { n: pct(1 - time) })] : []),
     ...(!help && role !== 'sales' && rate ? [t('farm.team.skill.rate', { n: pct(rate) })] : []),
     ...(help ? [] : [role === 'sales' ? t('farm.team.skill.close', { n: pct(close) }) : t('farm.team.skill.bugs', { n: pct(bugs) })]),
@@ -639,6 +641,18 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const task = p.task;
   const status = useStatus({ state, now })(p);
   const learning = task?.kind === 'training';
+  const [asking, setAsking] = useState(false);
+  const canGo = canLetGo(state, p) && !state.moving;
+  // Says why nobody can be let go in the middle of the work.
+  const stays = isLast(state, p)
+    ? t(p.role === 'sales' ? 'farm.team.lastSales' : 'farm.team.lastMaker')
+    : task
+      ? t('farm.team.goBusy', { time: status.left })
+      : heldBy(state, p.id)
+        ? t('farm.team.goHeld')
+        : null;
+  const helper = !!SUPPORT[p.role];
+  const spare = helper && state.staff.find((x) => x.role === p.role && SUPPORT[x.role]![x.tier] === supportOf(state, p.role)) !== p;
   // Says why the training button cannot be pressed.
   const wait = !step?.ready
     ? null
@@ -652,7 +666,6 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             ? t('farm.team.short', { amount: fmt(step.cost - state.money) })
             : null;
   const coffeeWait = p.coffeeAt - now;
-  const helper = !!SUPPORT[p.role];
   return (
     <div className="card">
       <div className="card-head">
@@ -665,9 +678,9 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             <TierTag tier={p.tier} />{' '}
             {helper ? t(`farm.support.${p.role}`) : t(`farm.field.names.${p.domain}`)}
             <br />
-            <PayShare p={p} />
-            <br />
             <Skill role={p.role} tier={p.tier} />
+            <br />
+            <PayShare p={p} />
             <br />
             {status.text}
           </span>
@@ -702,6 +715,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
           <PayShare p={{ ...p, tier: step.to }} />
         </span>
       )}
+      {spare && <span className="wait">{t('farm.team.second')}</span>}
       {wait && <span className="wait">{wait}</span>}
       <div className="row tight">
         <button
@@ -733,22 +747,34 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             })}
           </button>
         )}
-        {canLetGo(state, p) && (
+      </div>
+      {asking && canGo ? (
+        <div className="let-go" role="group" aria-label={t('farm.team.letGo')}>
+          <span className="wait">
+            {t('farm.team.letGoConfirm', { name: p.name })}
+          </span>
           <button
             type="button"
             className="btn-ghost danger"
-            aria-label={t('farm.team.letGo')}
-            title={t('farm.team.letGo')}
             onClick={() => {
-              if (window.confirm(t('farm.team.letGoConfirm', { name: p.name }))) {
-                act({ type: 'LET_GO', id: p.id });
-              }
+              setAsking(false);
+              act({ type: 'LET_GO', id: p.id });
             }}
           >
-            ✕
+            {t('farm.team.letGo')}
           </button>
-        )}
-      </div>
+          <button type="button" className="btn-ghost" onClick={() => setAsking(false)}>
+            {t('farm.team.keep')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <button type="button" className="link-danger" disabled={!canGo} onClick={() => setAsking(true)}>
+            {t('farm.team.letGo')}
+          </button>
+          {stays && <span className="meta">{stays}</span>}
+        </>
+      )}
     </div>
   );
 }
@@ -797,12 +823,13 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
                         <TierTag tier={c.tier} />{' '}
                         {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : t(`farm.field.names.${c.domain}`)}
                         <br />
-                        <PayShare p={c} />
-                        <br />
                         <Skill role={c.role} tier={c.tier} />
+                        <br />
+                        <PayShare p={c} />
                       </span>
                     </div>
                   </div>
+                  {SUPPORT[c.role] && SUPPORT[c.role]![c.tier] <= supportOf(state, c.role) && <span className="wait">{t('farm.team.second')}</span>}
                   <button
                     type="button"
                     className="btn block"
