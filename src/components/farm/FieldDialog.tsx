@@ -79,7 +79,7 @@ function Second({ state, onPick }: { state: FarmState; onPick: (field: FarmField
               <span>
                 <b>{name}</b>
                 <span className={people >= SECOND.people ? 'fit' : 'need'}>
-                  {say('people', { have: people, need: SECOND.people })}
+                  {say('people', { have: Math.min(people, SECOND.people), need: SECOND.people })}
                 </span>
                 <span className={senior ? 'fit' : 'need'}>{say(senior ? 'senior' : 'noSenior')}</span>
               </span>
