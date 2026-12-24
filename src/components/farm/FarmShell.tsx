@@ -607,7 +607,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

@@ -15,6 +15,7 @@ import {
   DECOR,
   DECOR_REFUND,
   ENERGY,
+  FIX,
   EVENTS,
   EVENT_EVERY,
   EVENT_LEVEL,
@@ -142,6 +143,8 @@ export interface Project extends Lead {
   crew: string[];
   commission: number;
   bugs: number;
+  /** `doing` for the second time: the crew is fixing the bugs. */
+  fixing?: boolean;
 }
 
 export interface Invoice {
@@ -538,6 +541,10 @@ export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: numbe
       ((s.slowTo ?? 0) > now ? SLOW : 1),
   );
 
+/** Seniors also fix faster. */
+export const fixMs = (s: FarmState, project: Project, crew: Staff[], now: number) =>
+  Math.max(FIX.min, Math.round(projectMs(s, project, crew, now) * FIX.share * project.bugs));
+
 /** Share of a project this person is paid. In a bigger crew the makers split theirs. */
 export const payShare = (p: Person & { raise?: number }) =>
   (SUPPORT[p.role] ? SUPPORT_PAY[p.tier] : p.role === 'sales' ? TIER[p.tier].commission : TIER[p.tier].share) + (p.raise ?? 0);
@@ -548,7 +555,7 @@ export function payoutOf(s: FarmState, project: Project): { price: number; amoun
   const support = s.staff.filter((p) => SUPPORT[p.role]).reduce((n, p) => n + payShare(p), 0);
   const share = mean(crew.map(payShare)) + project.commission + support;
   const { food, tools } = perksOf(s);
-  const price = project.price * (1 + supportOf(s, 'marketer')) * (1 + food.price + tools.price);
+  const price = project.price * (1 + mean(crew.map((p) => TIER[p.tier].rate))) * (1 + supportOf(s, 'marketer')) * (1 + food.price + tools.price);
   return { price: Math.round(price), amount: Math.round(price * (1 - share)) };
 }
 
@@ -862,8 +869,14 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     return;
   }
   if (task.kind === 'project') {
-    p.tasks += 1;
     const project = s.projects.find((x) => x.id === task.projectId);
+    if (project?.fixing) {
+      // The client has seen the bugs already: nothing new turns up.
+      delete project.fixing;
+      project.bugs = 0;
+      project.status = 'done';
+    }
+    p.tasks += 1;
     // The whole crew ends at the same moment; the first one closes the project.
     if (!project || project.status !== 'doing') return;
     project.status = 'done';
@@ -1566,9 +1579,17 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'FIX_BUG': {
       const project = s.projects.find((p) => p.id === a.projectId);
-      if (!project || project.bugs <= 0) return;
-      project.bugs -= 1;
-      addXp(s, 1);
+      if (!project || project.status !== 'done' || project.bugs <= 0) return;
+      const crew = s.staff.filter((p) => project.crew.includes(p.id));
+      // Whoever has made it may have left since.
+      if (!crew.length) {
+        project.bugs = 0;
+        return;
+      }
+      const to = now + fixMs(s, project, crew, now);
+      project.status = 'doing';
+      project.fixing = true;
+      for (const p of crew) occupy(s, p, { kind: 'project', projectId: project.id, from: now, to }, 0);
       return;
     }
     case 'RELEASE': {

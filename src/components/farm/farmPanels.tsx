@@ -27,6 +27,7 @@ import {
   PROJECTS,
   SUPPORT,
   TAX,
+  TIER,
   TOOLS,
   officeTier,
   type DecorKind,
@@ -55,6 +56,7 @@ import {
   leadCap,
   levelOf,
   nextBill,
+  fixMs,
   payShare,
   payoutOf,
   perkLock,
@@ -126,6 +128,21 @@ function PayShare({ p }: { p: Person }) {
   const { t } = useFarmText();
   const kind = SUPPORT[p.role] ? 'support' : p.role === 'sales' ? 'sales' : 'maker';
   return <>{t(`farm.team.pay.${kind}`, { pct: Math.round(payShare(p) * 100) })}</>;
+}
+
+/** What a grade is worth: speed and bugs, deals won, or how much the support gives. */
+function Skill({ role, tier }: { role: Person['role']; tier: Person['tier'] }) {
+  const { t } = useFarmText();
+  const { time, bugs, close, rate } = TIER[tier];
+  const pct = (n: number) => Math.round(n * 100);
+  const help = SUPPORT[role];
+  const parts = [
+    ...(help ? [t('farm.team.skill.help', { n: pct(help[tier]) })] : []),
+    ...(!help && time < 1 ? [t('farm.team.skill.fast', { n: pct(1 - time) })] : []),
+    ...(!help && role !== 'sales' && rate ? [t('farm.team.skill.rate', { n: pct(rate) })] : []),
+    ...(help ? [] : [role === 'sales' ? t('farm.team.skill.close', { n: pct(close) }) : t('farm.team.skill.bugs', { n: pct(bugs) })]),
+  ];
+  return <>{parts.join(' · ')}</>;
 }
 
 function Bar({ from, to, now, kind }: { from: number; to: number; now: number; kind: string }) {
@@ -298,6 +315,7 @@ export function ProjectsPanel({
               {p.status === 'doing' && task && (
                 <>
                   <span className="meta">
+                    {p.fixing && `${t('farm.work.fixing')} · `}
                     {team.map((x) => x.name).join(', ')} · {time(task.to - clock)}
                   </span>
                   <Bar {...task} now={clock} kind="project" />
@@ -310,7 +328,7 @@ export function ProjectsPanel({
                     className="btn block bug"
                     onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
                   >
-                    {t('farm.work.fix', { n: p.bugs })}
+                    {t('farm.work.fix', { n: p.bugs, time: time(fixMs(state, p, team, now)) })}
                   </button>
                 ) : (
                   <>
@@ -434,6 +452,8 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             <br />
             <PayShare p={p} />
             <br />
+            <Skill role={p.role} tier={p.tier} />
+            <br />
             {status}
           </span>
         </div>
@@ -459,6 +479,12 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
       {step && !step.ready && !helper && (
         <span className="meta">
           {t('farm.team.practice', { have: p.tasks, need: step.tasks, tier: t(`tiers.${step.to}`) })}
+        </span>
+      )}
+      {step && (
+        <span className="meta">
+          {t('farm.team.grow', { tier: t(`tiers.${step.to}`) })} <Skill role={p.role} tier={step.to} /> ·{' '}
+          <PayShare p={{ ...p, tier: step.to }} />
         </span>
       )}
       <div className="row tight">
@@ -560,6 +586,8 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
                         {SUPPORT[c.role] ? t(`farm.support.${c.role}`) : t(`farm.field.names.${c.domain}`)}
                         <br />
                         <PayShare p={c} />
+                        <br />
+                        <Skill role={c.role} tier={c.tier} />
                       </span>
                     </div>
                   </div>
