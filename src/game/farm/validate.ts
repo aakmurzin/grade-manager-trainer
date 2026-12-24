@@ -231,6 +231,7 @@ export function importSchema(now: number) {
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
           fixing: z.boolean().optional(),
+          cut: count.optional(),
         }).refine(possible(1.16 * TOP_PRICE)),
       )
       .max(3000),

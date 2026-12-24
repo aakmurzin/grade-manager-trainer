@@ -143,6 +143,8 @@ export interface Project extends Lead {
   crew: string[];
   commission: number;
   bugs: number;
+  /** What the client has already taken off the price for the bugs. */
+  cut?: number;
   /** `doing` for the second time: the crew is fixing the bugs. */
   fixing?: boolean;
 }
@@ -886,7 +888,8 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     const own = ownField(s, project);
     if (s.stats.released >= LUCKY_START && rngFloat(s) < risk * (own?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa'))) {
       project.bugs = rngInt(s, 1, 3);
-      if (own?.fine) project.price = Math.round(project.price * (1 - own.fine * project.bugs));
+      project.cut = Math.round(project.price * (FIX.cut + (own?.fine ?? 0)) * project.bugs);
+      project.price -= project.cut;
     }
     return;
   }

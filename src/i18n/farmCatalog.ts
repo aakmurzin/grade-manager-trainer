@@ -59,7 +59,7 @@ export const FARM_EN = {
     },
     rules: {
       ecommerce: 'Clients come often, work is quick, payment is fast.',
-      fintech: 'Expensive projects, but longer and harder to close. Every bug cuts the price by 5%.',
+      fintech: 'Expensive projects, but longer and harder to close. Every bug cuts the price by 10%, twice as much as elsewhere.',
       healthtech: 'Clients often come back with a sure deal, but take long to pay.',
       gaming: 'Some releases become hits and pay almost double, others flop and pay half.',
     },
@@ -89,6 +89,7 @@ export const FARM_EN = {
     release: 'Release',
     fix: 'Fix bugs: {n} · {time}',
     fixing: 'fixing bugs',
+    cut: 'The client took {amount} off for bugs',
     paid: 'The client has paid',
     paying: 'Payment in {time}',
     split: 'Price {price} · team {team} · you {you}',
@@ -608,7 +609,7 @@ export const FARM_EN = {
   },
   help: {
     city: 'City: the button in the corner of the office. Other players’ companies stand around yours, and you can visit them.',
-    bugs: 'Bugs: fixing them takes the crew time. Middles and Seniors make fewer bugs, work faster, and clients pay more for them.',
+    bugs: 'Bugs: each one cuts the price by 5%, and fixing takes the crew time. Middles and Seniors make fewer bugs, work faster, and clients pay more for them.',
     big: 'Big clients: from level 8 a client may bring a contract for a few days. Its stages need Middle and Senior people. Between stages the client comes up with something, and trust decides whether they come back and bring others.',
     streak: 'Daily bonus: come every day and the bonus grows. Seven days in a row bring Grade hoodies for the whole team. A missed day starts the week over. After the hoodies the bonuses end.',
     office: 'Building: when desks run out, buy the next one. The fit-out takes time but does not stop work. The move does, so it is best before a break.',
@@ -686,7 +687,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     },
     rules: {
       ecommerce: 'Клиенты приходят часто, работа быстрая, платят сразу.',
-      fintech: 'Проекты дорогие, но дольше, и сделку закрыть труднее. Каждый баг снижает цену на 5%.',
+      fintech: 'Проекты дорогие, но дольше, и сделку закрыть труднее. Каждый баг снижает цену на 10%, вдвое больше, чем у других.',
       healthtech: 'Клиенты часто возвращаются, и такая сделка точно закроется. Но платят долго.',
       gaming: 'Одни релизы становятся хитами и приносят почти вдвое больше, другие проваливаются и приносят половину.',
     },
@@ -716,6 +717,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     release: 'Сдать проект',
     fix: 'Исправить баги: {n} · {time}',
     fixing: 'чинят баги',
+    cut: 'Клиент снизил цену за баги на {amount}',
     paid: 'Клиент оплатил',
     paying: 'Оплата через {time}',
     split: 'Цена {price} · команде {team} · тебе {you}',
@@ -1235,7 +1237,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
   },
   help: {
     city: 'Город: кнопка в углу офиса. Вокруг стоят компании других игроков, к ним можно зайти в гости.',
-    bugs: 'Баги: на исправление команда тратит время. Middle и Senior ошибаются реже, работают быстрее, и клиенты платят за них больше.',
+    bugs: 'Баги: каждый снижает цену на 5%, и на исправление команда тратит время. Middle и Senior ошибаются реже, работают быстрее, и клиенты платят за них больше.',
     big: 'Крупные клиенты: с уровня 8 клиент может принести контракт на несколько дней. На его этапы нужны Middle и Senior. Между этапами клиент что-нибудь придумает, а от доверия зависит, вернётся ли он и кого приведёт.',
     streak: 'Бонус за день: заходи каждый день, и бонус растёт. За семь дней подряд вся команда получает толстовки Grade. Пропустишь день, и неделя начнётся сначала. После толстовок бонусы заканчиваются.',
     office: 'Здание: когда столы ставить некуда, купи следующее. Ремонт идёт долго, но работе не мешает. А переезд ставит всё на паузу, поэтому начинай его перед перерывом.',
@@ -1313,7 +1315,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     },
     rules: {
       ecommerce: 'Клієнти приходять часто, робота швидка, платять одразу.',
-      fintech: 'Проєкти дорогі, але довші, і угоду закрити важче. Кожен баг знижує ціну на 5%.',
+      fintech: 'Проєкти дорогі, але довші, і угоду закрити важче. Кожен баг знижує ціну на 10%, удвічі більше, ніж в інших.',
       healthtech: 'Клієнти часто повертаються, і така угода точно закриється. Але платять довго.',
       gaming: 'Одні релізи стають хітами й приносять майже вдвічі більше, інші провалюються й приносять половину.',
     },
@@ -1343,6 +1345,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     release: 'Здати проєкт',
     fix: 'Виправити баги: {n} · {time}',
     fixing: 'виправляють баги',
+    cut: 'Клієнт знизив ціну за баги на {amount}',
     paid: 'Клієнт оплатив',
     paying: 'Оплата через {time}',
     split: 'Ціна {price} · команді {team} · тобі {you}',
@@ -1862,7 +1865,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
   },
   help: {
     city: 'Місто: кнопка в кутку офісу. Навколо стоять компанії інших гравців, до них можна зайти в гості.',
-    bugs: 'Баги: на виправлення команда витрачає час. Middle і Senior помиляються рідше, працюють швидше, і клієнти платять за них більше.',
+    bugs: 'Баги: кожен знижує ціну на 5%, і на виправлення команда витрачає час. Middle і Senior помиляються рідше, працюють швидше, і клієнти платять за них більше.',
     big: 'Великі клієнти: з рівня 8 клієнт може принести контракт на кілька днів. На його етапи потрібні Middle і Senior. Між етапами клієнт щось вигадає, а від довіри залежить, чи повернеться він і кого приведе.',
     streak: 'Бонус за день: заходь щодня, і бонус зростає. За сім днів поспіль уся команда отримує толстовки Grade. Пропустиш день, і тиждень почнеться спочатку. Після толстовок бонуси закінчуються.',
     office: 'Будівля: коли столи ставити нікуди, купи наступну. Ремонт триває довго, але роботі не заважає. А переїзд ставить усе на паузу, тож починай його перед перервою.',

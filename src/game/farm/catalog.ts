@@ -51,7 +51,7 @@ export interface FieldSpec {
   time: number;
   /** Added to the chance to close. */
   close: number;
-  /** Chance of bugs, and the share of the price each one takes away. */
+  /** Chance of bugs, and what each one takes off the price on top of the usual cut. */
   bugs: number;
   fine: number;
   /** How long the client takes to pay. */
@@ -102,8 +102,8 @@ export const SUPPORT_PAY: Record<SkillTier, number> = { junior: 0.01, middle: 0.
 /** Working in a familiar industry. */
 export const MATCH_CLOSE_BONUS = 0.15;
 export const MATCH_BUGS_FACTOR = 0.5;
-/** Fixing takes the crew this share of the project's time for every bug, but not less than `min`. */
-export const FIX = { share: 0.1, min: 5 * SEC };
+/** Every bug takes `cut` off the price, and the crew this share of the project's time to fix, but not less than `min`. */
+export const FIX = { share: 0.1, min: 5 * SEC, cut: 0.05 };
 /** The first deals always close and ship clean, so nobody starts with bad luck. */
 export const LUCKY_START = 3;
 

@@ -60,7 +60,7 @@ export const UI_ES: UiMessages = {
       },
       rules: {
         ecommerce: 'Los clientes llegan a menudo, el trabajo es rápido y pagan enseguida.',
-        fintech: 'Proyectos caros, pero más largos y difíciles de cerrar. Cada bug baja el precio un 5%.',
+        fintech: 'Proyectos caros, pero más largos y difíciles de cerrar. Cada bug baja el precio un 10%, el doble que en los demás.',
         healthtech: 'Los clientes vuelven a menudo con un trato seguro, pero tardan en pagar.',
         gaming: 'Algunos lanzamientos son un éxito y pagan casi el doble; otros fracasan y pagan la mitad.',
       },
@@ -90,6 +90,7 @@ export const UI_ES: UiMessages = {
       release: 'Entregar',
       fix: 'Corregir errores: {n} · {time}',
       fixing: 'corrigiendo errores',
+      cut: 'El cliente descontó {amount} por los errores',
       paid: 'El cliente ya pagó',
       paying: 'Pago en {time}',
       split: 'Precio {price} · equipo {team} · tú {you}',
@@ -609,7 +610,7 @@ export const UI_ES: UiMessages = {
     },
     help: {
       city: 'Ciudad: el botón en la esquina de la oficina. Alrededor están las empresas de otros jugadores y puedes visitarlas.',
-      bugs: 'Errores: corregirlos le lleva tiempo al equipo. Los Middle y Senior se equivocan menos, trabajan más rápido y los clientes pagan más por ellos.',
+      bugs: 'Errores: cada uno baja el precio un 5%, y corregirlos le lleva tiempo al equipo. Los Middle y Senior se equivocan menos, trabajan más rápido y los clientes pagan más por ellos.',
       big: 'Grandes clientes: desde el nivel 8 un cliente puede traer un contrato de varios días. Sus etapas necesitan gente Middle y Senior. Entre etapas el cliente pide algo nuevo, y de la confianza depende si vuelve y a quién trae.',
       streak: 'Bono diario: entra cada día y el bono crece. Siete días seguidos dan sudaderas de Grade a todo el equipo. Si faltas un día, la semana empieza de nuevo. Después de las sudaderas ya no hay bonos.',
       office: 'Edificio: cuando no quepan más escritorios, compra el siguiente. La reforma tarda, pero no detiene el trabajo. La mudanza sí, así que empiézala antes de un descanso.',

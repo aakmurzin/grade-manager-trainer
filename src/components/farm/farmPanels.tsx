@@ -312,6 +312,7 @@ export function ProjectsPanel({
           return (
             <div key={p.id} className="card">
               <Head lead={p} value={fmt(p.price)} own={p.domain === state.field} />
+              {!!p.cut && <span className="meta burnt">{t('farm.work.cut', { amount: fmt(p.cut) })}</span>}
               {p.status === 'doing' && task && (
                 <>
                   <span className="meta">
