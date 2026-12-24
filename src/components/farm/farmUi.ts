@@ -17,7 +17,7 @@ import {
   type KitchenItem,
   type KitchenKind,
 } from '@/game/farm/catalog';
-import { heldBy, isBurnt, isTired, kitchenOf, type FarmState } from '@/game/farm/engine';
+import { heldBy, isBurnt, isTired, kitchenOf, wallOf, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
 import type { Wear } from '@/render/pixelArt';
 import { GRADE_MARK, initialOf } from '@/render/pixelFont';
@@ -50,8 +50,9 @@ function kitchenSprites(kind: KitchenKind, has: NonNullable<FarmState['kitchen']
 
 export function farmScene(s: FarmState, now: number): OfficeScene {
   return {
-    rooms: s.rooms.map((r) => ({
+    rooms: s.rooms.map((r, i) => ({
       id: r.id,
+      ...(i === 0 && { wall: wallOf(s) }),
       desks: Array.from(
         { length: r.desks },
         (_, i) => s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id ?? null,

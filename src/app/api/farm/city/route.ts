@@ -5,7 +5,7 @@ import { getDb, hasDatabase } from '@/db/client';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { DAY, HOMES, NEW_YEAR } from '@/game/farm/catalog';
 import { CITY_AWAY_DAYS, CITY_FIND, CITY_NEIGHBOURS, cityOf, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
-import { awardsOf, homeOf, secondOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
+import { awardsOf, homeOf, signsOf, secondOf, levelOf, starsOf, wallOf, weekOf, type FarmState, type Merits } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
@@ -18,10 +18,12 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 const answer = (body: City | CityOffice | CityCompany[]) => NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
 
 /** Only what a company looks like from the street, not its whole save. */
-const outside = sql<Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'bigs' | 'regulars' | 'second' | 'masters'>>`jsonb_build_object(
+type Outside = Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'second' | 'masters'> & Merits;
+const outside = sql<Outside>`jsonb_build_object(
   'xp', ${farmSaves.state}->'xp', 'field', ${farmSaves.state}->'field', 'fame', ${farmSaves.state}->'fame',
   'home', ${farmSaves.state}->'home', 'rooms', ${farmSaves.state}->'rooms',
   'bigs', ${farmSaves.state}->'bigs', 'regulars', ${farmSaves.state}->'regulars',
+  'stats', ${farmSaves.state}->'stats', 'diplomas', ${farmSaves.state}->'diplomas', 'pins', ${farmSaves.state}->'pins',
   'second', ${farmSaves.state}->'second', 'masters', ${farmSaves.state}->'masters')`;
 const place = sql<number | null>`case when ${farmScores.points} > 0 then (
   select count(*) + 1 from farm_scores f join trainer_users u on u.id = f.user_id
@@ -30,19 +32,25 @@ const place = sql<number | null>`case when ${farmScores.points} > 0 then (
 
 const companyOf = (
   name: string,
-  s: Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'bigs' | 'regulars' | 'second' | 'masters'>,
+  raw: Outside,
   n: number | null,
   league: number | null,
-): CityCompany => ({
+): CityCompany => {
+  // What the save does not have comes from the database as null.
+  const s = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null)) as Outside;
+  return {
   name,
   level: levelOf(s),
   field: s.field ?? null,
   stars: starsOf(s as FarmState),
   second: secondOf(s as FarmState),
   awards: awardsOf(s),
+  wall: wallOf(s),
+  pins: signsOf(s),
   home: homeOf(s as FarmState),
   place: n && league ? { n, league } : null,
-});
+  };
+};
 
 /** The office as a guest sees it. Ids and names are replaced: an imported save may hold any text there. */
 function guestScene(s: FarmState, now: number): OfficeScene {
@@ -51,6 +59,7 @@ function guestScene(s: FarmState, now: number): OfficeScene {
   return {
     rooms: rooms.map((r, i) => ({
       id: `room-${i + 1}`,
+      wall: r.wall,
       desks: r.desks.map((id) => seat.get(id ?? '') ?? null),
       decor: r.decor
         // Nobody has opened this company since the holidays.

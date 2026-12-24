@@ -2604,3 +2604,69 @@ button.field-card:focus-visible {
 .city-plate.is-friend small {
   color: inherit;
 }
+
+.diploma {
+  width: 42px;
+  height: 42px;
+}
+
+.badge-row span {
+  display: flex;
+}
+
+.badge-list li img {
+  flex: none;
+}
+
+.badge-list li img.diploma {
+  height: 42px;
+  width: 42px;
+}
+
+.diploma-text {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pin-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.pin-choice .look {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+}
+
+.pin-choice img {
+  width: 24px;
+  height: 24px;
+}
+
+.pins {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.pins img {
+  width: 24px;
+  height: 24px;
+}
+
+.pins.is-tiny {
+  gap: 2px;
+}
+
+.pins.is-tiny img {
+  width: 12px;
+  height: 12px;
+}

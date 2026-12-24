@@ -905,11 +905,13 @@ export function OfficePanel({
   onPickDecor,
   onHome,
   onLook,
+  onAwards,
   onCity,
 }: PanelProps & {
   onPickDecor: (kind: DecorKind) => void;
   onHome: () => void;
   onLook: () => void;
+  onAwards: () => void;
   onCity: () => void;
 }) {
   const { t, fmt, time } = useFarmText();
@@ -949,6 +951,9 @@ export function OfficePanel({
         )}
         <button type="button" className="btn-ghost block" onClick={onLook}>
           {t('farm.look.open')}
+        </button>
+        <button type="button" className="btn-ghost block" onClick={onAwards}>
+          {t('farm.diplomas.title')}
         </button>
         <button type="button" className="btn-ghost block" onClick={onCity}>
           {t('farm.city.open')}

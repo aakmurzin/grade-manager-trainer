@@ -506,6 +506,22 @@ export const AWARDS = {
 export type Award = keyof typeof AWARDS;
 export const AWARD_KINDS = Object.keys(AWARDS) as Award[];
 export const AWARD_PRICE = 0.03;
+/** Diplomas on the office wall: one frame each, which gets better with every step. They change nothing in the game. */
+export const DIPLOMAS = {
+  big: [1, 3, 5, 10],
+  released: [10, 50, 200, 1_000],
+  joint: [1, 5, 15],
+  seniors: [1, 3, 10],
+} as const satisfies Record<string, readonly number[]>;
+export type Diploma = keyof typeof DIPLOMAS;
+export const DIPLOMA_KINDS = Object.keys(DIPLOMAS) as Diploma[];
+/** Wood, bronze, silver, gold. A shorter ladder starts with a better frame, so the last step is always gold. */
+export const FRAMES = 4;
+export const frameOf = (kind: Diploma, step: number) => FRAMES - DIPLOMAS[kind].length + step;
+/** What a company shows next to its name: a few badges and diplomas of the player's choice. */
+export type Pin = Award | Diploma;
+export const PIN_KINDS: Pin[] = [...DIPLOMA_KINDS, ...AWARD_KINDS];
+export const PINS = 3;
 export const TOP_BIG = TOP_LOAD * BIG.pay * (1 + AWARD_PRICE * AWARD_KINDS.length) * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
@@ -567,7 +583,19 @@ export const DECOR: Record<DecorKind, { cost: number; comfort: number; for?: Com
   kitchen4: { cost: 0, comfort: 0, w: 6, h: 1 },
 };
 /** Looks only: they change nothing in the game. */
-export const STYLES = ['loft', 'neon', 'retro', 'minimal'] as const;
+export const STYLES = ['loft', 'retro', 'minimal', 'eco', 'neon', 'sea', 'arcade', 'japan', 'penthouse', 'space'] as const;
+/** The building that opens each style, an index in HOMES: two more with every move, one at once and one for an achievement. */
+export const STYLE_HOME: Record<(typeof STYLES)[number], number> = {
+  loft: 0, retro: 0, minimal: 1, eco: 1, neon: 2, sea: 2, arcade: 3, japan: 3, penthouse: 4, space: 4,
+};
+/** What the second style of a building is given for: a step of a diploma, or seven days in a row. */
+export const STYLE_FOR: Partial<Record<(typeof STYLES)[number], { diploma: Diploma; step: number } | 'week'>> = {
+  retro: { diploma: 'released', step: 1 },
+  eco: 'week',
+  sea: { diploma: 'seniors', step: 1 },
+  japan: { diploma: 'released', step: 3 },
+  space: { diploma: 'big', step: 4 },
+};
 export type OfficeStyle = (typeof STYLES)[number];
 /** Hoodies with the company's own letter. They will be sold; until then nobody new can get them. */
 export const OWN_MERCH = ['red', 'black', 'violet', 'yellow', 'green', 'blue'] as const;

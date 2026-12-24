@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 /** Static browser env — avoids Pixi dynamic `import('./browserAll')` which breaks under Next webpack (`.split` on undefined chunk id). */
 import 'pixi.js/browser';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import { DECOR, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
+import { DECOR, frameOf, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
 import { deskSlot, roomGridSize } from '@/game/layout';
 import type { Earned, OfficeScene, OfficeTier, ScenePerson } from '@/render/scene';
 import { findPath, isoToScreen, screenToIso, tileCorner, type Point } from '@/render/iso';
@@ -13,6 +13,9 @@ import { PixelTextures, decorKey, spriteBox, type PersonFrame, type Wear } from 
 const ROOM_GAP_X = 14;
 const DESK_LOOKS = 6;
 const CHAIR_LOOKS = 3;
+/** Where diplomas hang on the west wall, in drawing units: from the left end of the sign, and the step between them. */
+const WALL_FROM = 64;
+const WALL_STEP = 14;
 
 /** Furniture being placed: where it may go, and the item being moved, if any. */
 export type Placing = {
@@ -39,7 +42,8 @@ function sceneKey(v: View, w: number, h: number): string {
     .map((r) => {
       // The kitchen stays in place but looks different with every purchase.
       const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}:${d.sprites ?? d.kind}`).join(',');
-      return `${r.id}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}`;
+      const wall = r.wall?.map((d) => d.kind + d.step).join(',') ?? '';
+      return `${r.id}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}:${wall}`;
     })
     .join('|');
   // Allowed tiles depend on the layout above and on which item is in hand.
@@ -59,6 +63,7 @@ export function OfficeCanvas({
   onTile,
   onDecor,
   onPerson,
+  onWall,
 }: {
   scene: OfficeScene;
   focusRoom: number | null;
@@ -74,6 +79,8 @@ export function OfficeCanvas({
   onDecor?: (decorId: string | null) => void;
   /** Tapped somebody with a bubble. */
   onPerson?: (id: string) => void;
+  /** Tapped a diploma. */
+  onWall?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const floatsRef = useRef<HTMLDivElement>(null);
@@ -162,7 +169,7 @@ export function OfficeCanvas({
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
     const world = worldRef.current;
     const built = world && scenes.get(world);
-    if (!world || !built || (!onTile && !onDecor && !onPerson)) return;
+    if (!world || !built || (!onTile && !onDecor && !onPerson && !onWall)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - box.left - world.x) / world.scale.x;
     const y = (e.clientY - box.top - world.y) / world.scale.y;
@@ -190,6 +197,10 @@ export function OfficeCanvas({
     const hit = built.decor
       .filter(({ box: b }) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4)
       .sort((a, b) => b.sprite.zIndex - a.sprite.zIndex)[0];
+    if (!hit && built.wall.some((b) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4)) {
+      onWall?.();
+      return;
+    }
     onDecor?.(hit?.id ?? null);
   };
 
@@ -236,6 +247,7 @@ type Scene = {
   chars: CharNode[];
   props: Prop[];
   decor: { id: string; sprite: Sprite; box: { x: number; y: number; w: number; h: number } }[];
+  wall: { x: number; y: number; w: number; h: number }[];
   rooms: { id: string; ox: number; grid: number }[];
 };
 
@@ -280,7 +292,7 @@ function build(
   things.sortableChildren = true;
   world.addChild(shells, highlights, things);
 
-  const scene: Scene = { chars: [], props: [], decor: [], rooms: [] };
+  const scene: Scene = { chars: [], props: [], decor: [], wall: [], rooms: [] };
   const now = performance.now();
   const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
 
@@ -311,6 +323,10 @@ function build(
     bounds.y0 = Math.min(bounds.y0, box.y);
     bounds.x1 = Math.max(bounds.x1, box.x + box.w);
     bounds.y1 = Math.max(bounds.y1, box.y + box.h);
+    room.wall?.forEach(({ kind, step }, n) => {
+      const key = `awards/wall_${kind}_${frameOf(kind, step)}`;
+      scene.wall.push(prop(shells, key, ox, (WALL_FROM - n * WALL_STEP) / 12, 0).box);
+    });
     highlights.addChild(buildHighlights(v, info));
 
     const blocked = new Set<string>();

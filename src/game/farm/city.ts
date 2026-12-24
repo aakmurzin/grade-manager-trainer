@@ -1,4 +1,4 @@
-import type { Award, FarmField, MerchColor, OfficeStyle } from '@/game/farm/catalog';
+import type { Award, Diploma, FarmField, MerchColor, OfficeStyle } from '@/game/farm/catalog';
 import type { OfficeScene, OfficeTier } from '@/render/scene';
 
 /** What everyone sees of a company from the street. */
@@ -10,6 +10,10 @@ export type CityCompany = {
   second?: { field: FarmField; stars: number } | null;
   /** Badges for big contracts. */
   awards?: Award[];
+  /** Diplomas on the wall. */
+  wall?: { kind: Diploma; step: number }[];
+  /** Small pictures next to the name, see `signOf`. */
+  pins?: string[];
   /** The building, an index in HOMES. */
   home: number;
   /** In the league this week; null without points. */
