@@ -506,6 +506,7 @@ export const FARM_EN = {
   account: {
     loadFailed: 'No connection to your save. Check the internet and try again.',
     retry: 'Try again',
+    released: 'Project delivered!',
     offerTitle: 'Save your company?',
     offer: 'Right now it lives only in this browser and disappears if you clear it. With an account it is safe and opens on any device.',
     save: 'Save to an account',
@@ -1134,6 +1135,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
   account: {
     loadFailed: 'Не получилось связаться с сохранением. Проверь интернет и попробуй ещё раз.',
     retry: 'Попробовать ещё раз',
+    released: 'Проект сдан!',
     offerTitle: 'Сохранить компанию?',
     offer: 'Сейчас она живёт только в этом браузере и пропадёт, если его почистить. С аккаунтом она в безопасности и открывается на любом устройстве.',
     save: 'Сохранить в аккаунте',
@@ -1762,6 +1764,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
   account: {
     loadFailed: 'Не вдалося зв’язатися зі збереженням. Перевір інтернет і спробуй ще раз.',
     retry: 'Спробувати ще раз',
+    released: 'Проєкт здано!',
     offerTitle: 'Зберегти компанію?',
     offer: 'Зараз вона живе лише в цьому браузері й зникне, якщо його почистити. З акаунтом вона в безпеці та відкривається на будь-якому пристрої.',
     save: 'Зберегти в акаунті',

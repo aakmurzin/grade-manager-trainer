@@ -507,6 +507,7 @@ export const UI_ES: UiMessages = {
     account: {
       loadFailed: 'No pudimos abrir tu partida guardada. Revisa tu conexión e inténtalo de nuevo.',
       retry: 'Intentar de nuevo',
+      released: '¡Proyecto entregado!',
       offerTitle: '¿Guardar tu empresa?',
       offer: 'Ahora solo existe en este navegador y se perderá si lo limpias. Con una cuenta está a salvo y se abre en cualquier dispositivo.',
       save: 'Guardar en una cuenta',

@@ -28,6 +28,7 @@ import { useTopInset } from '@/components/play/useTopInset';
 import {
   DECOR,
   HOMES,
+  HOUR,
   STREAK,
   levelReward,
   NEW_YEAR,
@@ -150,9 +151,6 @@ export function FarmShell({
       stale = true;
     };
   }, [weekDone]);
-  const [offered, setOffered] = useState(true);
-  // localStorage exists only in the browser.
-  useEffect(() => setOffered(wasOffered()), []);
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [earned, setEarned] = useState<Earned | null>(null);
@@ -165,8 +163,23 @@ export function FarmShell({
   useEffect(() => {
     const from = seenLevel.current;
     seenLevel.current = level;
-    if (level > from) setLevelUp((l) => ({ from: l?.from ?? from, to: level }));
-  }, [level]);
+    if (level <= from) return;
+    setLevelUp((l) => ({ from: l?.from ?? from, to: level }));
+    // For guests that window also offers an account, so the other one waits.
+    if (!account) rememberOffer();
+  }, [level, account]);
+
+  /** Guests are offered an account after a project; it has to stay below the level effect. */
+  const [offer, setOffer] = useState(false);
+  const { released } = state.stats;
+  const seenReleased = useRef(released);
+  useEffect(() => {
+    const before = seenReleased.current;
+    seenReleased.current = released;
+    if (account || released <= before || offeredLately()) return;
+    rememberOffer();
+    setOffer(true);
+  }, [released, account]);
 
   // News pops up for a few seconds; whatever is already there on load is old.
   const note = state.note;
@@ -540,7 +553,16 @@ export function FarmShell({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            <button type="button" className="btn block" onClick={() => setLevelUp(null)}>
+            {!account && (
+              <>
+                <strong>{t('farm.account.offerTitle')}</strong>
+                <p style={{ lineHeight: 1.5 }}>{t('farm.account.offer')}</p>
+                <Link className="btn block" style={{ marginBottom: 14 }} href="/signup?next=free">
+                  {t('farm.account.save')}
+                </Link>
+              </>
+            )}
+            <button type="button" className={`${account ? 'btn' : 'btn-ghost'} block`} onClick={() => setLevelUp(null)}>
               {t('farm.level.ok')}
             </button>
           </div>
@@ -554,22 +576,20 @@ export function FarmShell({
           }}
           onClose={() => setField(false)}
         />
-      ) : !account && !offered && level >= OFFER_LEVEL ? (
+      ) : offer && !account && !placing ? (
         <div className="overlay" role="dialog" aria-modal="true">
           <div className="dialog small">
-            <h2>{t('farm.account.offerTitle')}</h2>
+            <h2>{t('farm.account.released')}</h2>
+            <strong>{t('farm.account.offerTitle')}</strong>
             <p style={{ lineHeight: 1.5 }}>{t('farm.account.offer')}</p>
-            <Link className="btn block" href="/signup?next=free" onClick={rememberOffer}>
+            <Link className="btn block" href="/signup?next=free">
               {t('farm.account.save')}
             </Link>
             <button
               type="button"
               className="btn-ghost block"
               style={{ marginTop: 14 }}
-              onClick={() => {
-                rememberOffer();
-                setOffered(true);
-              }}
+              onClick={() => setOffer(false)}
             >
               {t('farm.account.later')}
             </button>
@@ -644,22 +664,21 @@ export function FarmShell({
   );
 }
 
-/** By now there is something to lose. */
-const OFFER_LEVEL = 3;
 /** New rules that older companies should notice. */
 const isNotice = (note: FarmState['note']) => !!note && ['costs', 'taxes', 'homes'].includes(note.key);
 
+/** When a guest was last offered an account; a day must pass before a project brings it up again. */
 const OFFER_KEY = 'grade.farm.offered';
-function wasOffered() {
+function offeredLately() {
   try {
-    return localStorage.getItem(OFFER_KEY) != null;
+    return Date.now() - Number(localStorage.getItem(OFFER_KEY)) < 24 * HOUR;
   } catch {
     return true;
   }
 }
 function rememberOffer() {
   try {
-    localStorage.setItem(OFFER_KEY, '1');
+    localStorage.setItem(OFFER_KEY, String(Date.now()));
   } catch {
     /* asked again next time */
   }
