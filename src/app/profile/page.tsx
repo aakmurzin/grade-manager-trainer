@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { signOut, useSession } from 'next-auth/react';
+import { AccountChoice } from '@/components/AccountChoice';
 import { LocaleSelect } from '@/components/LocaleSelect';
 import { BrandLogo } from '@/components/BrandLogo';
 import { GradeLink } from '@/components/GradeLink';
@@ -18,6 +19,7 @@ export default function ProfilePage() {
     managerLevel?: string;
     hasPassword?: boolean;
     marketing?: boolean;
+    inCity?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -59,7 +61,8 @@ export default function ProfilePage() {
         <div style={{ color: 'var(--muted)', marginBottom: 20 }}>
           {me?.email ?? auth?.user?.email ?? '—'}
         </div>
-        {me?.marketing != null && <Marketing initial={me.marketing} />}
+        {me?.marketing != null && <AccountChoice name="marketing" label={t('auth.marketing')} initial={me.marketing} />}
+        {me?.inCity != null && <AccountChoice name="inCity" label={t('farm.city.show')} initial={me.inCity} />}
         {status === 'authenticated' ? (
           <button
             type="button"
@@ -82,39 +85,6 @@ export default function ProfilePage() {
         <Link href="/terms">{t('legal.terms')}</Link>
       </p>
     </main>
-  );
-}
-
-function Marketing({ initial }: { initial: boolean }) {
-  const { t } = useLocale();
-  const [on, setOn] = useState(initial);
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function change(marketing: boolean) {
-    setPending(true);
-    const res = await fetch('/api/me', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ marketing }),
-    }).catch(() => null);
-    setPending(false);
-    setFailed(!res?.ok);
-    if (res?.ok) setOn(marketing);
-  }
-
-  return (
-    <>
-      <label className="consent">
-        <input type="checkbox" checked={on} disabled={pending} onChange={(e) => void change(e.target.checked)} />
-        <span>{t('auth.marketing')}</span>
-      </label>
-      {failed && (
-        <p role="alert" style={{ color: 'var(--red)', fontSize: 14, margin: 0 }}>
-          {t('auth.errors.network')}
-        </p>
-      )}
-    </>
   );
 }
 

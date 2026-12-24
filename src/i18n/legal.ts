@@ -33,10 +33,11 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
             [
               'your email address;',
               'your password, only as a hash that cannot be turned back into the password (not when you sign in with Google);',
-              'your company name in the game, which everyone sees in the rating;',
+              'your company name in the game, which everyone sees in the rating and in the city;',
               'your game progress: the free-play company, rating points, trainer sessions with your decisions, and reports;',
               'your answer about receiving our news and offers, and when you gave it.',
             ],
+            'If your company has a name, anyone can see it in the city of free play: its name, level, industry, reputation, building, place in the rating, and the office from inside with its furniture and made-up team. Money, clients, projects and your email are never shown there. You can take the company off the city map in your profile at any time.',
             'To protect accounts from password guessing we count attempts per IP address and per email. These counters are stored only as hashes. Our hosting provider also keeps short-term technical logs, which can include your IP address and browser type.',
           ],
         },
@@ -52,7 +53,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
           title: '4. Why we use it',
           body: [
             [
-              'to run the game, save your progress and show the rating (performance of our contract with you);',
+              'to run the game, save your progress and show the rating and the city (performance of our contract with you);',
               'to keep accounts and the game safe, fix errors and understand which pages are visited (our legitimate interest);',
               'to send service messages about your account, security or changes to these documents (contract and legal obligation);',
               'to send news and offers about our games and Grade products (only with your consent).',
@@ -150,7 +151,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         },
         {
           title: '5. Rights to the game',
-          body: ['The game, its art, texts, code and the Grade name and logo belong to us or our licensors. You may play for your own purposes and share screenshots and videos. Your company name stays yours; you let us show it in the rating.'],
+          body: ['The game, its art, texts, code and the Grade name and logo belong to us or our licensors. You may play for your own purposes and share screenshots and videos. Your company name stays yours; you let us show it in the rating and in the city.'],
         },
         {
           title: '6. Changes and interruptions',
@@ -194,10 +195,11 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
             [
               'адрес email;',
               'пароль, только в виде хеша, из которого его нельзя восстановить (при входе через Google пароля нет);',
-              'название компании в игре, его видят все в рейтинге;',
+              'название компании в игре, его видят все в рейтинге и в городе;',
               'игровой прогресс: компанию из свободной игры, очки рейтинга, партии тренажёра с твоими решениями и отчёты;',
               'твой ответ, присылать ли новости и предложения, и когда он дан.',
             ],
+            'Если у компании есть название, её видят все в городе свободной игры: название, уровень, отрасль, репутацию, здание, место в рейтинге и офис изнутри с мебелью и вымышленной командой. Деньги, клиентов, проекты и твой email там не показываем. Убрать компанию из города можно в любой момент в профиле.',
             'Чтобы защитить аккаунты от подбора пароля, мы считаем попытки по IP-адресу и email. Эти счётчики хранятся только в виде хешей. Наш хостинг также недолго хранит технические журналы, где могут быть IP-адрес и тип браузера.',
           ],
         },
@@ -213,7 +215,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
           title: '4. Зачем нам данные',
           body: [
             [
-              'чтобы игра работала, сохраняла прогресс и показывала рейтинг (договор с тобой);',
+              'чтобы игра работала, сохраняла прогресс и показывала рейтинг и город (договор с тобой);',
               'чтобы защищать аккаунты и игру, исправлять ошибки и понимать, какие страницы открывают (наш законный интерес);',
               'чтобы присылать служебные письма об аккаунте, безопасности и изменениях этих документов (договор и требования закона);',
               'чтобы присылать новости и предложения о наших играх и продуктах Grade (только с твоего согласия).',
@@ -311,7 +313,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         },
         {
           title: '5. Права на игру',
-          body: ['Игра, её графика, тексты, код, название и логотип Grade принадлежат нам или нашим лицензиарам. Ты можешь играть для себя и делиться снимками и видео. Название твоей компании остаётся твоим, а нам ты разрешаешь показывать его в рейтинге.'],
+          body: ['Игра, её графика, тексты, код, название и логотип Grade принадлежат нам или нашим лицензиарам. Ты можешь играть для себя и делиться снимками и видео. Название твоей компании остаётся твоим, а нам ты разрешаешь показывать его в рейтинге и в городе.'],
         },
         {
           title: '6. Изменения и перерывы',
@@ -355,10 +357,11 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
             [
               'адресу email;',
               'пароль, лише у вигляді хешу, з якого його не можна відновити (під час входу через Google пароля немає);',
-              'назву компанії у грі, її бачать усі в рейтингу;',
+              'назву компанії у грі, її бачать усі в рейтингу та в місті;',
               'ігровий прогрес: компанію з вільної гри, очки рейтингу, партії тренажера з твоїми рішеннями та звіти;',
               'твою відповідь, чи надсилати новини та пропозиції, і коли її дано.',
             ],
+            'Якщо компанія має назву, її бачать усі в місті вільної гри: назву, рівень, галузь, репутацію, будівлю, місце в рейтингу та офіс зсередини з меблями й вигаданою командою. Гроші, клієнтів, проєкти та твій email там не показуємо. Прибрати компанію з міста можна будь-коли у профілі.',
             'Щоб захистити акаунти від підбору пароля, ми рахуємо спроби за IP-адресою та email. Ці лічильники зберігаються лише у вигляді хешів. Наш хостинг також недовго зберігає технічні журнали, де можуть бути IP-адреса й тип браузера.',
           ],
         },
@@ -374,7 +377,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
           title: '4. Навіщо нам дані',
           body: [
             [
-              'щоб гра працювала, зберігала прогрес і показувала рейтинг (договір із тобою);',
+              'щоб гра працювала, зберігала прогрес і показувала рейтинг і місто (договір із тобою);',
               'щоб захищати акаунти та гру, виправляти помилки й розуміти, які сторінки відкривають (наш законний інтерес);',
               'щоб надсилати службові листи про акаунт, безпеку та зміни цих документів (договір і вимоги закону);',
               'щоб надсилати новини та пропозиції про наші ігри й продукти Grade (лише за твоєю згодою).',
@@ -472,7 +475,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         },
         {
           title: '5. Права на гру',
-          body: ['Гра, її графіка, тексти, код, назва й логотип Grade належать нам або нашим ліцензіарам. Ти можеш грати для себе та ділитися знімками й відео. Назва твоєї компанії залишається твоєю, а нам ти дозволяєш показувати її в рейтингу.'],
+          body: ['Гра, її графіка, тексти, код, назва й логотип Grade належать нам або нашим ліцензіарам. Ти можеш грати для себе та ділитися знімками й відео. Назва твоєї компанії залишається твоєю, а нам ти дозволяєш показувати її в рейтингу та в місті.'],
         },
         {
           title: '6. Зміни та перерви',
@@ -516,10 +519,11 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
             [
               'tu correo electrónico;',
               'tu contraseña, solo como un hash del que no se puede recuperar (si entras con Google no hay contraseña);',
-              'el nombre de tu empresa en el juego, que todos ven en la clasificación;',
+              'el nombre de tu empresa en el juego, que todos ven en la clasificación y en la ciudad;',
               'tu progreso: la empresa del juego libre, los puntos de la clasificación, las partidas del simulador con tus decisiones y los informes;',
               'tu respuesta sobre recibir novedades y ofertas, y cuándo la diste.',
             ],
+            'Si tu empresa tiene nombre, cualquiera la ve en la ciudad del juego libre: su nombre, nivel, sector, reputación, edificio, puesto en la clasificación y la oficina por dentro, con sus muebles y su equipo ficticio. Nunca mostramos allí el dinero, los clientes, los proyectos ni tu email. Puedes quitar la empresa de la ciudad en tu perfil cuando quieras.',
             'Para proteger las cuentas contra intentos de adivinar contraseñas, contamos los intentos por dirección IP y por correo. Estos contadores se guardan solo como hashes. Nuestro proveedor de alojamiento también conserva por poco tiempo registros técnicos que pueden incluir tu dirección IP y tipo de navegador.',
           ],
         },
@@ -535,7 +539,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
           title: '4. Para qué los usamos',
           body: [
             [
-              'para que el juego funcione, guarde tu progreso y muestre la clasificación (contrato contigo);',
+              'para que el juego funcione, guarde tu progreso y muestre la clasificación y la ciudad (contrato contigo);',
               'para proteger las cuentas y el juego, corregir errores y saber qué páginas se visitan (nuestro interés legítimo);',
               'para enviar mensajes de servicio sobre tu cuenta, la seguridad o cambios en estos documentos (contrato y obligación legal);',
               'para enviar novedades y ofertas de nuestros juegos y productos de Grade (solo con tu consentimiento).',
@@ -633,7 +637,7 @@ export const LEGAL: Record<AppLocale, Record<LegalKind, LegalDoc>> = {
         },
         {
           title: '5. Derechos sobre el juego',
-          body: ['El juego, su arte, textos, código, y el nombre y logotipo de Grade son nuestros o de nuestros licenciantes. Puedes jugar para ti y compartir capturas y videos. El nombre de tu empresa sigue siendo tuyo; nos permites mostrarlo en la clasificación.'],
+          body: ['El juego, su arte, textos, código, y el nombre y logotipo de Grade son nuestros o de nuestros licenciantes. Puedes jugar para ti y compartir capturas y videos. El nombre de tu empresa sigue siendo tuyo; nos permites mostrarlo en la clasificación y en la ciudad.'],
         },
         {
           title: '6. Cambios e interrupciones',

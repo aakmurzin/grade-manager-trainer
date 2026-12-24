@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
 import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
@@ -16,6 +16,7 @@ import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
 import { NewsDialog } from '@/components/farm/NewsDialog';
+import { CityScreen } from '@/components/farm/CityScreen';
 import { TreeDialog } from '@/components/farm/TreeDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
@@ -27,6 +28,7 @@ import { useTopInset } from '@/components/play/useTopInset';
 import {
   DECOR,
   HOMES,
+  HOUR,
   STREAK,
   levelReward,
   NEW_YEAR,
@@ -130,6 +132,8 @@ export function FarmShell({
   const dealId = deal?.id;
   useEffect(() => setBig(!!dealId), [dealId]);
   const [dressing, setDressing] = useState(false);
+  const [city, setCity] = useState(false);
+  const closeCity = useCallback(() => setCity(false), []);
   const [hoodies, setHoodies] = useState(false);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
   const [askNews, setAskNews] = useState<string | null>(null);
@@ -147,9 +151,6 @@ export function FarmShell({
       stale = true;
     };
   }, [weekDone]);
-  const [offered, setOffered] = useState(true);
-  // localStorage exists only in the browser.
-  useEffect(() => setOffered(wasOffered()), []);
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [earned, setEarned] = useState<Earned | null>(null);
@@ -162,8 +163,23 @@ export function FarmShell({
   useEffect(() => {
     const from = seenLevel.current;
     seenLevel.current = level;
-    if (level > from) setLevelUp((l) => ({ from: l?.from ?? from, to: level }));
-  }, [level]);
+    if (level <= from) return;
+    setLevelUp((l) => ({ from: l?.from ?? from, to: level }));
+    // For guests that window also offers an account, so the other one waits.
+    if (!account) rememberOffer();
+  }, [level, account]);
+
+  /** Guests are offered an account after a project; it has to stay below the level effect. */
+  const [offer, setOffer] = useState(false);
+  const { released } = state.stats;
+  const seenReleased = useRef(released);
+  useEffect(() => {
+    const before = seenReleased.current;
+    seenReleased.current = released;
+    if (account || released <= before || offeredLately()) return;
+    rememberOffer();
+    setOffer(true);
+  }, [released, account]);
 
   // News pops up for a few seconds; whatever is already there on load is old.
   const note = state.note;
@@ -418,6 +434,12 @@ export function FarmShell({
           )}
           <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
         </div>
+        {!placing && !selected && (
+          <button type="button" className="chip city-open" onClick={() => setCity(true)}>
+            <img className="px" src={pxUrl('city/icon')} alt="" />
+            {t('farm.city.title')}
+          </button>
+        )}
         <div className="scene-bottom">
           {placing ? (
             <div className="popup">
@@ -500,6 +522,7 @@ export function FarmShell({
               {...panel}
               onHome={() => setHome(true)}
               onLook={() => setDressing(true)}
+              onCity={() => setCity(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
                 setPlacing({ kind });
@@ -508,6 +531,8 @@ export function FarmShell({
           )}
         </div>
       </aside>
+
+      {city && <CityScreen state={state} account={account} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -528,7 +553,16 @@ export function FarmShell({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            <button type="button" className="btn block" onClick={() => setLevelUp(null)}>
+            {!account && (
+              <>
+                <strong>{t('farm.account.offerTitle')}</strong>
+                <p style={{ lineHeight: 1.5 }}>{t('farm.account.offer')}</p>
+                <Link className="btn block" style={{ marginBottom: 14 }} href="/signup?next=free">
+                  {t('farm.account.save')}
+                </Link>
+              </>
+            )}
+            <button type="button" className={`${account ? 'btn' : 'btn-ghost'} block`} onClick={() => setLevelUp(null)}>
               {t('farm.level.ok')}
             </button>
           </div>
@@ -542,22 +576,20 @@ export function FarmShell({
           }}
           onClose={() => setField(false)}
         />
-      ) : !account && !offered && level >= OFFER_LEVEL ? (
+      ) : offer && !account && !placing ? (
         <div className="overlay" role="dialog" aria-modal="true">
           <div className="dialog small">
-            <h2>{t('farm.account.offerTitle')}</h2>
+            <h2>{t('farm.account.released')}</h2>
+            <strong>{t('farm.account.offerTitle')}</strong>
             <p style={{ lineHeight: 1.5 }}>{t('farm.account.offer')}</p>
-            <Link className="btn block" href="/signup?next=free" onClick={rememberOffer}>
+            <Link className="btn block" href="/signup?next=free">
               {t('farm.account.save')}
             </Link>
             <button
               type="button"
               className="btn-ghost block"
               style={{ marginTop: 14 }}
-              onClick={() => {
-                rememberOffer();
-                setOffered(true);
-              }}
+              onClick={() => setOffer(false)}
             >
               {t('farm.account.later')}
             </button>
@@ -595,7 +627,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'projects', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -632,22 +664,21 @@ export function FarmShell({
   );
 }
 
-/** By now there is something to lose. */
-const OFFER_LEVEL = 3;
 /** New rules that older companies should notice. */
 const isNotice = (note: FarmState['note']) => !!note && ['costs', 'taxes', 'homes'].includes(note.key);
 
+/** When a guest was last offered an account; a day must pass before a project brings it up again. */
 const OFFER_KEY = 'grade.farm.offered';
-function wasOffered() {
+function offeredLately() {
   try {
-    return localStorage.getItem(OFFER_KEY) != null;
+    return Date.now() - Number(localStorage.getItem(OFFER_KEY)) < 24 * HOUR;
   } catch {
     return true;
   }
 }
 function rememberOffer() {
   try {
-    localStorage.setItem(OFFER_KEY, '1');
+    localStorage.setItem(OFFER_KEY, String(Date.now()));
   } catch {
     /* asked again next time */
   }
@@ -665,8 +696,8 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
         <h2>{t('farm.away.title')}</h2>
         <p className="meta">{t('farm.away.time', { time: duration(t, away.ms) })}</p>
         <ul className="plain">
-          {(['done', 'won', 'lost', 'trained', 'leads'] as const)
-            .filter((k) => away.news[k] > 0)
+          {(['done', 'met', 'won', 'lost', 'trained', 'leads'] as const)
+            .filter((k) => (away.news[k] ?? 0) > 0)
             .map((k) => (
               <li key={k}>
                 {t(`farm.away.${k}`)} <b>{away.news[k]}</b>

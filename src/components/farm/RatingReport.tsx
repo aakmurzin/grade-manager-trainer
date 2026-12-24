@@ -148,7 +148,7 @@ export function RatingReport({ state, now }: { state: FarmState; now: number }) 
   );
 }
 
-function NameForm({ name, onDone }: { name: string; onDone: () => void }) {
+export function NameForm({ name, onDone }: { name: string; onDone: () => void }) {
   const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

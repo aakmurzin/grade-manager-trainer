@@ -51,7 +51,7 @@ export interface FieldSpec {
   time: number;
   /** Added to the chance to close. */
   close: number;
-  /** Chance of bugs, and the share of the price each one takes away. */
+  /** Chance of bugs, and what each one takes off the price on top of the usual cut. */
   bugs: number;
   fine: number;
   /** How long the client takes to pay. */
@@ -88,20 +88,22 @@ export const STAR_PRICE = 0.05;
 export const TOP_PRICE = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].price)) * (1 + STAR_PRICE * (STARS.length - 1));
 export const TOP_HIT = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].hit?.price ?? 1));
 
-/** Per tier: how long work takes, chance to close a deal, chance of bugs, share of the price they keep. */
+/** Per tier: how long work takes, chance to close a deal, chance of bugs, what clients add for the work of such people, share of the price they keep. */
 export const TIER: Record<
   SkillTier,
-  { time: number; close: number; bugs: number; share: number; commission: number; hire: number }
+  { time: number; close: number; bugs: number; rate: number; share: number; commission: number; hire: number }
 > = {
-  junior: { time: 1, close: 0.65, bugs: 0.35, share: 0.15, commission: 0.05, hire: 1 },
-  middle: { time: 0.8, close: 0.82, bugs: 0.15, share: 0.2, commission: 0.07, hire: 3 },
-  senior: { time: 0.65, close: 0.95, bugs: 0.05, share: 0.25, commission: 0.1, hire: 8 },
+  junior: { time: 1, close: 0.65, bugs: 0.35, rate: 0, share: 0.15, commission: 0.05, hire: 1 },
+  middle: { time: 0.8, close: 0.82, bugs: 0.15, rate: 0.15, share: 0.2, commission: 0.07, hire: 3 },
+  senior: { time: 0.65, close: 0.95, bugs: 0.05, rate: 0.3, share: 0.25, commission: 0.1, hire: 8 },
 };
 /** Share of every project each support person is paid, on top of the crew's and the seller's. */
 export const SUPPORT_PAY: Record<SkillTier, number> = { junior: 0.01, middle: 0.02, senior: 0.03 };
 /** Working in a familiar industry. */
 export const MATCH_CLOSE_BONUS = 0.15;
 export const MATCH_BUGS_FACTOR = 0.5;
+/** Every bug takes `cut` off the price, and the crew this share of the project's time to fix, but not less than `min`. */
+export const FIX = { share: 0.1, min: 5 * SEC, cut: 0.05 };
 /** The first deals always close and ship clean, so nobody starts with bad luck. */
 export const LUCKY_START = 3;
 
@@ -126,7 +128,7 @@ export const HIRE_COST: Record<FarmRole, number> = {
   sales: 200,
   designer: 220,
   dev: 260,
-  lead_gen: 700,
+  lead_gen: 400,
   hr: 800,
   marketer: 900,
   accountant: 900,
@@ -162,6 +164,16 @@ export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
   team_lead: { junior: 0.08, middle: 0.12, senior: 0.18 },
   /** Fewer bugs, and clients find fewer after the release. */
   qa: { junior: 0.35, middle: 0.55, senior: 0.75 },
+};
+
+/**
+ * What else a Lead Gen does: every so often sends a free Sales to the most expensive client, player or no player,
+ * and some of the new clients are `hot` and pay `price` times more.
+ */
+export const LEAD_GEN: { every: Record<SkillTier, number>; hot: Record<SkillTier, number>; price: number } = {
+  every: { junior: 4 * HOUR, middle: 3 * HOUR, senior: 2 * HOUR },
+  hot: { junior: 0.1, middle: 0.2, senior: 0.3 },
+  price: 1.5,
 };
 
 export const DESKS_PER_ROOM = 12;

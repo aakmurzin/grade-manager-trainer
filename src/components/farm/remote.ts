@@ -1,3 +1,4 @@
+import type { City, CityOffice } from '@/game/farm/city';
 import type { FarmState } from '@/game/farm/engine';
 import type { Rating } from '@/game/farm/rating';
 import type { RemoteSave, TimedAction } from '@/game/farm/sync';
@@ -51,6 +52,20 @@ export async function fetchRating(week: 'this' | 'last', league: string): Promis
   const { status, data } = await call('GET', undefined, false, `${URL}/rating?week=${week}&league=${league}`);
   if (status !== 200) throw new Error(`Rating not loaded: ${status}`);
   return data as Rating;
+}
+
+export async function fetchCity(): Promise<City> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/city`);
+  if (status !== 200) throw new Error(`City not loaded: ${status}`);
+  return data as City;
+}
+
+/** Null when the company has moved out: renamed, hidden or deleted. */
+export async function fetchOffice(name: string): Promise<CityOffice | null> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/city?name=${encodeURIComponent(name)}`);
+  if (status === 404) return null;
+  if (status !== 200) throw new Error(`Office not loaded: ${status}`);
+  return data as CityOffice;
 }
 
 export async function nameCompany(name: string): Promise<'ok' | 'taken' | 'invalid' | 'failed'> {

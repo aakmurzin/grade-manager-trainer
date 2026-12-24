@@ -1,0 +1,437 @@
+'use client';
+
+import Link from 'next/link';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccountChoice } from '@/components/AccountChoice';
+import { Stars } from '@/components/farm/FieldDialog';
+import { HomePicture } from '@/components/farm/HomeDialog';
+import { NameForm } from '@/components/farm/RatingReport';
+import { fetchCity, fetchOffice } from '@/components/farm/remote';
+import { gradeUrl } from '@/components/GradeLink';
+import { RoomChips } from '@/components/play/RoomChips';
+import { CLIENTS, type ClientId } from '@/game/farm/catalog';
+import type { City, CityCompany, CityOffice } from '@/game/farm/city';
+import { homeOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
+import { useLocale } from '@/i18n/LocaleProvider';
+import { OfficeCanvas } from '@/render/OfficeCanvas';
+import {
+  CITY_SIZE,
+  GRADE,
+  GROUND_TOP,
+  LOTS,
+  MINE,
+  PARK,
+  ROWS,
+  carsAfter,
+  homeAt,
+  lotAt,
+  plateAt,
+  settle,
+  type Lot,
+} from '@/render/city';
+import { pxUrl, spriteBox } from '@/render/pixelArt';
+import { GRADE_MARK, initialOf } from '@/render/pixelFont';
+
+/* eslint-disable @next/next/no-img-element -- pixel sprites, no optimizer needed */
+
+/** The clients of spare work live here too, while there are few players around. */
+const CLIENT_HOME: Record<ClientId, number> = { cafe: 0, studio: 1, hosting: 2, university: 3, fund: 3 };
+
+type House =
+  | { kind: 'mine'; lot: Lot; home: number; name: string }
+  | { kind: 'grade'; lot: Lot; home: number; name: string }
+  | { kind: 'client'; lot: Lot; home: number; name: string }
+  | { kind: 'company'; lot: Lot; home: number; name: string; company: CityCompany };
+
+/** The city around the office: real companies next door, to look at from the street and from inside. */
+export function CityScreen({ state, account, onClose }: { state: FarmState; account: boolean; onClose: () => void }) {
+  const { t } = useLocale();
+  const [city, setCity] = useState<City | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [picked, setPicked] = useState<House | null>(null);
+  const [visiting, setVisiting] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
+
+  useEffect(() => {
+    let stale = false;
+    setFailed(false);
+    fetchCity()
+      .then((c) => !stale && setCity(c))
+      .catch(() => !stale && setFailed(true));
+    return () => {
+      stale = true;
+    };
+  }, [version]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (visiting) setVisiting(null);
+      else if (picked) setPicked(null);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visiting, picked, onClose]);
+
+  const me = account ? city?.me : null;
+  const home = homeOf(state);
+  // Neighbours see the name of the account, so that is what the player sees too.
+  const myName = me?.name || state.look?.sign || '';
+  const houses = useMemo<House[]>(() => {
+    const companies = (city?.companies ?? []).slice(0, LOTS.length);
+    // Clients take what players leave, so nobody but them moves in before the players are known.
+    const clients = city || failed ? CLIENTS.slice(0, LOTS.length - companies.length) : [];
+    const lots = settle([...companies.map((c) => c.home), ...clients.map((c) => CLIENT_HOME[c])]);
+    return [
+      { kind: 'mine', lot: MINE, home, name: myName },
+      { kind: 'grade', lot: GRADE, home: 4, name: 'Grade' },
+      ...companies.map((company, i) => ({
+        kind: 'company' as const,
+        lot: lots[i]!,
+        home: company.home,
+        name: company.name,
+        company,
+      })),
+      ...clients.map((c, i) => ({
+        kind: 'client' as const,
+        lot: lots[companies.length + i]!,
+        home: CLIENT_HOME[c],
+        name: t(`farm.clients.${c}`),
+      })),
+    ];
+  }, [city, failed, home, myName, t]);
+
+  return (
+    <div className="city" role="dialog" aria-modal="true" aria-label={t('farm.city.title')}>
+      <header className="city-top">
+        <button type="button" className="btn" onClick={onClose}>
+          {t('farm.city.back')}
+        </button>
+        <button type="button" className="btn-ghost" aria-pressed={whole} onClick={() => setWhole(!whole)}>
+          {t(whole ? 'farm.city.closer' : 'farm.city.whole')}
+        </button>
+      </header>
+      <CityMap houses={houses} whole={whole} onPick={setPicked} />
+      <footer className="city-bottom">
+        {failed ? (
+          <div className="popup">
+            <span>{t('farm.city.failed')}</span>
+            <button type="button" className="btn" onClick={() => setVersion((v) => v + 1)}>
+              {t('farm.account.retry')}
+            </button>
+          </div>
+        ) : !city ? (
+          <div className="popup" role="status">
+            {t('farm.city.loading')}
+          </div>
+        ) : !me ? (
+          <div className="popup">
+            <span>{t('farm.city.guest')}</span>
+            <Link className="btn" href="/signup?next=free">
+              {t('farm.city.join')}
+            </Link>
+          </div>
+        ) : !me.name || me.hidden ? (
+          <div className="popup">
+            <span>{t(me.name ? 'farm.city.hidden' : 'farm.city.noName')}</span>
+            <button type="button" className="btn" onClick={() => setPicked(houses[0]!)}>
+              {t('farm.city.fix')}
+            </button>
+          </div>
+        ) : null}
+      </footer>
+
+      {picked && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={picked.name} onClick={() => setPicked(null)}>
+          <div className="dialog small city-card" onClick={(e) => e.stopPropagation()}>
+            <h2>{picked.name || t('farm.city.mine')}</h2>
+            <HomePicture name={`home${picked.home}`} sign={picked.kind === 'grade' ? '' : picked.name} />
+            {picked.kind === 'company' && (
+              <>
+                <Facts company={picked.company} />
+                <button
+                  type="button"
+                  className="btn block"
+                  onClick={() => {
+                    setVisiting(picked.name);
+                    setPicked(null);
+                  }}
+                >
+                  {t('farm.city.visit')}
+                </button>
+              </>
+            )}
+            {picked.kind === 'mine' && (
+              <>
+                <Facts
+                  company={{ level: levelOf(state), field: state.field ?? null, stars: starsOf(state), home, place: null }}
+                />
+                {me && !me.name ? (
+                  <NameForm
+                    name=""
+                    onDone={() => {
+                      setPicked(null);
+                      setVersion((v) => v + 1);
+                    }}
+                  />
+                ) : me ? (
+                  <AccountChoice
+                    name="inCity"
+                    label={t('farm.city.show')}
+                    initial={!me.hidden}
+                    onSaved={(on) => setCity((c) => c?.me ? { ...c, me: { ...c.me, hidden: !on } } : c)}
+                  />
+                ) : (
+                  <p>{t('farm.city.guest')}</p>
+                )}
+              </>
+            )}
+            {picked.kind === 'client' && <p>{t('farm.city.client')}</p>}
+            {picked.kind === 'grade' && (
+              <>
+                <p>{t('farm.city.grade')}</p>
+                <a className="btn block" href={gradeUrl('free-play', 'city')} target="_blank" rel="noopener">
+                  {t('grade.open')}
+                </a>
+              </>
+            )}
+            <button type="button" className="btn-ghost block" onClick={() => setPicked(null)}>
+              {t('farm.city.close')}
+            </button>
+          </div>
+        </div>
+      )}
+      {/* Over the map, which stays where it was. */}
+      {visiting && <Visit name={visiting} onClose={() => setVisiting(null)} />}
+    </div>
+  );
+}
+
+function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
+  const { t } = useLocale();
+  const { level, field, stars, home, place } = company;
+  return (
+    <dl className="home-facts">
+      <div>
+        <dt>{t('farm.city.level')}</dt>
+        <dd>{level}</dd>
+      </div>
+      {field && (
+        <div>
+          <dt>{t(`farm.field.names.${field}`)}</dt>
+          <dd>
+            <Stars count={stars} />
+          </dd>
+        </div>
+      )}
+      <div>
+        <dt>{t('farm.city.building')}</dt>
+        <dd>{t(`farm.home.names.n${home}`)}</dd>
+      </div>
+      {place && (
+        <div>
+          <dt>{t('farm.city.place', { league: t(`farm.rating.leagues.${place.league}`) })}</dt>
+          <dd>{place.n}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+const sameLot = (x: Lot, y: Lot) => x.i === y.i && x.j === y.j;
+
+/** Drawn far to near, row by row, so whatever is closer covers what is behind it. */
+const CityMap = memo(function CityMap({
+  houses,
+  whole,
+  onPick,
+}: {
+  houses: House[];
+  whole: boolean;
+  onPick: (house: House) => void;
+}) {
+  const { t } = useLocale();
+  const ref = useRef<HTMLDivElement>(null);
+  const zoom = whole ? 0.5 : 1;
+
+  // The player's own office is in the middle of the screen at first and after every change of scale.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const p = plateAt(MINE);
+    el.scrollTo({ left: p.x * zoom - el.clientWidth / 2, top: (p.y - 90) * zoom - el.clientHeight / 2 });
+  }, [zoom]);
+
+  // Fingers scroll by themselves; a mouse drags the map.
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  const release = useCallback(() => {
+    // The click comes right after; it must still know that this was a drag.
+    window.setTimeout(() => (drag.current = null));
+  }, []);
+
+  const vacant = LOTS.filter((l) => !houses.some((h) => sameLot(h.lot, l)));
+  return (
+    <div
+      ref={ref}
+      className="city-map"
+      onPointerDown={(e) => {
+        if (e.pointerType !== 'mouse' || e.button) return;
+        const el = e.currentTarget;
+        drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || !e.buttons) return;
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) d.moved = true;
+        if (d.moved) e.currentTarget.scrollTo(d.left - e.clientX + d.x, d.top - e.clientY + d.y);
+      }}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onClickCapture={(e) => {
+        if (!drag.current?.moved) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <div className="city-size" style={{ width: CITY_SIZE.w * zoom, height: CITY_SIZE.h * zoom }}>
+        <div className="city-ground" style={{ width: CITY_SIZE.w, height: CITY_SIZE.h, transform: `scale(${zoom})` }}>
+          <img className="px" src={pxUrl('city/streets')} style={{ left: 0, top: GROUND_TOP }} alt="" draggable={false} />
+          {ROWS.map((row) => (
+            <div key={row}>
+              {[...houses.map((h) => h.lot), ...vacant, PARK]
+                .filter((l) => l.j === row)
+                .sort((x, y) => x.i - y.i)
+                .map((lot) => {
+                  const house = houses.find((h) => sameLot(h.lot, lot));
+                  if (!house) {
+                    const key = sameLot(lot, PARK) ? 'city/park' : `city/lot${(lot.i + lot.j) % 2}`;
+                    return <img key={lot.i} className="px" src={pxUrl(key)} style={lotAt(lot, key)} alt="" draggable={false} />;
+                  }
+                  const { w, h } = spriteBox(`homes/home${house.home}`);
+                  return (
+                    <div key={lot.i} className="city-house" style={{ ...homeAt(lot, house.home), width: w, height: h }}>
+                      <HomePicture name={`home${house.home}`} sign={house.kind === 'grade' ? '' : house.name} />
+                      <button
+                        type="button"
+                        aria-label={house.kind === 'mine' ? t('farm.city.mine') : house.name}
+                        onClick={() => onPick(house)}
+                      />
+                    </div>
+                  );
+                })}
+              {carsAfter(row).map((c) => (
+                <img
+                  key={c.key}
+                  className="px city-car"
+                  src={pxUrl(c.key)}
+                  style={
+                    {
+                      left: c.left,
+                      top: c.top,
+                      '--dx': `${c.dx}px`,
+                      '--dy': `${c.dy}px`,
+                      animationDuration: `${c.seconds}s`,
+                      animationDelay: `${c.delay}s`,
+                    } as React.CSSProperties
+                  }
+                  alt=""
+                  draggable={false}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+        {houses.map((h) => {
+          const p = plateAt(h.lot);
+          return (
+            <span
+              key={`${h.lot.i}-${h.lot.j}`}
+              className={`city-plate is-${h.kind}`}
+              style={{ left: p.x * zoom, top: (p.y - 18) * zoom }}
+              aria-hidden
+            >
+              {h.kind === 'mine' ? t('farm.city.mine') : h.name}
+              {h.kind === 'company' && !whole && <small>{t('farm.rating.levels', { levels: h.company.level })}</small>}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+});
+
+/** Inside a neighbour's office. Nothing here can be touched. */
+function Visit({ name, onClose }: { name: string; onClose: () => void }) {
+  const { t } = useLocale();
+  const [office, setOffice] = useState<CityOffice | 'gone' | 'failed' | null>(null);
+  const [room, setRoom] = useState<number | null>(0);
+  const [version, setVersion] = useState(0);
+  const topRef = useRef<HTMLDivElement>(null);
+  const [topInset, setTopInset] = useState(0);
+  useEffect(() => {
+    let stale = false;
+    setOffice(null);
+    fetchOffice(name)
+      .then((o) => !stale && setOffice(o ?? 'gone'))
+      .catch(() => !stale && setOffice('failed'));
+    return () => {
+      stale = true;
+    };
+  }, [name, version]);
+  const open = office && typeof office === 'object' ? office : null;
+  useLayoutEffect(() => {
+    const el = topRef.current;
+    if (el) setTopInset(el.offsetTop + el.offsetHeight);
+  }, [open]);
+  const wear = open?.merch
+    ? { color: open.merch, letter: open.merch === 'grade' ? GRADE_MARK : initialOf(open.name) }
+    : undefined;
+  return (
+    <div className="city" role="dialog" aria-modal="true" aria-label={name}>
+      <section className={`scene city-visit tier${open?.tier ?? 1}`}>
+        {(['c1', 'c2', 'c3'] as const).map((c) => (
+          <div key={c} className={`cloud ${c}`} aria-hidden />
+        ))}
+        {open && (
+          <OfficeCanvas
+            scene={open.scene}
+            focusRoom={open.scene.rooms.length > 1 ? room : null}
+            tier={open.tier}
+            style={open.style ?? undefined}
+            wear={wear}
+            topInset={topInset}
+          />
+        )}
+        <div className="scene-top" ref={topRef}>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('farm.city.toStreet')}
+          </button>
+          <div className="popup city-sign">
+            <b>{open?.name ?? name}</b>
+            {open && (
+              <span className="meta">
+                {t('farm.rating.levels', { levels: open.level })}
+                {open.field && ` · ${t(`farm.field.names.${open.field}`)}`}
+              </span>
+            )}
+          </div>
+          {open && <RoomChips count={open.scene.rooms.length} value={room} onPick={setRoom} />}
+        </div>
+        {!open && (
+          <div className="scene-bottom">
+            <div className="popup" role="status">
+              <span>{t(office === 'gone' ? 'farm.city.gone' : office === 'failed' ? 'farm.city.failed' : 'farm.city.loading')}</span>
+              {office === 'failed' && (
+                <button type="button" className="btn" onClick={() => setVersion((v) => v + 1)}>
+                  {t('farm.account.retry')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
