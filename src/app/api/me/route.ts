@@ -39,25 +39,33 @@ export async function GET() {
     hasPassword: Boolean(user.passwordHash),
     marketing: Boolean(user.marketingConsentAt),
     marketingAsked: Boolean(user.marketingAskedAt),
+    inCity: !user.cityHiddenAt,
   });
 }
 
-/** Turns marketing emails on or off. */
+/** Turns one thing on or off: marketing emails, or the company on the city map. */
 export async function PATCH(req: Request) {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!hasDatabase()) return NextResponse.json({ error: 'Accounts are not available right now.' }, { status: 503 });
-  const body = (await readJson(req, 1_000)) as { marketing?: unknown } | null;
-  if (typeof body?.marketing !== 'boolean') return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+  const body = (await readJson(req, 1_000)) as { marketing?: unknown; inCity?: unknown } | null;
+  const { marketing, inCity } = body ?? {};
   const now = new Date();
+  const set =
+    typeof marketing === 'boolean' && inCity === undefined
+      ? { marketingConsentAt: marketing ? now : null, marketingAskedAt: now }
+      : typeof inCity === 'boolean' && marketing === undefined
+        ? { cityHiddenAt: inCity ? null : now }
+        : null;
+  if (!set) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
   const [row] = await getDb()
     .update(trainerUsers)
-    .set({ marketingConsentAt: body.marketing ? now : null, marketingAskedAt: now })
+    .set(set)
     .where(eq(trainerUsers.id, userId))
     .returning({ id: trainerUsers.id });
   if (!row) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  return NextResponse.json({ marketing: body.marketing });
+  return NextResponse.json({ marketing, inCity });
 }
 
 /**

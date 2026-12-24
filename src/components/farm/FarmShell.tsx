@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
 import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
@@ -16,6 +16,7 @@ import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
 import { NewsDialog } from '@/components/farm/NewsDialog';
+import { CityScreen } from '@/components/farm/CityScreen';
 import { TreeDialog } from '@/components/farm/TreeDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
@@ -130,6 +131,8 @@ export function FarmShell({
   const dealId = deal?.id;
   useEffect(() => setBig(!!dealId), [dealId]);
   const [dressing, setDressing] = useState(false);
+  const [city, setCity] = useState(false);
+  const closeCity = useCallback(() => setCity(false), []);
   const [hoodies, setHoodies] = useState(false);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
   const [askNews, setAskNews] = useState<string | null>(null);
@@ -418,6 +421,12 @@ export function FarmShell({
           )}
           <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
         </div>
+        {!placing && !selected && (
+          <button type="button" className="chip city-open" onClick={() => setCity(true)}>
+            <img className="px" src={pxUrl('city/icon')} alt="" />
+            {t('farm.city.title')}
+          </button>
+        )}
         <div className="scene-bottom">
           {placing ? (
             <div className="popup">
@@ -500,6 +509,7 @@ export function FarmShell({
               {...panel}
               onHome={() => setHome(true)}
               onLook={() => setDressing(true)}
+              onCity={() => setCity(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
                 setPlacing({ kind });
@@ -508,6 +518,8 @@ export function FarmShell({
           )}
         </div>
       </aside>
+
+      {city && <CityScreen state={state} account={account} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -595,7 +607,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'offline'].map((k) => (
+                {['deals', 'field', 'projects', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

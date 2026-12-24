@@ -797,7 +797,13 @@ export function OfficePanel({
   onPickDecor,
   onHome,
   onLook,
-}: PanelProps & { onPickDecor: (kind: DecorKind) => void; onHome: () => void; onLook: () => void }) {
+  onCity,
+}: PanelProps & {
+  onPickDecor: (kind: DecorKind) => void;
+  onHome: () => void;
+  onLook: () => void;
+  onCity: () => void;
+}) {
   const { t, fmt, time } = useFarmText();
   const home = homeOf(state);
   const next = homeOffer(state);
@@ -835,6 +841,9 @@ export function OfficePanel({
         )}
         <button type="button" className="btn-ghost block" onClick={onLook}>
           {t('farm.look.open')}
+        </button>
+        <button type="button" className="btn-ghost block" onClick={onCity}>
+          {t('farm.city.open')}
         </button>
       </div>
       <fieldset className="hold" disabled={!!moving}>
