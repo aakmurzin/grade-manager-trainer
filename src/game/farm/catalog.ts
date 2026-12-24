@@ -446,6 +446,7 @@ export type DecorKind =
   | 'server'
   | 'arcade'
   | 'conference'
+  | 'xmas'
   | KitchenKind;
 
 /**
@@ -472,6 +473,8 @@ export const DECOR: Record<DecorKind, { cost: number; comfort: number; for?: Com
   server: { cost: 3_000, comfort: 5, for: 'work', w: 1, h: 1 },
   arcade: { cost: 4_500, comfort: 11, for: 'mood', w: 1, h: 1 },
   conference: { cost: 6_000, comfort: 12, for: 'work', w: 2, h: 2 },
+  /** A present, see NEW_YEAR. */
+  xmas: { cost: 0, comfort: 0, w: 1, h: 1 },
   /** One per building. They come with the first thing bought, see KITCHEN. */
   kitchen0: { cost: 0, comfort: 0, w: 2, h: 1 },
   kitchen1: { cost: 0, comfort: 0, w: 3, h: 1 },
@@ -498,10 +501,23 @@ export const STREAK = {
   min: [30, 40, 50, 60, 80, 100, 300],
 };
 
+/**
+ * Whoever opens the game before `giftTo` gets a tree for the office. It stands until `to` and brings back
+ * `mood` points a day to everyone. The night ends at 06:00 UTC, so that no player loses the last day.
+ */
+export const NEW_YEAR = {
+  from: Date.UTC(2026, 11, 24),
+  giftTo: Date.UTC(2027, 0, 8, 6),
+  to: Date.UTC(2027, 0, 9, 6),
+  mood: 3,
+};
+
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
 /** The kitchen does their job now. Whoever has them keeps them. */
 const RETIRED: DecorKind[] = ['cooler', 'coffee'];
-export const SHOP_DECOR = DECOR_KINDS.filter((k) => !isKitchen(k) && !RETIRED.includes(k));
+/** Neither bought nor sold: the kitchen comes with its items, the New Year tree is a present. */
+export const isGiven = (kind: DecorKind) => isKitchen(kind) || kind === 'xmas';
+export const SHOP_DECOR = DECOR_KINDS.filter((k) => !isGiven(k) && !RETIRED.includes(k));
 export const DECOR_REFUND = 0.5;
 
 export type GoalMetric =

@@ -2222,3 +2222,18 @@ button.field-card:focus-visible {
   text-align: center;
   border: 1px solid #6f7f9c;
 }
+
+/* The New Year present. */
+.tree-gift {
+  text-align: center;
+}
+
+.tree-gift img {
+  display: block;
+  margin: 0 auto;
+}
+
+.tree-gift p {
+  margin: 14px 0 18px;
+  line-height: 1.5;
+}

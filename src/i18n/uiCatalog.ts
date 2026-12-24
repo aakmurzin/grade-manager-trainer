@@ -58,6 +58,7 @@ const UI_EN = {
     server: 'Server rack',
     arcade: 'Arcade machine',
     conference: 'Meeting table',
+    xmas: 'Christmas tree',
   },
   common: {
     home: 'Home',
@@ -402,6 +403,7 @@ const UI_RU: UiMessages = {
     server: 'Серверная стойка',
     arcade: 'Игровой автомат',
     conference: 'Переговорный стол',
+    xmas: 'Ёлка',
   },
   common: {
     home: 'Домой',
@@ -747,6 +749,7 @@ const UI_UA: UiMessages = {
     server: 'Серверна стійка',
     arcade: 'Ігровий автомат',
     conference: 'Стіл для переговорів',
+    xmas: 'Ялинка',
   },
   common: {
     home: 'Додому',

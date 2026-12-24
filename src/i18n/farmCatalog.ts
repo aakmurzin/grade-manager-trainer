@@ -128,6 +128,7 @@ export const FARM_EN = {
     refresh: 'Show others · {amount}',
   },
   note: {
+    treeGone: 'The holidays are over: the tree has been taken down. See you next year!',
     talkYes: '{name} agrees to pay more!',
     talkNo: '{name} will not pay more and trusts you a little less.',
     streak: 'Day {day} in a row: +{amount}',
@@ -522,6 +523,11 @@ export const FARM_EN = {
       refused: 'This company could not be moved to the account. It stays in this browser.',
     },
   },
+  tree: {
+    title: 'Happy New Year!',
+    text: 'A present for your office: a tree. While it stands, the whole team gets +{n} mood a day. It stays through January 8.',
+    take: 'Put it in the office',
+  },
   streak: {
     title: 'Daily bonus',
     day: 'Day {day}',
@@ -719,6 +725,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     refresh: 'Показать других · {amount}',
   },
   note: {
+    treeGone: 'Праздники закончились, ёлку убрали. До следующего года!',
     talkYes: 'Получилось: {name} заплатит больше!',
     talkNo: 'Больше платить не хотят. Доверие немного упало.',
     streak: 'День {day} подряд: +{amount}',
@@ -1113,6 +1120,11 @@ export const FARM_RU: Same<typeof FARM_EN> = {
       refused: 'Перенести эту компанию в аккаунт не получилось. Она осталась в этом браузере.',
     },
   },
+  tree: {
+    title: 'С Новым годом!',
+    text: 'Подарок твоему офису: ёлка. Пока она стоит, вся команда получает +{n} к настроению в день. Она простоит до 8 января включительно.',
+    take: 'Поставить в офисе',
+  },
   streak: {
     title: 'Бонус за день',
     day: 'День {day}',
@@ -1310,6 +1322,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     refresh: 'Показати інших · {amount}',
   },
   note: {
+    treeGone: 'Свята закінчилися, ялинку прибрали. До наступного року!',
     talkYes: 'Вийшло: {name} заплатить більше!',
     talkNo: 'Більше платити не хочуть. Довіра трохи впала.',
     streak: 'День {day} поспіль: +{amount}',
@@ -1703,6 +1716,11 @@ export const FARM_UA: Same<typeof FARM_EN> = {
       elsewhere: 'Гру продовжено на іншому пристрої. Завантажено останнє збереження.',
       refused: 'Перенести цю компанію в акаунт не вдалося. Вона залишилася в цьому браузері.',
     },
+  },
+  tree: {
+    title: 'З Новим роком!',
+    text: 'Подарунок твоєму офісу: ялинка. Поки вона стоїть, уся команда отримує +{n} до настрою на день. Вона простоїть до 8 січня включно.',
+    take: 'Поставити в офісі',
   },
   streak: {
     title: 'Бонус за день',
