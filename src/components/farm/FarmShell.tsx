@@ -13,6 +13,7 @@ import {
   ProjectsPanel,
 } from '@/components/farm/farmPanels';
 import { CrewDialog } from '@/components/farm/CrewDialog';
+import { MakerDialog, SellerDialog } from '@/components/farm/PickDialog';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
@@ -135,6 +136,10 @@ export function FarmShell({
   /** The stage of the big contract people are being picked for. */
   const [stage, setStage] = useState<string | null>(null);
   const picking = state.projects.find((p) => p.id === stage && p.status === 'ready');
+  /** The client or the project another person is being picked for. */
+  const [choice, setChoice] = useState<string | null>(null);
+  const client = state.leads.find((l) => l.id === choice && !dealOf(state, l.id));
+  const job = state.projects.find((p) => p.id === choice && p.status === 'ready' && !p.load);
   const [dressing, setDressing] = useState(false);
   const [city, setCity] = useState(false);
   const closeCity = useCallback(() => setCity(false), []);
@@ -512,10 +517,10 @@ export function FarmShell({
           <PausedNote state={state} now={now} />
           {tab === 'leads' && (
             <fieldset className="hold" disabled={!!moving}>
-              <LeadsPanel {...panel} onField={() => setField(true)} />
+              <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
             </fieldset>
           )}
-          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -605,6 +610,10 @@ export function FarmShell({
         <BigDialog state={state} deal={deal} now={now} act={act} onClose={() => setBig(false)} />
       ) : picking && !moving && !placing ? (
         <CrewDialog key={picking.id} state={state} project={picking} now={now} act={act} onClose={() => setStage(null)} />
+      ) : client && !moving && !placing ? (
+        <SellerDialog key={client.id} state={state} lead={client} now={now} act={act} onClose={() => setChoice(null)} />
+      ) : job && !moving && !placing ? (
+        <MakerDialog key={job.id} state={state} project={job} now={now} act={act} onClose={() => setChoice(null)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
@@ -633,7 +642,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'projects', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'projects', 'demand', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

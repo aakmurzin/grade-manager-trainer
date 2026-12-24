@@ -118,7 +118,7 @@ export const COFFEE = { cost: 25, energy: 30, every: 2 * HOUR };
 
 export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number; cost: number; ms: number }>> = {
   junior: { to: 'middle', tasks: 6, cost: 400, ms: 2 * HOUR },
-  middle: { to: 'senior', tasks: 30, cost: 3_500, ms: 8 * HOUR },
+  middle: { to: 'senior', tasks: 30, cost: 3_000, ms: 8 * HOUR },
 };
 /** A ready Senior who sells or makes costs as much as growing one, so training is never the worse way. */
 export const SENIOR_HIRE = 2;
@@ -177,6 +177,17 @@ export const LEAD_GEN: { every: Record<SkillTier, number>; hot: Record<SkillTier
   hot: { junior: 0.1, middle: 0.2, senior: 0.3 },
   price: 1.5,
 };
+
+/**
+ * Some clients trust their project only to an experienced developer, and pay `price` times more for it.
+ * `share` is of the projects in `kinds`; without such a person in the team they are rarer, only a hint to grow one.
+ */
+export type NeedTier = Exclude<SkillTier, 'junior'>;
+export const DEMAND: Record<NeedTier, { level: number; share: number; price: number; kinds: ProjectKind[] }> = {
+  middle: { level: 5, share: 0.3, price: 1.2, kinds: ['bot', 'shop', 'app'] },
+  senior: { level: 10, share: 0.2, price: 1.45, kinds: ['shop', 'app'] },
+};
+export const DEMAND_HINT = 0.3;
 
 export const DESKS_PER_ROOM = 12;
 export const ROOM = {
@@ -388,7 +399,7 @@ export const BIG = {
   grace: DAY,
   late: 0.7,
   /** Compared with ordinary projects that take as much work. */
-  pay: 1.4,
+  pay: 1.8,
   /** The player picks who works on a stage, up to this many. Everyone after the required ones gets in the way a little. */
   crew: 8,
   crowd: 0.03,
@@ -442,7 +453,18 @@ export const TWISTS: Record<TwistKind, TwistOption[]> = {
   tests: [{ needs: 'qa', mood: 1 }, { work: 1.15, mood: 1 }, { mood: -1 }],
 };
 /** The most a stage can cost compared with an ordinary project. */
-export const TOP_BIG = TOP_LOAD * BIG.pay * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
+/** Badges for big contracts. Each one makes the next contracts dearer by AWARD_PRICE. */
+export const AWARDS = {
+  first: { of: 'done', need: 1 },
+  three: { of: 'done', need: 3 },
+  ten: { of: 'done', need: 10 },
+  trust: { of: 'great', need: 3 },
+  fields: { of: 'fields', need: FARM_DOMAINS.length },
+} as const;
+export type Award = keyof typeof AWARDS;
+export const AWARD_KINDS = Object.keys(AWARDS) as Award[];
+export const AWARD_PRICE = 0.03;
+export const TOP_BIG = TOP_LOAD * BIG.pay * (1 + AWARD_PRICE * AWARD_KINDS.length) * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**

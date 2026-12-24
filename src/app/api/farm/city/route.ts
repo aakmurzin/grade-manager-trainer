@@ -5,7 +5,7 @@ import { getDb, hasDatabase } from '@/db/client';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { HOMES, NEW_YEAR } from '@/game/farm/catalog';
 import { CITY_NEIGHBOURS, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
-import { homeOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
+import { awardsOf, homeOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
@@ -16,9 +16,10 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 const answer = (body: City | CityOffice) => NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
 
 /** Only what a company looks like from the street, not its whole save. */
-const outside = sql<Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms'>>`jsonb_build_object(
+const outside = sql<Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'bigs' | 'regulars'>>`jsonb_build_object(
   'xp', ${farmSaves.state}->'xp', 'field', ${farmSaves.state}->'field', 'fame', ${farmSaves.state}->'fame',
-  'home', ${farmSaves.state}->'home', 'rooms', ${farmSaves.state}->'rooms')`;
+  'home', ${farmSaves.state}->'home', 'rooms', ${farmSaves.state}->'rooms',
+  'bigs', ${farmSaves.state}->'bigs', 'regulars', ${farmSaves.state}->'regulars')`;
 const place = sql<number | null>`case when ${farmScores.points} > 0 then (
   select count(*) + 1 from farm_scores f join trainer_users u on u.id = f.user_id
   where f.week = ${farmScores.week} and f.league = ${farmScores.league} and f.points > ${farmScores.points}
@@ -26,7 +27,7 @@ const place = sql<number | null>`case when ${farmScores.points} > 0 then (
 
 const companyOf = (
   name: string,
-  s: Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms'>,
+  s: Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'bigs' | 'regulars'>,
   n: number | null,
   league: number | null,
 ): CityCompany => ({
@@ -34,6 +35,7 @@ const companyOf = (
   level: levelOf(s),
   field: s.field ?? null,
   stars: starsOf(s as FarmState),
+  awards: awardsOf(s),
   home: homeOf(s as FarmState),
   place: n && league ? { n, league } : null,
 });

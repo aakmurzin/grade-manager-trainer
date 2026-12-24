@@ -74,7 +74,18 @@ const PROJECT_ICONS = {
   shop: draw(28, 28, [[3, 9, 22, 16, '#fff6df'], [2, 3, 6, 7, '#ff5d73'], [8, 3, 6, 7, '#ffffff'], [14, 3, 6, 7, '#ff5d73'], [20, 3, 6, 7, '#ffffff'], [6, 13, 8, 8, '#6fc1ff'], [17, 13, 6, 12, '#b0604a'], [18, 19, 1, 1, '#ffc83d']]),
   app: draw(28, 28, [[7, 1, 14, 26, '#3b3560'], [9, 4, 10, 18, '#8fd3f4'], [10, 6, 3, 3, '#ff5d73'], [15, 6, 3, 3, '#ffc83d'], [10, 11, 3, 3, '#4ade80'], [15, 11, 3, 3, '#ffffff'], [10, 16, 8, 4, '#0351ff'], [13, 24, 2, 1, '#c9d4ff']]),
 };
+/** A round medal on a ribbon, 24x28. The colour and the sign tell which badge it is. */
+const medal = (ribbon, face, sign) => { const r = draw(24, 28, [[4, 1, 6, 6, ribbon], [6, 7, 6, 4, ribbon], [14, 1, 6, 6, ribbon], [12, 7, 6, 4, ribbon], [8, 9, 8, 18, face], [6, 10, 12, 16, face], [4, 12, 16, 12, face], [5, 11, 14, 14, face], [8, 11, 8, 1, '#fff6d8'], [6, 14, 1, 7, '#fff6d8']]); return over(r, draw(10, 10, sign), 7, 13); };
+const W = '#fffdf2', B = '#0351ff';
+const BADGES = {
+  first: medal('#e8453c', '#e2a06a', [[4, 1, 3, 8, W], [2, 2, 2, 2, W], [3, 8, 5, 1, W]]),
+  three: medal('#3f8cff', '#c9d4ee', [[1, 1, 2, 8, B], [4, 1, 2, 8, B], [7, 1, 2, 8, B]]),
+  ten: medal('#7a4bd0', '#ffc83d', [[1, 1, 2, 8, B], [5, 1, 4, 8, B], [6, 3, 2, 4, '#ffc83d']]),
+  trust: medal('#2a9a58', '#ffd9e2', [[1, 2, 3, 3, '#ff5d73'], [6, 2, 3, 3, '#ff5d73'], [1, 3, 8, 3, '#ff5d73'], [2, 6, 6, 1, '#ff5d73'], [3, 7, 4, 1, '#ff5d73'], [4, 8, 2, 1, '#ff5d73']]),
+  fields: medal('#ffc83d', '#8fe3c0', [[1, 1, 4, 4, '#ff5d73'], [5, 1, 4, 4, B], [1, 5, 4, 4, '#ffc83d'], [5, 5, 4, 4, '#7a4bd0']]),
+};
 export const UI_ART = {
+  ...Object.fromEntries(Object.entries(BADGES).map(([k, v]) => [`badge_${k}`, v])),
   ...Object.fromEntries(Object.entries(PROJECT_ICONS).map(([k, v]) => [`project_${k}`, v])),
   bubble_money: bubble('#e6ffe9', coin), bubble_bug: bubble('#ffe3e6', bug), bubble_release: bubble('#dfeaff', rocket),
   good_design: draw(16, 16, [[2, 11, 4, 3, '#ff5d8f'], [4, 9, 4, 3, '#ff5d8f'], [7, 6, 3, 4, '#d98a4a'], [9, 4, 3, 3, '#ffc83d'], [11, 2, 3, 3, '#ffc83d']]),

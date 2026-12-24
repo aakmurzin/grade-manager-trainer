@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountChoice } from '@/components/AccountChoice';
 import { Stars } from '@/components/farm/FieldDialog';
+import { BadgeRow } from '@/components/farm/Badges';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { NameForm } from '@/components/farm/RatingReport';
 import { fetchCity, fetchOffice } from '@/components/farm/remote';
@@ -11,12 +12,13 @@ import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
 import { CLIENTS, type ClientId } from '@/game/farm/catalog';
 import type { City, CityCompany, CityOffice } from '@/game/farm/city';
-import { homeOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
+import { awardsOf, homeOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
 import {
   CITY_SIZE,
   GRADE,
+  GRADE_HOME,
   GROUND_TOP,
   LOTS,
   MINE,
@@ -147,10 +149,11 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
         <div className="overlay" role="dialog" aria-modal="true" aria-label={picked.name} onClick={() => setPicked(null)}>
           <div className="dialog small city-card" onClick={(e) => e.stopPropagation()}>
             <h2>{picked.name || t('farm.city.mine')}</h2>
-            <HomePicture name={`home${picked.home}`} sign={picked.kind === 'grade' ? '' : picked.name} />
+            <HomePicture name={pictureOf(picked)} sign={picked.kind === 'grade' ? '' : picked.name} />
             {picked.kind === 'company' && (
               <>
                 <Facts company={picked.company} />
+                <BadgeRow got={picked.company.awards ?? []} />
                 <button
                   type="button"
                   className="btn block"
@@ -168,6 +171,7 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
                 <Facts
                   company={{ level: levelOf(state), field: state.field ?? null, stars: starsOf(state), home, place: null }}
                 />
+                <BadgeRow got={awardsOf(state)} />
                 {me && !me.name ? (
                   <NameForm
                     name=""
@@ -240,6 +244,7 @@ function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
   );
 }
 
+const pictureOf = (house: House) => (house.kind === 'grade' ? GRADE_HOME : `home${house.home}`);
 const sameLot = (x: Lot, y: Lot) => x.i === y.i && x.j === y.j;
 
 /** Drawn far to near, row by row, so whatever is closer covers what is behind it. */
@@ -309,10 +314,10 @@ const CityMap = memo(function CityMap({
                     const key = sameLot(lot, PARK) ? 'city/park' : `city/lot${(lot.i + lot.j) % 2}`;
                     return <img key={lot.i} className="px" src={pxUrl(key)} style={lotAt(lot, key)} alt="" draggable={false} />;
                   }
-                  const { w, h } = spriteBox(`homes/home${house.home}`);
+                  const { w, h } = spriteBox(`homes/${pictureOf(house)}`);
                   return (
-                    <div key={lot.i} className="city-house" style={{ ...homeAt(lot, house.home), width: w, height: h }}>
-                      <HomePicture name={`home${house.home}`} sign={house.kind === 'grade' ? '' : house.name} />
+                    <div key={lot.i} className="city-house" style={{ ...homeAt(lot, house.home, pictureOf(house)), width: w, height: h }}>
+                      <HomePicture name={pictureOf(house)} sign={house.kind === 'grade' ? '' : house.name} />
                       <button
                         type="button"
                         aria-label={house.kind === 'mine' ? t('farm.city.mine') : house.name}

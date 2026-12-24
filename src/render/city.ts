@@ -7,7 +7,7 @@ const stepA = road + lotA;
 const stepB = road + lotB;
 const ground = spriteBox('city/streets');
 /** Sky above the far corner: the tallest building needs it. */
-const SKY = 330;
+const SKY = 400;
 /** Pavements and lawns of the buildings by home, drawing units. */
 const FOOT = [[40, 34], [46, 38], [48, 42], [64, 50], [58, 52]] as const;
 
@@ -25,10 +25,13 @@ function spriteAt(key: string, a: number, b: number) {
   return { left: p.x - ox, top: p.y - oy };
 }
 
-export function homeAt(lot: Lot, home: number) {
+/** Grade has a building of its own, on the ground of the skyscraper. */
+export const GRADE_HOME = 'grade';
+
+export function homeAt(lot: Lot, home: number, name = `home${home}`) {
   const [a, b] = corner(lot);
   const [w, d] = FOOT[home]!;
-  return spriteAt(`homes/home${home}`, a + ((lotA - w - 14) >> 1) + 10, b + ((lotB - d - 14) >> 1) + 10);
+  return spriteAt(`homes/${name}`, a + ((lotA - w - 14) >> 1) + 10, b + ((lotB - d - 14) >> 1) + 10);
 }
 export const lotAt = (lot: Lot, key: string) => spriteAt(key, ...corner(lot));
 /** The front corner of a lot: the name plate stands there. */

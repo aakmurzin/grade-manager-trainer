@@ -36,6 +36,11 @@ import {
   isGiven,
   isKitchen,
   type Comfort,
+  AWARDS,
+  AWARD_KINDS,
+  AWARD_PRICE,
+  DEMAND,
+  DEMAND_HINT,
   LEADS,
   LEAD_GEN,
   LUCKY_START,
@@ -72,6 +77,7 @@ import {
   levelReward,
   officeTier,
   xpFor,
+  type Award,
   type Bill,
   type ClientId,
   type DecorKind,
@@ -84,6 +90,7 @@ import {
   type GoalMetric,
   type KitchenItem,
   type MerchColor,
+  type NeedTier,
   type OfficeStyle,
   type ProjectKind,
   type TwistKind,
@@ -136,6 +143,8 @@ export interface Lead {
   back?: boolean;
   /** Found by the Lead Gen: pays more. */
   hot?: boolean;
+  /** Only for a developer of this tier or above. */
+  need?: NeedTier;
   /** A stage of the big contract: no Juniors. `work` stretches its time. */
   big?: boolean;
   work?: number;
@@ -143,6 +152,8 @@ export interface Lead {
   load?: number;
   also?: DomainId;
 }
+
+export type Bigs = { done: number; great: number; fields: FarmField[] };
 
 export interface Project extends Lead {
   /** ready → doing → done (crew waits for the release tap) */
@@ -256,6 +267,8 @@ export interface BigDeal {
   /** What the client came up with, the latest last. */
   twists: TwistKind[];
   outcome?: 'great' | 'good' | 'poor';
+  /** Badges this contract has just brought. */
+  awards?: Award[];
 }
 
 export interface FarmState {
@@ -282,6 +295,8 @@ export interface FarmState {
   bigAt?: number;
   /** Contracts that ended great, by client. */
   regulars?: Partial<Record<FarmField, number>>;
+  /** Big contracts brought to the end: all, those with great trust, and the industries they covered. */
+  bigs?: Bigs;
   /** New projects take longer until then. */
   slowTo?: number;
   /** The building, an index in HOMES. Missing in saves from before buildings: see `homeOf`. */
@@ -500,8 +515,15 @@ export const closeChance = (s: FarmState, p: Person, lead: Lead) =>
 export const dealMs = (s: FarmState, p: Staff, lead: Lead, now: number) =>
   Math.round(clamp(PROJECTS[lead.kind].ms * DEAL.share, DEAL.min, DEAL.max) * timeFactor(s, p, now));
 
+const TIERS: SkillTier[] = ['junior', 'middle', 'senior'];
+const fits = (p: Person, need: NeedTier) => p.role === 'dev' && TIERS.indexOf(p.tier) >= TIERS.indexOf(need);
+
+/** Somebody in the team, busy or not, is good enough for this client. */
+export const canTake = (s: FarmState, { need }: Lead) => !need || s.staff.some((p) => fits(p, need));
+
 /** Free Sales for a lead, best first: likely to close, then rested. */
 export function salesFor(s: FarmState, lead: Lead, now: number): Staff[] {
+  if (!canTake(s, lead)) return [];
   return s.staff
     .filter((p) => p.role === 'sales' && isFree(s, p))
     .sort((a, b) => closeChance(s, b, lead) - closeChance(s, a, lead) || energyOf(s, b, now) - energyOf(s, a, now));
@@ -521,12 +543,24 @@ export function savedForBig(s: FarmState, now: number): Staff[] {
 }
 
 /** Best free crew for a project; `missing` lists roles nobody can fill right now. */
+/** What the company keeps from an hour of this person's work here: speed, bugs, what clients add for the tier and the share paid. */
+function worth(s: FarmState, project: Lead, p: Staff, now: number): number {
+  const loss = bugChance(s, project, [p]) * 2 * (FIX.cut + (ownField(s, project)?.fine ?? 0) + FIX.share);
+  return ((1 + TIER[p.tier].rate) * (1 - payShare(p)) * (1 - loss)) / timeFactor(s, p, now);
+}
+
 export function crewFor(s: FarmState, project: Lead, now: number, taken?: Staff[]): { crew: Staff[]; missing: FarmRole[] } {
   const saved = taken ?? (project.big ? [] : savedForBig(s, now));
+  const { need } = project;
+  // While a demanding client waits, those who can take that project go to the others last.
+  const waits = need ? [] : s.projects.flatMap((p) => (p.need && p.status === 'ready' ? [p.need] : []));
+  const wanted = (p: Staff) => Number(waits.some((n) => fits(p, n)));
   const free = s.staff
     .filter((p) => isMaker(p.role) && isFree(s, p) && !saved.includes(p) && (!project.big || p.tier !== 'junior'))
     .sort(
       (a, b) =>
+        wanted(a) - wanted(b) ||
+        (project.load ? 0 : worth(s, project, b, now) - worth(s, project, a, now)) ||
         Number(b.domain === project.domain) - Number(a.domain === project.domain) ||
         timeFactor(s, a, now) - timeFactor(s, b, now) ||
         energyOf(s, b, now) - energyOf(s, a, now),
@@ -534,7 +568,9 @@ export function crewFor(s: FarmState, project: Lead, now: number, taken?: Staff[
   const crew: Staff[] = [];
   const missing: FarmRole[] = [];
   for (const role of PROJECTS[project.kind].crew) {
-    const p = free.find((f) => f.role === role && !crew.includes(f));
+    // One experienced developer is enough; the rest of the crew can be anyone.
+    const expert = need && role === 'dev' && !crew.some((c) => fits(c, need));
+    const p = free.find((f) => f.role === role && !crew.includes(f) && (!expert || fits(f, need)));
     if (p) crew.push(p);
     else missing.push(role);
   }
@@ -568,6 +604,31 @@ export function stageCrew(s: FarmState, project: Lead, ids: string[]): { crew: S
   const crew = s.staff.filter((p) => ids.includes(p.id));
   if (crew.length !== ids.length || crew.length > BIG.crew || crew.some((p) => !isMaker(p.role) || !isFree(s, p))) return null;
   return { crew, missing: lacking(PROJECTS[project.kind].crew, crew) };
+}
+
+/** Free makers the player can send to an ordinary project, the default crew first. */
+export function makersFor(s: FarmState, project: Lead, now: number): Staff[] {
+  const saved = savedForBig(s, now);
+  const { crew } = crewFor(s, project, now);
+  const roles: FarmRole[] = PROJECTS[project.kind].crew;
+  const rest = s.staff.filter((p) => roles.includes(p.role) && isFree(s, p) && !saved.includes(p) && !crew.includes(p));
+  return [...crew, ...rest];
+}
+
+/** The player's own choice for an ordinary project: exactly the roles it needs. */
+export function handPicked(s: FarmState, project: Lead, ids: string[], now: number): { crew: Staff[]; missing: FarmRole[] } | null {
+  const crew = makersFor(s, project, now).filter((p) => ids.includes(p.id));
+  const need = PROJECTS[project.kind].crew;
+  if (crew.length !== ids.length || crew.length !== need.length) return null;
+  if (need.some((r) => crew.filter((p) => p.role === r).length !== need.filter((x) => x === r).length)) return null;
+  return !project.need || crew.some((p) => fits(p, project.need!)) ? { crew, missing: [] } : { crew, missing: ['dev'] };
+}
+
+/** The chance that the client finds bugs after this crew. */
+export function bugChance(s: FarmState, project: Lead, crew: Staff[]): number {
+  if (s.stats.released < LUCKY_START) return 0;
+  const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain || x.domain === project.also ? MATCH_BUGS_FACTOR : 1)));
+  return Math.min(1, risk * (ownField(s, project)?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa')));
 }
 
 /** Roles that nobody above Junior in the list can take. */
@@ -869,8 +930,17 @@ function makeLead(s: FarmState, kind?: ProjectKind): Lead {
   }
   const gen = leadGenOf(s);
   const hot = !!gen && !kind && rngFloat(s) < LEAD_GEN.hot[gen.tier];
-  const price = priceOf(s, k, domain, roll);
-  return { id: nextId(s, 'l'), kind: k, domain, price: hot ? Math.round(price * LEAD_GEN.price) : price, ...(hot && { hot }) };
+  const need = kind ? undefined : demandOf(s, k, level);
+  const price = Math.round(priceOf(s, k, domain, roll) * (hot ? LEAD_GEN.price : 1) * (need ? DEMAND[need].price : 1));
+  return { id: nextId(s, 'l'), kind: k, domain, price, ...(hot && { hot }), ...(need && { need }) };
+}
+
+function demandOf(s: FarmState, kind: ProjectKind, level: number): NeedTier | undefined {
+  return (['senior', 'middle'] as const).find((need) => {
+    const d = DEMAND[need];
+    if (level < d.level || !d.kinds.includes(kind)) return false;
+    return rngFloat(s) < d.share * (s.staff.some((p) => fits(p, need)) ? 1 : DEMAND_HINT);
+  });
 }
 
 function priceOf(s: FarmState, kind: ProjectKind, domain: DomainId, roll: number) {
@@ -965,9 +1035,8 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     project.status = 'done';
     s.news.done += 1;
     const crew = s.staff.filter((x) => project.crew.includes(x.id));
-    const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain || x.domain === project.also ? MATCH_BUGS_FACTOR : 1)));
     const own = ownField(s, project);
-    if (s.stats.released >= LUCKY_START && rngFloat(s) < risk * (own?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa'))) {
+    if (s.stats.released >= LUCKY_START && rngFloat(s) < bugChance(s, project, crew)) {
       project.bugs = rngInt(s, 1, 3);
       project.cut = Math.round(project.price * (FIX.cut + (own?.fine ?? 0)) * project.bugs);
       project.price -= project.cut;
@@ -1342,7 +1411,7 @@ function maybeBig(s: FarmState): boolean {
     size,
     status: 'offer',
     stage: 0,
-    price: Math.round((priceOf(s, kind, client, 100) * load * BIG.pay * loyal) / 10) * 10,
+    price: Math.round((priceOf(s, kind, client, 100) * load * BIG.pay * loyal * (1 + AWARD_PRICE * awardsOf(s).length)) / 10) * 10,
     work: 1,
     mood: BIG.mood,
     askedAt: s.now,
@@ -1415,6 +1484,16 @@ function answerBig(s: FarmState, choice: number) {
 }
 
 /** All projects of the stage are released. */
+/** Before the count existed only the great endings left a trace. */
+export function bigsOf(s: Pick<FarmState, 'bigs' | 'regulars'>): Bigs {
+  if (s.bigs) return s.bigs;
+  const fields = FARM_DOMAINS.filter((d) => s.regulars?.[d]);
+  const done = fields.reduce((n, d) => n + s.regulars![d]!, 0);
+  return { done, great: done, fields };
+}
+const reached = (b: Bigs, { of, need }: (typeof AWARDS)[Award]) => (of === 'fields' ? b.fields.length : b[of]) >= need;
+export const awardsOf = (s: Pick<FarmState, 'bigs' | 'regulars'>): Award[] => AWARD_KINDS.filter((k) => reached(bigsOf(s), AWARDS[k]));
+
 function endStage(s: FarmState, b: BigDeal) {
   b.stage += 1;
   b.id = nextId(s, 'b');
@@ -1429,6 +1508,15 @@ function endStage(s: FarmState, b: BigDeal) {
   b.status = 'done';
   b.outcome = outcome;
   s.bigAt = s.now + BIG.next[outcome] * DAY;
+  const had = awardsOf(s);
+  const { done, great, fields } = bigsOf(s);
+  s.bigs = {
+    done: done + 1,
+    great: great + Number(outcome === 'great'),
+    fields: FARM_DOMAINS.filter((d) => fields.includes(d) || d === b.client || d === b.also),
+  };
+  const won = awardsOf(s).filter((k) => !had.includes(k));
+  if (won.length) b.awards = won;
   if (outcome === 'great') befriend(s, b.client, 1);
   if (outcome === 'poor') befriend(s, b.client, -1);
   sendLeads(s, BIG.sure[outcome]);
@@ -1549,7 +1637,7 @@ function replay(s: FarmState, now: number) {
 export type FarmAction =
   | { type: 'TICK' }
   | { type: 'PICK_FIELD'; field: FarmField }
-  | { type: 'SELL'; leadId: string }
+  | { type: 'SELL'; leadId: string; by?: string }
   | { type: 'DECLINE_LEAD'; leadId: string }
   /** `crew`: whom the player has picked for a stage of the big contract. */
   | { type: 'START'; projectId: string; crew?: string[] }
@@ -1638,7 +1726,7 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'SELL': {
       const lead = s.leads.find((l) => l.id === a.leadId);
-      const p = lead && salesFor(s, lead, now)[0];
+      const p = lead && salesFor(s, lead, now).find((x) => !a.by || x.id === a.by);
       if (!p || dealOf(s, a.leadId)) return;
       sell(s, p, lead);
       return;
@@ -1649,7 +1737,7 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'START': {
       const project = s.projects.find((p) => p.id === a.projectId && p.status === 'ready');
       if (!project) return;
-      const plan = project.load && a.crew ? stageCrew(s, project, a.crew) : crewFor(s, project, now);
+      const plan = !a.crew ? crewFor(s, project, now) : project.load ? stageCrew(s, project, a.crew) : handPicked(s, project, a.crew, now);
       if (!plan || plan.missing.length) return;
       const { crew } = plan;
       const to = now + projectMs(s, project, crew, now);

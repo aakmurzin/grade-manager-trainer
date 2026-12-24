@@ -2495,3 +2495,42 @@ button.field-card:focus-visible {
 .crew-go .btn-ghost {
   margin-top: 14px;
 }
+
+.pick-odds {
+  display: block;
+  font-weight: 700;
+}
+
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.badge-row img,
+.badge-list img {
+  width: 36px;
+  height: 42px;
+}
+
+.badge-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.badge-list li span:first-of-type {
+  flex: 1;
+}
+
+.badge-list .is-off img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.badge-new {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+}

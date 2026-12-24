@@ -1,5 +1,6 @@
 'use client';
 
+import { BadgeRow } from '@/components/farm/Badges';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { Face } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
@@ -227,6 +228,12 @@ export function BigDialog({
           {say('trust')} <Trust mood={deal.mood} />
         </p>
       )}
+      {deal.awards?.map((k) => (
+        <div key={k} className="badge-new">
+          <BadgeRow got={[k]} />
+          {t('farm.awards.got', { name: t(`farm.awards.${k}`) })}
+        </div>
+      ))}
       {sure > 0 && <p>{t('farm.effect.sure', { n: sure })}</p>}
     </>,
     <button type="button" className="btn block big-ok" onClick={() => pick(0)}>
