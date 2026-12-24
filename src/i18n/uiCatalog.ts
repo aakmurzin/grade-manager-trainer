@@ -125,6 +125,8 @@ const UI_EN = {
     team_lead: 'Team Lead',
     accountant: 'Accountant',
     qa: 'QA',
+    support: 'Support',
+    devops: 'DevOps',
   },
   tiers: {
     junior: 'JUNIOR',
@@ -482,6 +484,8 @@ const UI_RU: UiMessages = {
     team_lead: 'Team Lead',
     accountant: 'Accountant',
     qa: 'QA',
+    support: 'Support',
+    devops: 'DevOps',
   },
   tiers: {
     junior: 'JUNIOR',
@@ -840,6 +844,8 @@ const UI_UA: UiMessages = {
     team_lead: 'Team Lead',
     accountant: 'Accountant',
     qa: 'QA',
+    support: 'Support',
+    devops: 'DevOps',
   },
   tiers: {
     junior: 'JUNIOR',

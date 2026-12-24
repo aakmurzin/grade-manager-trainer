@@ -47,7 +47,8 @@ function sceneKey(v: View, w: number, h: number): string {
       // The kitchen stays in place but looks different with every purchase.
       const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}:${d.sprites ?? d.kind}`).join(',');
       const wall = r.wall?.map((d) => d.kind + d.step).join(',') ?? '';
-      return `${r.id}:${r.grid}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}:${wall}`;
+      const team = r.team ? `${r.team.gone}:${r.team.seats.map((d) => `${d.id}@${d.gx},${d.gy}`)}:${!!r.team.sign}` : '';
+      return `${r.id}:${r.grid}:${r.desks.map((d) => d ?? '-').join(',')}:${team}:${decor}:${wall}`;
     })
     .join('|');
   // Allowed tiles depend on the layout above and on which item is in hand.
@@ -370,16 +371,29 @@ function build(
       }
     }
 
-    room.desks.forEach((_, di) => {
-      const { gx, gy } = deskSlot(di);
+    const seats = room.desks
+      .map((id, di) => ({ id, ...deskSlot(di), look: di }))
+      .filter(({ look }) => !room.team?.gone.includes(look));
+    if (room.team?.seats.length) {
+      const { seats: apart, sign } = room.team;
+      const from = apart[0]!.gy - 1;
+      const wide = grid - 8 >= 4 ? 4 : 2;
+      prop(shells, `decor/mat${wide}_${Math.min(grid, apart.at(-1)!.gy + 2) - from}`, ox + 8, from, 0);
+      if (sign) {
+        blocked.add(`${sign.gx}:${sign.gy}`);
+        prop(things, 'decor/team_sign', ox + sign.gx, sign.gy, 12);
+      }
+      apart.forEach((d, n) => seats.push({ ...d, look: n + 1 }));
+    }
+
+    seats.forEach(({ gx, gy, look: di }) => {
       blocked.add(`${gx}:${gy}`).add(`${gx + 1}:${gy}`);
       prop(things, `decor/chair${(di + index) % CHAIR_LOOKS}`, ox + gx, gy - 1, 14);
       prop(things, `decor/desk${(di * 5 + index) % DESK_LOOKS}`, ox + gx, gy, 18);
     });
 
-    room.desks.forEach((id, di) => {
+    seats.forEach(({ id, gx, gy }) => {
       if (!id) return;
-      const { gx, gy } = deskSlot(di);
       const seat = tileCorner(ox + gx, gy - 1, 12, 5, 13);
       const seen = prevById.get(id);
       // Switching rooms moves the origin — only keep positions from the same layout.
@@ -423,6 +437,14 @@ function build(
         grid,
         blocked,
       });
+      // The desk moved: get up and walk over to it.
+      if (prev?.seated && (prev.door[0] !== gx || prev.door[1] !== gy - 1)) {
+        const c = scene.chars.at(-1)!;
+        const from = isoToScreen(ox + prev.door[0], prev.door[1]);
+        Object.assign(c, { seated: false, goal: 'seat', tile: prev.door, x: from.x, y: from.y });
+        c.path = findPath(grid, blocked, prev.door, door);
+        if (!c.path.length) c.tile = door;
+      }
     });
   });
 

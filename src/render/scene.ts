@@ -11,6 +11,8 @@ export interface OfficeScene {
     grid?: number;
     /** Who sits at each desk. */
     desks: (string | null)[];
+    /** Desks of the product team: they stand apart, and `gone` tells which places on the benches they left. */
+    team?: { gone: number[]; seats: { id: string; gx: number; gy: number }[]; sign?: { gx: number; gy: number } };
     /** `sprites`: one per tile, for furniture made of sections. */
     decor: { id: string; kind: DecorKind; gx: number; gy: number; sprites?: string[] }[];
     /** Diplomas under the company sign, from left to right. */

@@ -8,6 +8,7 @@ import {
   DECOR,
   EVENT_LEVEL,
   HOMES,
+  PRODUCT,
   PROJECTS,
   PROJECT_KINDS,
   ROLE_LEVEL,
@@ -17,7 +18,7 @@ import {
   type KitchenItem,
   type KitchenKind,
 } from '@/game/farm/catalog';
-import { heldBy, homeOf, isBurnt, isTired, kitchenOf, wallOf, type FarmState } from '@/game/farm/engine';
+import { heldBy, homeOf, isBurnt, isTired, kitchenOf, teamZone, wallOf, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
 import { officeGrid } from '@/game/layout';
 import type { Wear } from '@/render/pixelArt';
@@ -51,16 +52,27 @@ function kitchenSprites(kind: KitchenKind, has: NonNullable<FarmState['kitchen']
 
 export function farmScene(s: FarmState, now: number): OfficeScene {
   const home = homeOf(s);
+  const zone = teamZone(s);
+  /** Their desks went with them. */
+  const apart = (roomId: string) => {
+    const gone = s.staff.filter((p) => p.roomId === roomId && zone?.seats.some((d) => d.id === p.id)).map((p) => p.desk);
+    const seats = zone?.roomId === roomId ? zone.seats : [];
+    if (!gone.length && !seats.length) return null;
+    const at = seats[0] && { gx: seats[0].gx - 1, gy: seats[0].gy - 1 };
+    const free = at && !s.decor.some((d) => d.roomId === roomId && at.gx >= d.gx && at.gx < d.gx + DECOR[d.kind].w && at.gy >= d.gy && at.gy < d.gy + DECOR[d.kind].h);
+    return { team: { gone, seats, ...(free && { sign: at }) } };
+  };
   return {
     home,
     rooms: s.rooms.map((r, i) => ({
       id: r.id,
       grid: officeGrid(home, r.desks),
       ...(i === 0 && { wall: wallOf(s) }),
-      desks: Array.from(
-        { length: r.desks },
-        (_, i) => s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id ?? null,
-      ),
+      desks: Array.from({ length: r.desks }, (_, i) => {
+        const id = s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id;
+        return id && !zone?.seats.some((d) => d.id === id) ? id : null;
+      }),
+      ...apart(r.id),
       decor: s.decor
         .filter((d) => d.roomId === r.id)
         .map((d) => (isKitchen(d.kind) ? { ...d, sprites: kitchenSprites(d.kind, kitchenOf(s)) } : d)),
@@ -72,7 +84,7 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
         id: p.id,
         role: p.role,
         name: p.name,
-        busy: !!p.task || !!held,
+        busy: !!p.task || !!held || !!p.joinedAt,
         tired: isTired(s, p, now) || isBurnt(s, p, now),
         progress: p.task,
         bubble:
@@ -96,6 +108,7 @@ export function unlocksAt(t: T, level: number): string[] {
     ...BILLS.filter((k) => BILL_LEVEL[k] === level).map((k) => t(`farm.level.${k}`)),
     ...(level === BIG.level ? [t('farm.level.big')] : []),
     ...(level === COOP.level ? [t('farm.level.coop')] : []),
+    ...(level === PRODUCT.level ? [t('farm.level.product')] : []),
     ...(level === EVENT_LEVEL ? [t('farm.level.events')] : []),
     ...HOMES.flatMap((h, i) => (i && h.level === level ? [t('farm.level.home', { name: t(`farm.home.names.n${i}`) })] : [])),
     ...(ROOM.level.indexOf(level) > 0 && !HOMES.some((h) => h.level === level) ? [t('farm.level.room')] : []),
