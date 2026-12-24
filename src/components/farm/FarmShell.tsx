@@ -627,7 +627,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'field', 'projects', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'projects', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -696,8 +696,8 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
         <h2>{t('farm.away.title')}</h2>
         <p className="meta">{t('farm.away.time', { time: duration(t, away.ms) })}</p>
         <ul className="plain">
-          {(['done', 'won', 'lost', 'trained', 'leads'] as const)
-            .filter((k) => away.news[k] > 0)
+          {(['done', 'met', 'won', 'lost', 'trained', 'leads'] as const)
+            .filter((k) => (away.news[k] ?? 0) > 0)
             .map((k) => (
               <li key={k}>
                 {t(`farm.away.${k}`)} <b>{away.news[k]}</b>

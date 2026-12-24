@@ -27,6 +27,7 @@ import {
   PROJECTS,
   SUPPORT,
   TAX,
+  LEAD_GEN,
   TIER,
   TOOLS,
   officeTier,
@@ -108,6 +109,7 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
           {t(`farm.field.names.${lead.domain}`)} · {crew(PROJECTS[lead.kind].crew)}
         </span>
         {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
+        {lead.hot && <span className="fit">{t('farm.leads.hot', { n: Math.round((LEAD_GEN.price - 1) * 100) })}</span>}
         {lead.big && <span className="fit">{t('farm.big.title')}</span>}
       </div>
       <span className="money">{value}</span>
@@ -132,12 +134,19 @@ function PayShare({ p }: { p: Person }) {
 
 /** What a grade is worth: speed and bugs, deals won, or how much the support gives. */
 function Skill({ role, tier }: { role: Person['role']; tier: Person['tier'] }) {
-  const { t } = useFarmText();
+  const { t, time: span } = useFarmText();
   const { time, bugs, close, rate } = TIER[tier];
   const pct = (n: number) => Math.round(n * 100);
   const help = SUPPORT[role];
   const parts = [
-    ...(help ? [t('farm.team.skill.help', { n: pct(help[tier]) })] : []),
+    ...(role === 'lead_gen'
+      ? [
+          t('farm.team.skill.meet', { time: span(LEAD_GEN.every[tier]) }),
+          t('farm.team.skill.hot', { n: pct(LEAD_GEN.hot[tier]) }),
+          t('farm.team.skill.leads', { n: pct(help![tier]) }),
+        ]
+      : []),
+    ...(help && role !== 'lead_gen' ? [t('farm.team.skill.help', { n: pct(help[tier]) })] : []),
     ...(!help && time < 1 ? [t('farm.team.skill.fast', { n: pct(1 - time) })] : []),
     ...(!help && role !== 'sales' && rate ? [t('farm.team.skill.rate', { n: pct(rate) })] : []),
     ...(help ? [] : [role === 'sales' ? t('farm.team.skill.close', { n: pct(close) }) : t('farm.team.skill.bugs', { n: pct(bugs) })]),

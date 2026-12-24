@@ -14,7 +14,7 @@ export type Game = {
   queue: TimedAction[];
 };
 
-const TIMES = new Set(['now', 'seenAt', 'energyAt', 'coffeeAt', 'nextLeadAt', 'candidatesAt', 'readyAt', 'dueAt', 'from', 'to', 'billAt', 'billFrom', 'activeAt', 'foodTo', 'toolsTo', 'taxTo', 'askedAt', 'eventAt', 'slowTo', 'bigAt', 'moodAt']);
+const TIMES = new Set(['now', 'seenAt', 'energyAt', 'coffeeAt', 'nextLeadAt', 'meetAt', 'candidatesAt', 'readyAt', 'dueAt', 'from', 'to', 'billAt', 'billFrom', 'activeAt', 'foodTo', 'toolsTo', 'taxTo', 'askedAt', 'eventAt', 'slowTo', 'bigAt', 'moodAt']);
 
 function openFarm(s: FarmState, now: number): FarmState | null {
   if (s?.v !== 1 || !Array.isArray(s.staff)) return null;

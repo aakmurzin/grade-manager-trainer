@@ -37,6 +37,7 @@ import {
   isKitchen,
   type Comfort,
   LEADS,
+  LEAD_GEN,
   LUCKY_START,
   MATCH_BUGS_FACTOR,
   MATCH_CLOSE_BONUS,
@@ -132,6 +133,8 @@ export interface Lead {
   price: number;
   /** A client who liked the last project: the deal closes for sure. */
   back?: boolean;
+  /** Found by the Lead Gen: pays more. */
+  hot?: boolean;
   /** A stage of the big contract: no Juniors. `work` stretches its time. */
   big?: boolean;
   work?: number;
@@ -173,7 +176,7 @@ export interface DecorItem {
   gy: number;
 }
 
-export type News = { won: number; lost: number; done: number; trained: number; leads: number; bills?: number };
+export type News = { won: number; lost: number; done: number; trained: number; leads: number; bills?: number; met?: number };
 
 /** Where money comes from and where it goes. */
 export const INCOME = ['clients', 'orders', 'bonus'] as const;
@@ -297,6 +300,8 @@ export interface FarmState {
   leads: Lead[];
   /** null while the queue is full. */
   nextLeadAt: number | null;
+  /** When the Lead Gen sets up the next meeting; missing without one. */
+  meetAt?: number;
   projects: Project[];
   invoices: Invoice[];
   candidates: Person[];
@@ -315,7 +320,7 @@ export interface FarmState {
 }
 
 const NAMES = ['Alex', 'Nastya', 'Denis', 'Ivan', 'Kate', 'Tomas', 'Maria', 'Jakub', 'Olga', 'Petr', 'Nina', 'Sam'];
-export const NO_NEWS: News = { won: 0, lost: 0, done: 0, trained: 0, leads: 0, bills: 0 };
+export const NO_NEWS: News = { won: 0, lost: 0, done: 0, trained: 0, leads: 0, bills: 0, met: 0 };
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
 export const isMaker = (role: FarmRole): role is 'dev' | 'designer' => role === 'dev' || role === 'designer';
@@ -774,6 +779,36 @@ function pickDomain(s: FarmState): DomainId {
   return rngPick(s, FARM_DOMAINS.filter((d) => d !== s.field));
 }
 
+/** The strongest one; the others add nothing. */
+const leadGenOf = (s: FarmState) =>
+  s.staff.filter((p) => p.role === 'lead_gen').sort((a, b) => LEAD_GEN.every[a.tier] - LEAD_GEN.every[b.tier])[0];
+
+/** Starts the Lead Gen's clock after hiring, and stops it when the last one leaves. */
+function settleMeetings(s: FarmState) {
+  const gen = leadGenOf(s);
+  if (!gen) delete s.meetAt;
+  else s.meetAt ??= s.now + LEAD_GEN.every[gen.tier];
+}
+
+/** The most expensive client nobody talks to yet. Enough work waiting for the crews means no meeting. */
+function meet(s: FarmState) {
+  const gen = leadGenOf(s);
+  if (!gen) return void delete s.meetAt;
+  s.meetAt = s.now + LEAD_GEN.every[gen.tier];
+  const makers = s.staff.filter((p) => p.role === 'dev' || p.role === 'designer').length;
+  if (s.projects.filter((p) => p.status === 'ready').length >= makers) return;
+  const lead = s.leads.filter((l) => !dealOf(s, l.id)).sort((a, b) => b.price - a.price)[0];
+  const seller = lead && salesFor(s, lead, s.now)[0];
+  if (!seller) return;
+  sell(s, seller, lead);
+  s.news.met = (s.news.met ?? 0) + 1;
+  note(s, 'meeting', { name: seller.name });
+}
+
+function sell(s: FarmState, p: Staff, lead: Lead) {
+  occupy(s, p, { kind: 'deal', leadId: lead.id, round: 1, from: s.now, to: s.now + dealMs(s, p, lead, s.now) }, DEAL.energy);
+}
+
 function makeLead(s: FarmState, kind?: ProjectKind): Lead {
   const level = levelOf(s);
   const makers = new Set(s.staff.map((p) => p.role));
@@ -789,7 +824,10 @@ function makeLead(s: FarmState, kind?: ProjectKind): Lead {
     const other = rngPick(s, pool);
     if ((PROJECTS[other].ms - PROJECTS[k].ms) * own.size > 0) k = other;
   }
-  return { id: nextId(s, 'l'), kind: k, domain, price: priceOf(s, k, domain, roll) };
+  const gen = leadGenOf(s);
+  const hot = !!gen && !kind && rngFloat(s) < LEAD_GEN.hot[gen.tier];
+  const price = priceOf(s, k, domain, roll);
+  return { id: nextId(s, 'l'), kind: k, domain, price: hot ? Math.round(price * LEAD_GEN.price) : price, ...(hot && { hot }) };
 }
 
 function priceOf(s: FarmState, kind: ProjectKind, domain: DomainId, roll: number) {
@@ -1401,6 +1439,7 @@ function nextEvent(s: FarmState): Event | null {
       x.nextLeadAt = x.leads.length < leadCap(x) ? x.now + leadEvery(x) : null;
     });
   }
+  if (s.meetAt != null) consider(s.meetAt, meet);
   s.orders.forEach((slot, i) => {
     if (!slot.order) consider(slot.readyAt, (x) => void (x.orders[i]!.order = makeOrder(x)));
   });
@@ -1437,6 +1476,7 @@ function moveOut(s: FarmState, ms: number) {
     p.energyAt += ms;
   }
   if (s.nextLeadAt != null) s.nextLeadAt += ms;
+  if (s.meetAt != null) s.meetAt += ms;
   if (s.big) {
     s.big.askedAt += ms;
     if (s.big.dueAt != null) s.big.dueAt += ms;
@@ -1561,7 +1601,7 @@ function apply(s: FarmState, a: FarmAction): void {
       const lead = s.leads.find((l) => l.id === a.leadId);
       const p = lead && salesFor(s, lead, now)[0];
       if (!p || dealOf(s, a.leadId)) return;
-      occupy(s, p, { kind: 'deal', leadId: lead.id, round: 1, from: now, to: now + dealMs(s, p, lead, now) }, DEAL.energy);
+      sell(s, p, lead);
       return;
     }
     case 'DECLINE_LEAD':
@@ -1835,6 +1875,7 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   settleKitchen(s);
   s.billing!.activeAt = s.now;
   apply(s, action);
+  settleMeetings(s);
   if (debtOf(s)) {
     payDebt(s);
     if (!debtOf(s)) note(s, 'debtPaid');

@@ -128,7 +128,7 @@ export const HIRE_COST: Record<FarmRole, number> = {
   sales: 200,
   designer: 220,
   dev: 260,
-  lead_gen: 700,
+  lead_gen: 400,
   hr: 800,
   marketer: 900,
   accountant: 900,
@@ -164,6 +164,16 @@ export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
   team_lead: { junior: 0.08, middle: 0.12, senior: 0.18 },
   /** Fewer bugs, and clients find fewer after the release. */
   qa: { junior: 0.35, middle: 0.55, senior: 0.75 },
+};
+
+/**
+ * What else a Lead Gen does: every so often sends a free Sales to the most expensive client, player or no player,
+ * and some of the new clients are `hot` and pay `price` times more.
+ */
+export const LEAD_GEN: { every: Record<SkillTier, number>; hot: Record<SkillTier, number>; price: number } = {
+  every: { junior: 4 * HOUR, middle: 3 * HOUR, senior: 2 * HOUR },
+  hot: { junior: 0.1, middle: 0.2, senior: 0.3 },
+  price: 1.5,
 };
 
 export const DESKS_PER_ROOM = 12;

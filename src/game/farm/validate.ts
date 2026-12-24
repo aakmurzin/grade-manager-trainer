@@ -23,6 +23,7 @@ import {
   STYLES,
   TIER,
   TOOLS,
+  LEAD_GEN,
   TOP_BIG,
   TOP_HIT,
   TOP_PERKS,
@@ -114,10 +115,10 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
-  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
-  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top.
-  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean }) =>
-    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) + 10;
+  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
+  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot.
+  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean }) =>
+    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) + 10;
   const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
@@ -222,6 +223,7 @@ export function importSchema(now: number) {
       .max(DESKS_PER_ROOM * MAX_ROOMS),
     leads: z.array(z.object(lead).refine(possible(1.16 * TOP_PRICE))).max(50),
     nextLeadAt: time.nullable(),
+    meetAt: time.optional(),
     projects: z
       .array(
         z.object({
@@ -236,7 +238,7 @@ export function importSchema(now: number) {
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS * (1 + TIER.senior.rate))))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS * (1 + TIER.senior.rate) * LEAD_GEN.price)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,
