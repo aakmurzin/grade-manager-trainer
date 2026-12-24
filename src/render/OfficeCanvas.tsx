@@ -23,6 +23,12 @@ export type Placing = {
   allowed: (roomId: string, gx: number, gy: number) => boolean;
 };
 
+/**
+ * A guest's view of another office closes while the player's own is still on the page. Plain `true` would
+ * also free what all Pixi canvases share, and the one that stays would never draw again.
+ */
+const OWN_ONLY = { removeView: true, releaseGlobalResources: false };
+
 /** Where desks can still go: marked on the floor from desk `from` up to `to`. */
 export type Spots = { roomId: string; from: number; to: number };
 
@@ -130,7 +136,7 @@ export function OfficeCanvas({
         return;
       }
       if (destroyed) {
-        app.destroy(true);
+        app.destroy(OWN_ONLY);
         return;
       }
       ready = true;
@@ -158,7 +164,7 @@ export function OfficeCanvas({
       destroyed = true;
       ro.disconnect();
       worldRef.current = null;
-      if (ready) app.destroy(true, { children: true });
+      if (ready) app.destroy(OWN_ONLY, { children: true });
       textures.destroy();
     };
   }, []);
