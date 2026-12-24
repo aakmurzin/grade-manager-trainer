@@ -84,6 +84,12 @@ export const REPICK_LEVEL = 5;
 /** Experience from projects in the own field needed for each star, and what a star adds to the price there. */
 export const STARS = [0, 80, 800, 5_000, 20_000];
 export const STAR_PRICE = 0.05;
+/** Stars that experience alone gives. Each one above also needs one more own Senior from that field. */
+export const FREE_STARS = 3;
+/** A second field: from this level, with this many people from it, one of them a Senior. Shares of clients from both. */
+export const SECOND = { level: 10, people: 3, main: 0.5, own: 0.3 };
+/** A studio next door takes ready projects off your hands: up to `perDay`, for this share of the price. */
+export const PARTNER = { perDay: 3, share: 0.3 };
 /** The most a project can cost compared with PROJECTS, before a marketer or a hit. */
 export const TOP_PRICE = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].price)) * (1 + STAR_PRICE * (STARS.length - 1));
 export const TOP_HIT = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].hit?.price ?? 1));

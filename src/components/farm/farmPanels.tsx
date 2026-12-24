@@ -70,6 +70,11 @@ import {
   roomOffer,
   salesFor,
   savedForBig,
+  fieldsOf,
+  ownField,
+  partnerLeft,
+  partnerPays,
+  partnerTakes,
   starsOf,
   taxOf,
   trainingFor,
@@ -223,8 +228,11 @@ export function LeadsPanel({
     <>
       {state.field && (
         <button type="button" className="field-line" onClick={onField}>
-          <b>{t(`farm.field.names.${state.field}`)}</b>
-          <Stars count={starsOf(state)} />
+          {fieldsOf(state).map((f) => (
+            <span key={f} className="field-own">
+              <b>{t(`farm.field.names.${f}`)}</b> <Stars count={starsOf(state, f)} />
+            </span>
+          ))}
           <span aria-hidden>?</span>
         </button>
       )}
@@ -245,7 +253,7 @@ export function LeadsPanel({
           const task = seller?.task?.kind === 'deal' ? seller.task : null;
           return (
             <div key={lead.id} className="card">
-              <Head lead={lead} value={fmt(lead.price)} own={lead.domain === state.field} />
+              <Head lead={lead} value={fmt(lead.price)} own={!!ownField(state, lead)} />
               {seller && task ? (
                 <>
                   <span className="meta">
@@ -357,7 +365,7 @@ export function ProjectsPanel({
           const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
           return (
             <div key={p.id} className="card">
-              <Head lead={p} value={fmt(p.price)} own={p.domain === state.field} />
+              <Head lead={p} value={fmt(p.price)} own={!!ownField(state, p)} />
               {!!p.cut && <span className="meta burnt">{t('farm.work.cut', { amount: fmt(p.cut) })}</span>}
               {p.status === 'doing' && task && (
                 <>
@@ -418,6 +426,12 @@ export function ProjectsPanel({
                     <Swap label={t('farm.pick.maker')} onClick={() => onPick(p.id)} />
                   )}
                 </div>
+              )}
+              {plan && plan.missing.length > 0 && partnerTakes(state, p, now) && (
+                <button type="button" className="btn-ghost block" onClick={() => act({ type: 'PARTNER', projectId: p.id })}>
+                  {t(ownField(state, p) ? 'farm.partner.fame' : 'farm.partner.give', { sum: fmt(partnerPays(p)) })}
+                  <span className="meta">{t('farm.partner.left', { n: partnerLeft(state, now) })}</span>
+                </button>
               )}
             </div>
           );

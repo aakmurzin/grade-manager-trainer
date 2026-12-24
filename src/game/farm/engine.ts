@@ -37,6 +37,9 @@ import {
   isKitchen,
   type Comfort,
   AWARDS,
+  FREE_STARS,
+  PARTNER,
+  SECOND,
   AWARD_KINDS,
   AWARD_PRICE,
   DEMAND,
@@ -279,6 +282,12 @@ export interface FarmState {
   seq: number;
   /** What the company specializes in. Missing until the player picks; then nothing below applies. */
   field?: FarmField;
+  /** The second field and the experience in it. */
+  second?: { field: FarmField; fame: number };
+  /** The most Seniors from each own field so far, see FREE_STARS. */
+  masters?: Partial<Record<FarmField, number>>;
+  /** Projects given to the studio next door today. */
+  partner?: { day: number; n: number };
   /** Experience from projects in this field, see STARS. */
   fame?: number;
   /** The free change of mind is used up. */
@@ -355,11 +364,50 @@ export function levelOf(s: Pick<FarmState, 'xp'>): number {
 }
 
 /** The rules of the company's own field; null for clients from any other. */
-export const ownField = (s: FarmState, x: { domain: DomainId }) =>
-  s.field && s.field === x.domain ? FIELDS[s.field] : null;
+export const ownField = (s: Fielded, x: { domain: DomainId }) =>
+  isOwn(s, x.domain) ? FIELDS[x.domain] : null;
 
 /** Reputation in the own field, 1 to 5. */
-export const starsOf = (s: FarmState) => STARS.filter((from) => (s.fame ?? 0) >= from).length;
+export function starsOf(s: Fielded, field = s.field): number {
+  const earned = STARS.filter((from) => fameOf(s, field) >= from).length;
+  // Companies from before the rule keep what they have.
+  return s.masters ? Math.min(earned, FREE_STARS + ((field && s.masters[field]) || 0)) : earned;
+}
+/** What is known of a company's fields, also from the street. */
+export type Fielded = Pick<FarmState, 'field' | 'fame' | 'second' | 'masters'>;
+export const fieldsOf = (s: Fielded): FarmField[] => [s.field, s.second?.field].filter((f) => !!f) as FarmField[];
+const isOwn = (s: Fielded, d: DomainId): d is FarmField => fieldsOf(s).includes(d as FarmField);
+export const fameOf = (s: Fielded, field = s.field) => (field && field === s.second?.field ? s.second.fame : s.fame) ?? 0;
+
+/** The second field as others see it. */
+export const secondOf = (s: Fielded) => (s.second ? { field: s.second.field, stars: starsOf(s, s.second.field) } : null);
+
+const fromField = (s: FarmState, field: FarmField) => s.staff.filter((p) => p.domain === field && !SUPPORT[p.role]);
+const seniorsOf = (s: FarmState, field: FarmField) => fromField(s, field).filter((p) => p.tier === 'senior').length;
+/** Whether experience is enough for the next star and only a Senior from the field is missing. */
+export const starWaits = (s: FarmState, field: FarmField) => STARS.filter((from) => fameOf(s, field) >= from).length > starsOf(s, field);
+
+/** How ready the team is for a second field; `ready` opens it. */
+export function secondReady(s: FarmState, field: FarmField) {
+  const people = fromField(s, field).length;
+  const senior = seniorsOf(s, field) > 0;
+  return { people, senior, ready: canPickSecond(s) && field !== s.field && people >= SECOND.people && senior };
+}
+export const canPickSecond = (s: FarmState) => !!s.field && !s.second && levelOf(s) >= SECOND.level;
+
+/** The most Seniors each field has ever had: a star once earned does not leave with a person. */
+function settleMasters(s: FarmState) {
+  if (!s.field) return;
+  const before = fieldsOf(s).map((f) => starsOf(s, f));
+  s.masters ??= { [s.field]: Math.max(0, starsOf(s) - FREE_STARS) };
+  for (const f of fieldsOf(s)) s.masters[f] = Math.max(s.masters[f] ?? 0, Math.min(seniorsOf(s, f), STARS.length - FREE_STARS));
+  fieldsOf(s).forEach((f, i) => starsOf(s, f) > before[i]! && note(s, 'star', { stars: starsOf(s, f) }));
+}
+
+/** Projects the studio next door still takes today. */
+export const partnerLeft = (s: FarmState, now: number) => PARTNER.perDay - (s.partner?.day === dayOf(now) ? s.partner.n : 0);
+export const partnerPays = (project: Lead) => Math.round(project.price * PARTNER.share);
+export const partnerTakes = (s: FarmState, project: Project, now: number) => project.status === 'ready' && !project.big && partnerLeft(s, now) > 0;
 
 export const canPickField = (s: FarmState) => !s.field || (!s.repicked && levelOf(s) < REPICK_LEVEL);
 
@@ -876,11 +924,21 @@ function addXp(s: FarmState, xp: number) {
 }
 
 const leadEvery = (s: FarmState) =>
-  LEADS.every * (1 - supportOf(s, 'lead_gen')) * (s.field ? FIELDS[s.field].leads : 1);
+  LEADS.every * (1 - supportOf(s, 'lead_gen')) * fieldPace(s);
+/** With two fields the rhythm of clients is between them, closer to the main one. */
+function fieldPace(s: FarmState): number {
+  if (!s.field) return 1;
+  if (!s.second) return FIELDS[s.field].leads;
+  return (FIELDS[s.field].leads * SECOND.main + FIELDS[s.second.field].leads * SECOND.own) / (SECOND.main + SECOND.own);
+}
 
 function pickDomain(s: FarmState): DomainId {
-  if (s.field && rngFloat(s) < OWN_FIELD) return s.field;
-  return rngPick(s, FARM_DOMAINS.filter((d) => d !== s.field));
+  if (s.field && s.second) {
+    const roll = rngFloat(s);
+    if (roll < SECOND.main) return s.field;
+    if (roll < SECOND.main + SECOND.own) return s.second.field;
+  } else if (s.field && rngFloat(s) < OWN_FIELD) return s.field;
+  return rngPick(s, FARM_DOMAINS.filter((d) => !isOwn(s, d)));
 }
 
 /** The strongest one; the others add nothing. */
@@ -945,8 +1003,16 @@ function demandOf(s: FarmState, kind: ProjectKind, level: number): NeedTier | un
 
 function priceOf(s: FarmState, kind: ProjectKind, domain: DomainId, roll: number) {
   const own = ownField(s, { domain });
-  const factor = own ? own.price * (1 + STAR_PRICE * (starsOf(s) - 1)) : 1;
+  const factor = own ? own.price * (1 + STAR_PRICE * (starsOf(s, domain as FarmField) - 1)) : 1;
   return Math.round((PROJECTS[kind].price * factor * roll) / 1000) * 10;
+}
+
+/** Reputation in one of the company's fields. */
+function learn(s: FarmState, field: FarmField, xp: number) {
+  const before = starsOf(s, field);
+  if (field === s.second?.field) s.second.fame += xp;
+  else s.fame = (s.fame ?? 0) + xp;
+  if (starsOf(s, field) > before) note(s, 'star', { stars: starsOf(s, field) });
 }
 
 /** After a release: the client may come back with the same kind of work. */
@@ -1019,6 +1085,7 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     s.stats.trained += 1;
     s.news.trained += 1;
     note(s, 'trained', { name: p.name });
+    settleMasters(s);
     return;
   }
   if (task.kind === 'project') {
@@ -1257,7 +1324,7 @@ function subjectOf(s: FarmState, kind: EventKind): Pick<Surprise, 'staffId' | 'i
     case 'check':
     case 'leak':
     case 'rush':
-      return s.field === EVENTS[kind].field ? {} : null;
+      return fieldsOf(s).includes(EVENTS[kind].field!) ? {} : null;
     default:
       return {};
   }
@@ -1483,7 +1550,6 @@ function answerBig(s: FarmState, choice: number) {
   startStage(s, b);
 }
 
-/** All projects of the stage are released. */
 /** Before the count existed only the great endings left a trace. */
 export function bigsOf(s: Pick<FarmState, 'bigs' | 'regulars'>): Bigs {
   if (s.bigs) return s.bigs;
@@ -1494,6 +1560,7 @@ export function bigsOf(s: Pick<FarmState, 'bigs' | 'regulars'>): Bigs {
 const reached = (b: Bigs, { of, need }: (typeof AWARDS)[Award]) => (of === 'fields' ? b.fields.length : b[of]) >= need;
 export const awardsOf = (s: Pick<FarmState, 'bigs' | 'regulars'>): Award[] => AWARD_KINDS.filter((k) => reached(bigsOf(s), AWARDS[k]));
 
+/** All projects of the stage are released. */
 function endStage(s: FarmState, b: BigDeal) {
   b.stage += 1;
   b.id = nextId(s, 'b');
@@ -1637,6 +1704,8 @@ function replay(s: FarmState, now: number) {
 export type FarmAction =
   | { type: 'TICK' }
   | { type: 'PICK_FIELD'; field: FarmField }
+  | { type: 'PICK_SECOND'; field: FarmField }
+  | { type: 'PARTNER'; projectId: string }
   | { type: 'SELL'; leadId: string; by?: string }
   | { type: 'DECLINE_LEAD'; leadId: string }
   /** `crew`: whom the player has picked for a stage of the big contract. */
@@ -1724,6 +1793,23 @@ function apply(s: FarmState, a: FarmAction): void {
       }
       return;
     }
+    case 'PICK_SECOND':
+      if (!secondReady(s, a.field).ready) return;
+      s.second = { field: a.field, fame: 0 };
+      note(s, 'second');
+      return;
+    case 'PARTNER': {
+      const project = s.projects.find((p) => p.id === a.projectId);
+      if (!project || !partnerTakes(s, project, now)) return;
+      s.projects = s.projects.filter((p) => p !== project);
+      s.partner = { day: dayOf(now), n: PARTNER.perDay - partnerLeft(s, now) + 1 };
+      const pays = partnerPays(project);
+      count(s, pays);
+      earn(s, 'clients', pays);
+      earned(s, pays);
+      for (const f of fieldsOf(s)) if (f === project.domain) learn(s, f, PROJECTS[project.kind].xp);
+      return;
+    }
     case 'SELL': {
       const lead = s.leads.find((l) => l.id === a.leadId);
       const p = lead && salesFor(s, lead, now).find((x) => !a.by || x.id === a.by);
@@ -1788,11 +1874,7 @@ function apply(s: FarmState, a: FarmAction): void {
       if (luck) note(s, luck);
       s.stats.released += 1;
       if (project.kind === 'app') s.stats.apps += 1;
-      if (s.field && [project.domain, project.also].includes(s.field)) {
-        const before = starsOf(s);
-        s.fame = (s.fame ?? 0) + xp;
-        if (starsOf(s) > before) note(s, 'star', { stars: starsOf(s) });
-      }
+      for (const f of fieldsOf(s)) if (f === project.domain || f === project.also) learn(s, f, xp);
       if (!big) comeBack(s, project);
       addXp(s, xp);
       if (big && !s.projects.some((p) => p.big)) endStage(s, big);
@@ -2004,7 +2086,9 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   countCosts(s);
   settleKitchen(s);
   s.billing!.activeAt = s.now;
+  settleMasters(s);
   apply(s, action);
+  settleMasters(s);
   settleMeetings(s);
   if (debtOf(s)) {
     payDebt(s);

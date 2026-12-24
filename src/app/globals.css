@@ -1170,12 +1170,13 @@ button.field-card:focus-visible {
 
 .field-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   width: 100%;
   min-height: 44px;
   margin-bottom: 10px;
-  padding: 0 12px;
+  padding: 6px 12px;
   font: inherit;
   font-size: 14px;
   color: inherit;
@@ -2533,4 +2534,12 @@ button.field-card:focus-visible {
   align-items: center;
   gap: 12px;
   font-weight: 700;
+}
+
+.field-own {
+  white-space: nowrap;
+}
+
+.field-card:disabled {
+  opacity: 0.75;
 }

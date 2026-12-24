@@ -148,7 +148,7 @@ export function RatingReport({ state, now }: { state: FarmState; now: number }) 
   );
 }
 
-export function NameForm({ name, onDone }: { name: string; onDone: () => void }) {
+export function NameForm({ name, button, onDone }: { name: string; button?: string; onDone: () => void }) {
   const { t } = useLocale();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -182,7 +182,7 @@ export function NameForm({ name, onDone }: { name: string; onDone: () => void })
         </p>
       )}
       <button type="submit" className="btn block" disabled={pending}>
-        {t('farm.rating.enter')}
+        {button ?? t('farm.rating.enter')}
       </button>
     </form>
   );

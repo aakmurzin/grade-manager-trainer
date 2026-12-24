@@ -25,6 +25,9 @@ import {
   TOOLS,
   LEAD_GEN,
   AWARD_KINDS,
+  FREE_STARS,
+  STARS,
+  PARTNER,
   DEMAND,
   type NeedTier,
   TOP_BIG,
@@ -75,6 +78,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_KITCHEN'), at, item: kitchenItem, on: z.boolean() }),
   byId('TRAIN'),
   byId('SELL_DECOR'),
+  z.object({ type: z.literal('PICK_SECOND'), at, field: z.enum(FARM_DOMAINS) }),
+  z.object({ type: z.literal('PARTNER'), at, projectId: id }),
   z.object({ type: z.literal('SELL'), at, leadId: id, by: id.optional() }),
   z.object({ type: z.literal('DECLINE_LEAD'), at, leadId: id }),
   z.object({ type: z.literal('START'), at, projectId: id, crew: z.array(id).max(BIG.crew).optional() }),
@@ -205,6 +210,9 @@ export function importSchema(now: number) {
     streak: z.object({ day: z.number().int().min(0).max(Math.floor(now / DAY) + 1), count: z.number().int().min(1).max(STREAK.length) }).optional(),
     kitchen: z.partialRecord(kitchenItem, z.boolean()).optional(),
     fame: count.optional(),
+    second: z.object({ field: domain, fame: count }).optional(),
+    masters: z.partialRecord(domain, z.number().int().min(0).max(STARS.length - FREE_STARS)).optional(),
+    partner: z.object({ day: count, n: z.number().int().min(0).max(PARTNER.perDay) }).optional(),
     repicked: z.boolean().optional(),
     money: sum.min(0),
     xp: count,
@@ -276,6 +284,7 @@ export function importSchema(now: number) {
     note: z.any().transform(() => null),
   })
     // One building at a time, and nobody moves into one that is not there.
+    .refine((s) => !s.second || (!!s.field && s.second.field !== s.field))
     .refine((s) => (!s.works || s.works.home === (s.home ?? -1) + 1) && (!s.moving || !!s.works?.ready))
     .refine((s) => s.home == null || s.rooms.length <= (HOMES[s.home]?.rooms ?? 0)) satisfies z.ZodType<FarmState>;
 }

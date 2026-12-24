@@ -12,7 +12,7 @@ import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
 import { CLIENTS, type ClientId } from '@/game/farm/catalog';
 import type { City, CityCompany, CityOffice } from '@/game/farm/city';
-import { awardsOf, homeOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
+import { awardsOf, homeOf, secondOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
 import {
@@ -169,7 +169,7 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
             {picked.kind === 'mine' && (
               <>
                 <Facts
-                  company={{ level: levelOf(state), field: state.field ?? null, stars: starsOf(state), home, place: null }}
+                  company={{ level: levelOf(state), field: state.field ?? null, stars: starsOf(state), second: secondOf(state), home, place: null }}
                 />
                 <BadgeRow got={awardsOf(state)} />
                 {me && !me.name ? (
@@ -215,7 +215,7 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
 
 function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
   const { t } = useLocale();
-  const { level, field, stars, home, place } = company;
+  const { level, field, stars, second, home, place } = company;
   return (
     <dl className="home-facts">
       <div>
@@ -227,6 +227,14 @@ function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
           <dt>{t(`farm.field.names.${field}`)}</dt>
           <dd>
             <Stars count={stars} />
+          </dd>
+        </div>
+      )}
+      {second && (
+        <div>
+          <dt>{t(`farm.field.names.${second.field}`)}</dt>
+          <dd>
+            <Stars count={second.stars} />
           </dd>
         </div>
       )}
