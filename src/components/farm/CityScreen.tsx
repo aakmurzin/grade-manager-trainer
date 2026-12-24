@@ -7,15 +7,15 @@ import { Stars } from '@/components/farm/FieldDialog';
 import { BadgeRow } from '@/components/farm/Badges';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { NameForm } from '@/components/farm/RatingReport';
-import { fetchCity, fetchOffice } from '@/components/farm/remote';
+import { fetchCity, fetchOffice, findCompanies } from '@/components/farm/remote';
 import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
 import { CLIENTS, COOP, TREAT, TREATS, TREAT_KINDS, type ClientId } from '@/game/farm/catalog';
 import type { CoopError } from '@/game/farm/coop';
-import { effectOf } from '@/components/farm/CoopDialog';
+import { CoopDialog, effectOf } from '@/components/farm/CoopDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
 import type { CoopDesk } from '@/components/farm/useCoop';
-import type { City, CityCompany, CityOffice } from '@/game/farm/city';
+import { CITY_FIND, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
 import { awardsOf, canTreat, homeOf, levelOf, secondOf, starsOf, treatsOf, type FarmAction, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
@@ -56,6 +56,7 @@ export function CityScreen({
   now,
   act,
   desk,
+  search = false,
   onClose,
 }: {
   state: FarmState;
@@ -63,6 +64,8 @@ export function CityScreen({
   now: number;
   act: (action: FarmAction) => void;
   desk: CoopDesk;
+  /** Opens with the search for a player. */
+  search?: boolean;
   onClose: () => void;
 }) {
   const { t } = useLocale();
@@ -72,6 +75,8 @@ export function CityScreen({
   const [picked, setPicked] = useState<House | null>(null);
   const [visiting, setVisiting] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
+  const [finding, setFinding] = useState(search);
+  const [inviting, setInviting] = useState(false);
 
   useEffect(() => {
     let stale = false;
@@ -89,11 +94,13 @@ export function CityScreen({
       if (e.key !== 'Escape') return;
       if (visiting) setVisiting(null);
       else if (picked) setPicked(null);
+      else if (inviting) setInviting(false);
+      else if (finding) setFinding(false);
       else onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [visiting, picked, onClose]);
+  }, [visiting, picked, inviting, finding, onClose]);
 
   const me = account ? city?.me : null;
   const home = homeOf(state);
@@ -129,6 +136,9 @@ export function CityScreen({
         <button type="button" className="btn" onClick={onClose}>
           {t('farm.city.back')}
         </button>
+        <button type="button" className="btn-ghost" onClick={() => setFinding(true)}>
+          {t('farm.city.find')}
+        </button>
         <button type="button" className="btn-ghost" aria-pressed={whole} onClick={() => setWhole(!whole)}>
           {t(whole ? 'farm.city.closer' : 'farm.city.whole')}
         </button>
@@ -163,6 +173,33 @@ export function CityScreen({
         ) : null}
       </footer>
 
+      {finding && (
+        <FindPlayer
+          account={account}
+          level={levelOf(state)}
+          busy={!!state.joint || !desk.coop}
+          onPick={(company) => {
+            setFinding(false);
+            // Only the card is shown, so any lot will do.
+            setPicked({ kind: 'company', lot: MINE, home: company.home, name: company.name, company });
+          }}
+          onLink={() => {
+            setFinding(false);
+            setInviting(true);
+          }}
+          onClose={() => setFinding(false)}
+        />
+      )}
+      {inviting && (
+        <CoopDialog
+          desk={desk}
+          onCity={() => {
+            setInviting(false);
+            setFinding(true);
+          }}
+          onClose={() => setInviting(false)}
+        />
+      )}
       {picked && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={picked.name} onClick={() => setPicked(null)}>
           <div className="dialog small city-card" onClick={(e) => e.stopPropagation()}>
@@ -228,6 +265,94 @@ export function CityScreen({
       )}
       {/* Over the map, which stays where it was. */}
       {visiting && <Visit name={visiting} onClose={() => setVisiting(null)} />}
+    </div>
+  );
+}
+
+/** Any company by its name, also one that lives too far to be on the map. A friend who is not here gets a link. */
+function FindPlayer({
+  account,
+  level,
+  busy,
+  onPick,
+  onLink,
+  onClose,
+}: {
+  account: boolean;
+  level: number;
+  busy: boolean;
+  onPick: (company: CityCompany) => void;
+  onLink: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useLocale();
+  const [text, setText] = useState('');
+  const [found, setFound] = useState<CityCompany[] | 'failed' | null>(null);
+  const query = text.trim();
+  useEffect(() => {
+    setFound(null);
+    if (query.length < CITY_FIND.min) return;
+    let stale = false;
+    const id = window.setTimeout(() => {
+      findCompanies(query)
+        .then((list) => !stale && setFound(list))
+        .catch(() => !stale && setFound('failed'));
+    }, 300);
+    return () => {
+      stale = true;
+      window.clearTimeout(id);
+    };
+  }, [query]);
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={t('farm.city.find')} onClick={onClose}>
+      <div className="dialog small city-card" onClick={(e) => e.stopPropagation()}>
+        <h2>{t('farm.city.find')}</h2>
+        <input
+          className="input"
+          type="search"
+          autoFocus
+          autoComplete="off"
+          maxLength={60}
+          value={text}
+          placeholder={t('farm.city.findHint')}
+          aria-label={t('farm.city.findHint')}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="city-found" role="status">
+          {query.length < CITY_FIND.min ? null : found === 'failed' ? (
+            <p className="need">{t('farm.city.findFailed')}</p>
+          ) : !found ? (
+            <p className="meta">{t('farm.city.finding')}</p>
+          ) : !found.length ? (
+            <p>{t('farm.city.notFound')}</p>
+          ) : (
+            found.map((c) => (
+              <button key={c.name} type="button" className="btn-ghost block" onClick={() => onPick(c)}>
+                <b>{c.name}</b>
+                <span className="meta">
+                  {t('farm.rating.levels', { levels: c.level })}
+                  {c.field && ` · ${t(`farm.field.names.${c.field}`)}`}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+        <p>{t('farm.city.linkHint', { level: COOP.level })}</p>
+        {!account ? (
+          <Link className="btn block" href="/signup?next=free">
+            {t('farm.account.save')}
+          </Link>
+        ) : (
+          level >= COOP.level && (
+            <button type="button" className="btn block" disabled={busy} onClick={onLink}>
+              {t('farm.city.byLink')}
+            </button>
+          )
+        )}
+        <button type="button" className="btn-ghost block" onClick={onClose}>
+          {t('farm.city.close')}
+        </button>
+      </div>
     </div>
   );
 }

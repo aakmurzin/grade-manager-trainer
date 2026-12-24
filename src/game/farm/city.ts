@@ -31,5 +31,8 @@ export type CityOffice = CityCompany & {
   merch: MerchColor | null;
 };
 
+/** Letters needed to look for a company by name, and how many are shown. */
+export const CITY_FIND = { min: 2, max: 8 };
+
 /** 25 lots without the player's own, Grade and the park. */
 export const CITY_NEIGHBOURS = 22;

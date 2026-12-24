@@ -1,4 +1,4 @@
-import type { City, CityOffice } from '@/game/farm/city';
+import type { City, CityCompany, CityOffice } from '@/game/farm/city';
 import type { Coop, CoopError, CoopInvite, CoopRequest } from '@/game/farm/coop';
 import type { FarmState } from '@/game/farm/engine';
 import type { Rating } from '@/game/farm/rating';
@@ -59,6 +59,12 @@ export async function fetchCity(): Promise<City> {
   const { status, data } = await call('GET', undefined, false, `${URL}/city`);
   if (status !== 200) throw new Error(`City not loaded: ${status}`);
   return data as City;
+}
+
+export async function findCompanies(text: string): Promise<CityCompany[]> {
+  const { status, data } = await call('GET', undefined, false, `${URL}/city?find=${encodeURIComponent(text)}`);
+  if (status !== 200) throw new Error(`Search failed: ${status}`);
+  return data as CityCompany[];
 }
 
 /** Null when the company has moved out: renamed, hidden or deleted. */

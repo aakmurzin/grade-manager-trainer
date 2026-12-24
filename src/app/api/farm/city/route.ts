@@ -4,7 +4,7 @@ import { farmScene } from '@/components/farm/farmUi';
 import { getDb, hasDatabase } from '@/db/client';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { HOMES, NEW_YEAR } from '@/game/farm/catalog';
-import { CITY_NEIGHBOURS, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
+import { CITY_FIND, CITY_NEIGHBOURS, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
 import { awardsOf, homeOf, secondOf, levelOf, starsOf, weekOf, type FarmState } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
 import { cleanName } from '@/game/farm/rating';
@@ -14,7 +14,7 @@ import atlas from '@/render/pixelAtlas.json';
 import type { OfficeScene } from '@/render/scene';
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
-const answer = (body: City | CityOffice) => NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
+const answer = (body: City | CityOffice | CityCompany[]) => NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
 
 /** Only what a company looks like from the street, not its whole save. */
 const outside = sql<Pick<FarmState, 'xp' | 'field' | 'fame' | 'home' | 'rooms' | 'bigs' | 'regulars' | 'second' | 'masters'>>`jsonb_build_object(
@@ -69,7 +69,7 @@ function guestScene(s: FarmState, now: number): OfficeScene {
 }
 
 /**
- * The neighbours of the player, or the office of one of them with `?name=`.
+ * The neighbours of the player, the office of one company with `?name=`, or a search through all of them with `?find=`.
  * Open to everyone; companies without a name and those whose owners hid them are not here.
  */
 export async function GET(req: Request) {
@@ -100,6 +100,24 @@ export async function GET(req: Request) {
       style: row.state.look?.style ?? null,
       merch: row.state.look?.merch ?? null,
     });
+  }
+
+  const find = new URL(req.url).searchParams.get('find');
+  if (find != null) {
+    const text = cleanName(find.slice(0, 60));
+    if (text.length < CITY_FIND.min) return answer([]);
+    // Not LIKE: % and _ are ordinary letters here.
+    const at = sql`strpos(lower(${trainerUsers.companyName}), lower(${text}::text))`;
+    const found = await db
+      .select({ name: trainerUsers.companyName, state: outside, place, league: farmScores.league })
+      .from(farmSaves)
+      .innerJoin(trainerUsers, eq(trainerUsers.id, farmSaves.userId))
+      .leftJoin(farmScores, scored)
+      .where(and(shown, sql`${at} > 0`, userId ? ne(farmSaves.userId, userId) : undefined))
+      // The closest names first: those that begin with the text, the shorter the better.
+      .orderBy(sql`${at} > 1`, sql`length(${trainerUsers.companyName})`, desc(farmSaves.updatedAt))
+      .limit(CITY_FIND.max);
+    return answer(found.filter((r) => !isRude(r.name!)).map((r) => companyOf(r.name!, r.state, r.place, r.league)));
   }
 
   const [me] = userId
