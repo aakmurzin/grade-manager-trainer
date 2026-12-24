@@ -121,12 +121,15 @@ export async function report(me: string, state: Outside, before?: Outside) {
     if (values.length) await db.insert(farmCoop).values(values).onConflictDoNothing({ target: [farmCoop.hostId, farmCoop.source] });
   }
   const old = before?.treats?.day === state.treats?.day ? before?.treats?.sent : undefined;
-  for (const x of (state.treats?.sent ?? []).filter((y) => !old?.some((z) => z.to === y.to))) {
+  const treats = state.treats?.sent ?? [];
+  for (const x of treats.filter((y) => !old?.some((z) => z.to === y.to && z.treat === y.treat))) {
     const them = await byName(x.to);
     if (!them || them.hidden || them.id === me) continue;
+    // The first one of the day keeps the key it had when there was only one, so that it never arrives twice.
+    const kind = treats.find((y) => y.to === x.to) === x ? '' : `-${x.treat}`;
     await db
       .insert(farmCoop)
-      .values({ kind: 'treat', hostId: me, guestId: them.id, treat: x.treat, source: `treat-${state.treats!.day}-${them.id}` })
+      .values({ kind: 'treat', hostId: me, guestId: them.id, treat: x.treat, source: `treat-${state.treats!.day}-${them.id}${kind}` })
       .onConflictDoNothing({ target: [farmCoop.hostId, farmCoop.source] });
   }
   const taken = (state.gifts ?? []).filter((id) => !before?.gifts?.includes(id));

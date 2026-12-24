@@ -11,7 +11,7 @@ import { NameForm } from '@/components/farm/RatingReport';
 import { fetchCity, fetchOffice, findCompanies } from '@/components/farm/remote';
 import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
-import { CLIENTS, COOP, TREAT, TREATS, TREAT_KINDS, type ClientId } from '@/game/farm/catalog';
+import { CLIENTS, COOP, TREAT, TREATS, TREAT_KINDS, type ClientId, type Treat } from '@/game/farm/catalog';
 import type { CoopError } from '@/game/farm/coop';
 import { FriendDialog, effectOf } from '@/components/farm/CoopDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
@@ -353,7 +353,7 @@ function Neighbour({
   const say = (key: string, params?: Record<string, string | number>) => t(`farm.coop.${key}`, params);
   const [answer, setAnswer] = useState<CoopError | 'sent' | null>(null);
   const today = treatsOf(state, now).sent;
-  const sent = today.find((x) => x.to === name);
+  const sent = (k: Treat) => today.some((x) => x.to === name && x.treat === k);
   const together = !!desk.coop && Math.min(level, levelOf(state)) >= COOP.level;
   return (
     <>
@@ -372,22 +372,23 @@ function Neighbour({
         ))}
       {answer && answer !== 'sent' && <p className="need">{say(`errors.${answer}`, { level: COOP.level })}</p>}
       <h3>{say('treat')}</h3>
-      {sent ? (
-        <p className="fit">{say('treatSent', { what: say(`treats.${sent.treat}`) })}</p>
-      ) : today.length >= TREAT.perDay ? (
-        <p className="meta">{say('treatLimit', { n: TREAT.perDay })}</p>
-      ) : (
-        <div className="treats">
-          {TREAT_KINDS.map((k) => (
-            <button key={k} type="button" className="btn-ghost" disabled={!canTreat(state, name, k, now) || !!state.moving} onClick={() => act({ type: 'SEND_TREAT', to: name, treat: k })}>
-              <img className="px" src={pxUrl(`ui/treat_${k}`)} alt="" />
-              <b>{say(`treats.${k}`)}</b>
-              <span className="meta">{effectOf(say, k)}</span>
+      <div className="treats">
+        {TREAT_KINDS.map((k) => (
+          <button key={k} type="button" className="btn-ghost" disabled={!canTreat(state, name, k, now) || !!state.moving} onClick={() => act({ type: 'SEND_TREAT', to: name, treat: k })}>
+            <img className="px" src={pxUrl(`ui/treat_${k}`)} alt="" />
+            <b>{say(`treats.${k}`)}</b>
+            <span className="meta">{effectOf(say, k)}</span>
+            {sent(k) ? (
+              <span className="money" role="img" aria-label={say('treatSent')} title={say('treatSent')}>
+                ✓
+              </span>
+            ) : (
               <span className="money">{TREATS[k].cost ? fmt(TREATS[k].cost) : say('free')}</span>
-            </button>
-          ))}
-        </div>
-      )}
+            )}
+          </button>
+        ))}
+      </div>
+      {today.length >= TREAT.perDay && <p className="meta">{say('treatLimit', { n: TREAT.perDay })}</p>}
     </>
   );
 }

@@ -122,7 +122,7 @@ export type Treat = keyof typeof TREATS;
 export const WELCOME = { money: 300, friends: 5, wait: 60 * DAY };
 export type Present = Treat | 'welcome';
 export const TREAT_KINDS = Object.keys(TREATS) as Treat[];
-/** How many a player can send and enjoy in a day (one a day to the same company), and how long one waits. */
+/** How many a player can send and enjoy in a day (to the same company, each kind once a day), and how long one waits. */
 export const TREAT = { perDay: 3, wait: 3 * DAY };
 /** A project from a friend: their share of the price, and how long it can be taken. */
 export const GIFT = { share: 0.7, wait: DAY };

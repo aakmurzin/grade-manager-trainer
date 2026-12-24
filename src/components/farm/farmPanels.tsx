@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { BigCard } from '@/components/farm/BigDialog';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
@@ -25,6 +25,7 @@ import {
   isKitchen,
   HOMES,
   PROJECTS,
+  ROLE_LEVEL,
   SUPPORT,
   TAX,
   DEMAND,
@@ -506,6 +507,129 @@ export function OrdersPanel({ state, now, act }: PanelProps) {
   );
 }
 
+/** What somebody is doing and for how much longer. */
+function useStatus({ state, now }: Pick<PanelProps, 'state' | 'now'>) {
+  const { t, time } = useFarmText();
+  return (p: Staff) => {
+    const { task } = p;
+    if (!task) return { left: '', text: t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free') };
+    const left = time(task.to - (task.kind === 'away' ? now : workClock(state, now)));
+    return { left, text: `${t(`farm.team.${task.kind === 'away' && task.rest ? 'dayOff' : task.kind}`)} · ${left}` };
+  };
+}
+
+const ROLES = Object.keys(ROLE_LEVEL);
+const VIEW_KEY = 'grade.farm.teamView';
+const VIEWS = ['tiles', 'list'] as const;
+/** Cards are fine for a small team; a big one starts as tiles until the player chooses. */
+const LIST_UP_TO = 5;
+
+function savedView(): (typeof VIEWS)[number] | null {
+  try {
+    return VIEWS.find((v) => v === localStorage.getItem(VIEW_KEY)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function StaffList(props: PanelProps) {
+  const { t } = useFarmText();
+  const { staff } = props.state;
+  const [view, setView] = useState(() => savedView() ?? (staff.length > LIST_UP_TO ? 'tiles' : 'list'));
+  return (
+    <>
+      <div className="team-view" role="group" aria-label={t('farm.team.view')}>
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => {
+              setView(v);
+              try {
+                localStorage.setItem(VIEW_KEY, v);
+              } catch {
+                // Private mode: the choice lasts until the tab is closed.
+              }
+            }}
+          >
+            {t(`farm.team.${v}`)}
+          </button>
+        ))}
+      </div>
+      {view === 'tiles' ? (
+        <StaffTiles {...props} />
+      ) : (
+        <div className="cards">
+          {byRole(staff).map((p) => (
+            <StaffCard key={p.id} p={p} {...props} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+const byRole = (staff: Staff[]) => [...staff].sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role));
+
+/** The whole team at a glance, by role. A tap opens the card right under the person. */
+function StaffTiles({ state, now, act }: PanelProps) {
+  const { t } = useFarmText();
+  const statusOf = useStatus({ state, now });
+  const [open, setOpen] = useState<string | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' });
+  }, [open]);
+  return (
+    <div className="tiles">
+      {byRole(state.staff).map((p) => {
+        const bars = [
+          ['energy', energyOf(state, p, now), ENERGY.tiredBelow],
+          ['mood', moodOf(state, p, now), MOOD.burnt],
+        ] as const;
+        const learns = p.task?.kind !== 'training' && trainingFor(p)?.ready;
+        return (
+          <Fragment key={p.id}>
+            <button
+              type="button"
+              className={`tile${open === p.id ? ' is-open' : ''}`}
+              aria-expanded={open === p.id}
+              onClick={() => setOpen(open === p.id ? null : p.id)}
+            >
+              <Face role={p.role} name={p.name} wear={wearOf(state.look)} />
+              {learns && (
+                <span className="tile-up" role="img" aria-label={t('farm.team.canLearn')} title={t('farm.team.canLearn')}>
+                  ↑
+                </span>
+              )}
+              <TierTag tier={p.tier} />
+              <strong>{p.name}</strong>
+              <span>{roleLabel(t, p.role)}</span>
+              <span className={`tile-status${isFree(state, p) ? ' is-free' : ''}`}>{statusOf(p).text}</span>
+              {bars.map(([kind, value, low]) => (
+                <span
+                  key={kind}
+                  className={`work-progress energy-bar${value < low ? ' low' : ''}`}
+                  role="img"
+                  aria-label={`${t(`farm.team.${kind}`)} ${Math.round(value)}`}
+                >
+                  <i style={{ width: `${value}%` }} />
+                </span>
+              ))}
+            </button>
+            {open === p.id && (
+              <div ref={card} className="tile-card">
+                <StaffCard p={p} state={state} now={now} act={act} />
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const { t, fmt, time } = useFarmText();
   const energy = Math.round(energyOf(state, p, now));
@@ -513,9 +637,20 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const step = trainingFor(p);
   const free = isFree(state, p);
   const task = p.task;
-  const status = task
-    ? `${t(`farm.team.${task.kind === 'away' && task.rest ? 'dayOff' : task.kind}`)} · ${time(task.to - (task.kind === 'away' ? now : workClock(state, now)))}`
-    : t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free');
+  const status = useStatus({ state, now })(p);
+  const learning = task?.kind === 'training';
+  // Says why the training button cannot be pressed.
+  const wait = !step?.ready
+    ? null
+    : learning
+      ? t('farm.team.learning', { tier: t(`tiers.${step.to}`), time: status.left })
+      : task
+        ? t('farm.team.busy', { time: status.left })
+        : !free
+          ? t('farm.team.held')
+          : state.money < step.cost
+            ? t('farm.team.short', { amount: fmt(step.cost - state.money) })
+            : null;
   const coffeeWait = p.coffeeAt - now;
   const helper = !!SUPPORT[p.role];
   return (
@@ -534,7 +669,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             <br />
             <Skill role={p.role} tier={p.tier} />
             <br />
-            {status}
+            {status.text}
           </span>
         </div>
       </div>
@@ -567,6 +702,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
           <PayShare p={{ ...p, tier: step.to }} />
         </span>
       )}
+      {wait && <span className="wait">{wait}</span>}
       <div className="row tight">
         <button
           type="button"
@@ -583,7 +719,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
             {t('farm.team.rest', { time: time(MOOD.rest) })}
           </button>
         )}
-        {step?.ready && (
+        {step?.ready && !learning && (
           <button
             type="button"
             className="btn grow"
@@ -638,11 +774,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
         ))}
       </div>
       {view === 'staff' ? (
-        <div className="cards">
-          {state.staff.map((p) => (
-            <StaffCard key={p.id} p={p} state={state} now={now} act={act} />
-          ))}
-        </div>
+        <StaffList state={state} now={now} act={act} />
       ) : (
         <>
           <p className="hint">
