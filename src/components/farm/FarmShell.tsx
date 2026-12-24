@@ -26,6 +26,7 @@ import { TreeDialog } from '@/components/farm/TreeDialog';
 import { AwardsDialog, NewDiplomaDialog, useNewDiplomas } from '@/components/farm/AwardsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
+import { WeekDialog } from '@/components/farm/BugReport';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
@@ -65,6 +66,7 @@ import {
   streakOf,
   treeWaits,
   trainingFor,
+  weekToShow,
   type FarmAction,
   type FarmState,
 } from '@/game/farm/engine';
@@ -312,6 +314,7 @@ export function FarmShell({
   const floor = xpFor(level);
   const next = xpFor(level + 1);
   const panel = { state, now, act };
+  const lastWeek = weekToShow(state, now);
   const buying = spot && !!roomy && !moving && !placing && !selected;
 
   return (
@@ -759,6 +762,16 @@ export function FarmShell({
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : hoodies ? (
         <HoodiesDialog state={state} onClose={() => setHoodies(false)} />
+      ) : !placing && lastWeek ? (
+        <WeekDialog
+          state={state}
+          week={lastWeek}
+          onPnl={() => {
+            act({ type: 'SEEN_WEEK', week: lastWeek.week });
+            setPnl(true);
+          }}
+          onClose={() => act({ type: 'SEEN_WEEK', week: lastWeek.week })}
+        />
       ) : !placing && treeWaits(state, now) ? (
         <TreeDialog onTake={() => act({ type: 'TAKE_TREE' })} />
       ) : !placing && streakOf(state, now, utcOffset()).ready ? (

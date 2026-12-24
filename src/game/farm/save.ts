@@ -28,6 +28,7 @@ function openFarm(s: FarmState, now: number): FarmState | null {
   ) as FarmState;
   const weeks = weekOf(s.now) - weekOf(now);
   back.ledger = s.ledger.map((w) => ({ ...w, week: w.week - weeks }));
+  if (back.reportSeen) back.reportSeen -= weeks;
   return back;
 }
 

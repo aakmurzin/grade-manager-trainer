@@ -1459,6 +1459,32 @@ button.field-card:focus-visible {
   border-top: 3px solid var(--ink);
   font-size: 17px;
 }
+.pnl h3 {
+  margin: 18px 0 0;
+}
+.pnl h3 small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.pnl .bug-clean {
+  margin: 10px 0 16px;
+  font-weight: 700;
+  color: var(--green-ink);
+}
+.bug-tips {
+  margin: 0 0 16px;
+  padding: 10px 12px 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: #fff1c4;
+}
+.bug-tips .plain {
+  margin: 4px 0 0;
+}
+.bug-tips li:last-child {
+  border-bottom: 0;
+}
 .pnl .total small {
   display: block;
   font-size: 12px;

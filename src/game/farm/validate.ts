@@ -43,7 +43,7 @@ import {
   TOP_PRICE,
   TWISTS,
 } from '@/game/farm/catalog';
-import { COSTS, INCOME, NO_NEWS, type FarmState } from '@/game/farm/engine';
+import { COSTS, INCOME, NO_NEWS, weekOf, type FarmState } from '@/game/farm/engine';
 import type { TimedAction } from '@/game/farm/sync';
 
 /** What the server accepts. Kept out of sync.ts so the game does not download the validator. */
@@ -73,6 +73,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   bare('CLAIM_GOAL'),
   bare('SEEN_NEWS'),
   bare('SEEN_HOME'),
+  z.object({ type: z.literal('SEEN_WEEK'), at, week: z.number().int().min(0).max(1e6) }),
   z.object({ type: z.literal('SET_PINS'), at, pins: z.array(z.enum(PIN_KINDS)).max(PINS) }),
   z.object({ type: z.literal('SET_LOOK'), at, style: z.enum(STYLES).nullable(), merch: z.enum(MERCH).nullable(), sign }),
   z.object({ type: z.literal('CLAIM_DAY'), at, offset: z.number().int().min(-14 * 60).max(14 * 60) }),
@@ -125,6 +126,24 @@ const MAX_ROOMS = HOMES.at(-1)!.rooms;
 
 const DAY = 24 * 60 * 60 * 1000;
 const count = z.number().int().min(0).max(1e7);
+const much = z.number().int().min(0).max(1e12);
+const bugWeek = z.object({
+  jobs: count,
+  dirty: count,
+  found: count,
+  cut: much,
+  time: much,
+  trained: much,
+  matched: much,
+  by: z.record(id, much).refine((r) => Object.keys(r).length <= 1000),
+  gaps: z.record(
+    z.string().refine((k) => {
+      const [field, role, ...rest] = k.split(':');
+      return !rest.length && (FARM_DOMAINS as string[]).includes(field!) && Object.hasOwn(ROLE_LEVEL, role!);
+    }),
+    much,
+  ),
+});
 const sum = z.number().finite().min(-1e10).max(1e10);
 
 /**
@@ -306,11 +325,13 @@ export function importSchema(now: number) {
         level: count.optional(),
         counted: count.optional(),
         best: z.object({ day: count, paid: z.array(count).max(RATED_PER_DAY) }).optional(),
+        bugs: bugWeek.optional(),
       }),
     ).max(200),
     stats: z.object({ won: count, released: count, collected: count, orders: count, trained: count, apps: count, joint: count.optional(), seniors: count.optional() }),
     diplomas: z.partialRecord(z.enum(keysOf(DIPLOMAS)), z.array(at.min(0).max(now + 60_000)).max(FRAMES)).optional(),
     pins: z.array(z.enum(PIN_KINDS)).max(PINS).optional(),
+    reportSeen: count.max(weekOf(now)).optional(),
     news: z.any().transform(() => ({ ...NO_NEWS })),
     seenAt: at.max(now + 60_000),
     note: z.any().transform(() => null),
