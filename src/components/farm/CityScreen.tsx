@@ -12,7 +12,7 @@ import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
 import { CLIENTS, COOP, TREAT, TREATS, TREAT_KINDS, type ClientId } from '@/game/farm/catalog';
 import type { CoopError } from '@/game/farm/coop';
-import { CoopDialog, effectOf } from '@/components/farm/CoopDialog';
+import { FriendDialog, effectOf } from '@/components/farm/CoopDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
 import type { CoopDesk } from '@/components/farm/useCoop';
 import { CITY_FIND, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
@@ -175,9 +175,6 @@ export function CityScreen({
 
       {finding && (
         <FindPlayer
-          account={account}
-          level={levelOf(state)}
-          busy={!!state.joint || !desk.coop}
           onPick={(company) => {
             setFinding(false);
             // Only the card is shown, so any lot will do.
@@ -190,16 +187,7 @@ export function CityScreen({
           onClose={() => setFinding(false)}
         />
       )}
-      {inviting && (
-        <CoopDialog
-          desk={desk}
-          onCity={() => {
-            setInviting(false);
-            setFinding(true);
-          }}
-          onClose={() => setInviting(false)}
-        />
-      )}
+      {inviting && <FriendDialog desk={desk} account={account} onClose={() => setInviting(false)} />}
       {picked && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={picked.name} onClick={() => setPicked(null)}>
           <div className="dialog small city-card" onClick={(e) => e.stopPropagation()}>
@@ -271,16 +259,10 @@ export function CityScreen({
 
 /** Any company by its name, also one that lives too far to be on the map. A friend who is not here gets a link. */
 function FindPlayer({
-  account,
-  level,
-  busy,
   onPick,
   onLink,
   onClose,
 }: {
-  account: boolean;
-  level: number;
-  busy: boolean;
   onPick: (company: CityCompany) => void;
   onLink: () => void;
   onClose: () => void;
@@ -337,18 +319,10 @@ function FindPlayer({
             ))
           )}
         </div>
-        <p>{t('farm.city.linkHint', { level: COOP.level })}</p>
-        {!account ? (
-          <Link className="btn block" href="/signup?next=free">
-            {t('farm.account.save')}
-          </Link>
-        ) : (
-          level >= COOP.level && (
-            <button type="button" className="btn block" disabled={busy} onClick={onLink}>
-              {t('farm.city.byLink')}
-            </button>
-          )
-        )}
+        <p>{t('farm.city.linkHint')}</p>
+        <button type="button" className="btn block" onClick={onLink}>
+          {t('farm.coop.friend.open')}
+        </button>
         <button type="button" className="btn-ghost block" onClick={onClose}>
           {t('farm.city.close')}
         </button>
@@ -562,7 +536,7 @@ const CityMap = memo(function CityMap({
           return (
             <span
               key={`${h.lot.i}-${h.lot.j}`}
-              className={`city-plate is-${h.kind}`}
+              className={`city-plate is-${h.kind === 'company' && h.company.friend ? 'friend' : h.kind}`}
               style={{ left: p.x * zoom, top: (p.y - 18) * zoom }}
               aria-hidden
             >

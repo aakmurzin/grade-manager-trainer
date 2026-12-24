@@ -14,7 +14,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import type { FarmField, Treat } from '@/game/farm/catalog';
+import type { FarmField, Present } from '@/game/farm/catalog';
 import type { FarmState, GiftProject } from '@/game/farm/engine';
 
 /** HANDOFF §4 — trainer schema (Neon / Postgres). */
@@ -83,10 +83,10 @@ export const farmCoop = pgTable(
   'farm_coop',
   {
     id: uuid('id').defaultRandom().primaryKey(),
-    kind: text('kind').$type<'joint' | 'gift' | 'treat'>().notNull(),
+    kind: text('kind').$type<'joint' | 'gift' | 'treat' | 'friend'>().notNull(),
     /** Who invites or gives. Stays without a name when the account is deleted. */
     hostId: uuid('host_id').references(() => trainerUsers.id, { onDelete: 'set null' }),
-    /** Null until somebody opens the link and accepts. */
+    /** Null until somebody opens the link and accepts. The link to a friend keeps it null: everyone who comes gets a row. */
     guestId: uuid('guest_id').references(() => trainerUsers.id, { onDelete: 'set null' }),
     /** Of the invite link. */
     code: text('code').unique(),
@@ -94,7 +94,7 @@ export const farmCoop = pgTable(
     size: integer('size'),
     hostField: text('host_field').$type<FarmField>(),
     guestField: text('guest_field').$type<FarmField>(),
-    treat: text('treat').$type<Treat>(),
+    treat: text('treat').$type<Present>(),
     project: jsonb('project').$type<GiftProject>(),
     /** What a gift was in the giver's company, so that none is passed on twice. */
     source: text('source'),

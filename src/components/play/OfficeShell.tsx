@@ -11,6 +11,7 @@ import {
 } from '@/game';
 import { OnboardingModal } from '@/components/OnboardingGuide';
 import { PLTable } from '@/components/PLTable';
+import { FirstSteps } from '@/components/play/FirstSteps';
 import { money } from '@/components/play/format';
 import {
   BuildPanel,
@@ -152,6 +153,13 @@ export function OfficeShell({
           earned={earned}
         />
         <div className="scene-top">
+          <FirstSteps
+            state={state}
+            onOpen={(id) => {
+              setTab(id);
+              setOpen(true);
+            }}
+          />
           <RoomChips count={roomCount} value={focusRoom} onPick={setFocusRoom} />
         </div>
       </section>

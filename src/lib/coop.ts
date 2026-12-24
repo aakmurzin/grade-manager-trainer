@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db/client';
 import { farmCoop, farmSaves, trainerUsers } from '@/db/schema';
-import { COOP, COOP_SIZES, FARM_DOMAINS, GIFT, PROJECTS, TREAT, type FarmField } from '@/game/farm/catalog';
+import { COOP, COOP_SIZES, FARM_DOMAINS, GIFT, PROJECTS, TREAT, WELCOME, type FarmField } from '@/game/farm/catalog';
 import type { Coop, CoopError, CoopInvite } from '@/game/farm/coop';
 import { fieldsOf, levelOf, type FarmState, type JointTerms } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
@@ -17,6 +17,7 @@ const HOUR = 3_600_000;
 /** A partner's browser may tell about a half finished in time a little later. */
 const LATE_NEWS = HOUR;
 const MAX_GIFTS = 10;
+const MAX_FRIENDS = 12;
 
 const host = alias(trainerUsers, 'host');
 const guest = alias(trainerUsers, 'guest');
@@ -41,8 +42,10 @@ const other = (r: Named, me: string) =>
   r.hostId === me ? { id: r.guestId, name: nameOf(r.guestName) } : { id: r.hostId, name: nameOf(r.hostName) };
 
 const WAITS = { gift: GIFT.wait, treat: TREAT.wait, joint: COOP.inviteDays * 24 * HOUR };
-const isOpen = (r: Row, now: number) =>
-  !r.acceptedAt && !r.declinedAt && r.createdAt.getTime() > now - WAITS[r.kind];
+const waitOf = (r: Row) => (r.kind === 'friend' ? Infinity : r.treat === 'welcome' ? WELCOME.wait : WAITS[r.kind]);
+const isOpen = (r: Row, now: number) => !r.acceptedAt && !r.declinedAt && r.createdAt.getTime() > now - waitOf(r);
+/** Rows that make two players friends: one came by the link of the other, or they have shared a contract. */
+const isFriendly = (r: Row) => (r.kind === 'joint' || r.kind === 'friend') && !!r.acceptedAt;
 
 function sidesOf(r: Named, me: string) {
   const isHost = r.hostId === me;
@@ -109,7 +112,7 @@ export async function report(me: string, state: Outside, before?: Outside) {
   }
   const sent = (state.sent ?? []).filter((x) => !before?.sent?.some((y) => y.id === x.id));
   if (sent.length) {
-    const known = flat(await select().where(and(inArray(farmCoop.id, sent.map((x) => x.to)), eq(farmCoop.kind, 'joint'), mine(me))));
+    const known = flat(await select().where(and(inArray(farmCoop.id, sent.map((x) => x.to)), inArray(farmCoop.kind, ['joint', 'friend']), mine(me))));
     const values = sent.flatMap((x) => {
       const r = known.find((k) => k.id === x.to && k.acceptedAt);
       const to = r && other(r, me).id;
@@ -186,17 +189,18 @@ export async function coopOf(me: string): Promise<Coop | null> {
   const open = rows.filter((r) => isOpen(r, now));
   const invited = open.find((r) => r.kind === 'joint' && r.hostId === me);
   const incoming = open.filter((r) => r.kind === 'joint' && r.guestId === me && r.hostId).slice(0, 5);
-  const senders = incoming.length
-    ? await getDb()
-        .select({ id: farmSaves.userId, state: outside })
-        .from(farmSaves)
-        .where(inArray(farmSaves.userId, incoming.map((r) => r.hostId!)))
-    : [];
   const friends = new Map<string, { to: string; name: string }>();
   for (const r of rows) {
     const o = other(r, me);
-    if (r.kind === 'joint' && r.acceptedAt && o.id && !friends.has(o.id)) friends.set(o.id, { to: r.id, name: o.name });
+    if (isFriendly(r) && o.id && friends.size < MAX_FRIENDS && !friends.has(o.id)) friends.set(o.id, { to: r.id, name: o.name });
   }
+  const others = [...new Set([...incoming.map((r) => r.hostId!), ...friends.keys()])];
+  const senders = others.length
+    ? await getDb()
+        .select({ id: farmSaves.userId, state: outside })
+        .from(farmSaves)
+        .where(inArray(farmSaves.userId, others))
+    : [];
   return {
     named: !!self.name,
     freeAt: free === Infinity ? null : free,
@@ -216,7 +220,8 @@ export async function coopOf(me: string): Promise<Coop | null> {
       .filter((r) => r.kind === 'treat' && r.guestId === me && !self.state!.gifts?.includes(r.id))
       .slice(0, MAX_GIFTS)
       .map((r) => ({ id: r.id, from: nameOf(r.hostName), treat: r.treat! })),
-    friends: [...friends.values()].slice(0, 5),
+    friends: [...friends].map(([id, f]) => ({ ...f, level: levelIn({ state: senders.find((x) => x.id === id)?.state ?? null }) })),
+    link: rows.find((r) => isLink(r, me))?.code ?? null,
   };
 }
 
@@ -225,7 +230,7 @@ export async function inviteBy(code: string): Promise<CoopInvite | null> {
   const [r] = flat(await select().where(eq(farmCoop.code, code)).limit(1));
   if (!r?.hostId || !isOpen(r, Date.now())) return null;
   const from = await byId(r.hostId);
-  return from?.state ? { id: r.id, from: nameOf(from.name), level: levelIn(from), field: from.state.field ?? null } : null;
+  return from?.state ? { kind: r.kind === 'friend' ? 'friend' : 'joint', id: r.id, from: nameOf(from.name), level: levelIn(from), field: from.state.field ?? null } : null;
 }
 
 /** Takes back whatever this player has sent and nobody has accepted. */
@@ -246,7 +251,7 @@ export async function invite(me: string, to: { name?: string; friend?: string })
   if (freeAt(self, rows, Date.now()) != null) return 'busy';
   let guestId: string | null = null;
   if (to.name != null || to.friend != null) {
-    const known = rows.find((r) => r.id === to.friend && r.kind === 'joint' && r.acceptedAt);
+    const known = rows.find((r) => r.id === to.friend && isFriendly(r));
     const friendId = known && other(known, me).id;
     const them = to.name != null ? await byName(to.name) : friendId ? await byId(friendId) : null;
     if (!them?.state || (to.name != null && them.hidden)) return 'gone';
@@ -262,6 +267,44 @@ export async function invite(me: string, to: { name?: string; friend?: string })
   return null;
 }
 
+const isLink = (r: Row, me: string) => r.kind === 'friend' && r.hostId === me && !!r.code;
+
+/** One link for all friends of the player. It does not run out. */
+export async function link(me: string): Promise<CoopError | null> {
+  const self = await byId(me);
+  if (!self?.state) return 'failed';
+  if (!self.name) return 'name';
+  await getDb()
+    .insert(farmCoop)
+    .values({ kind: 'friend', hostId: me, code: codeOf(), source: 'link' })
+    .onConflictDoNothing({ target: [farmCoop.hostId, farmCoop.source] });
+  return null;
+}
+
+/** The player came by the link of `hostId`. */
+async function befriend(me: string, hostId: string): Promise<null> {
+  const [own, theirs] = await Promise.all([rowsOf(me), rowsOf(hostId)]);
+  const met = (r: Row) => r.kind === 'friend' && !!r.acceptedAt;
+  if (own.some((r) => isFriendly(r) && (r.hostId === hostId || r.guestId === hostId))) return null;
+  const welcome = (from: string, to: string) => ({ kind: 'treat' as const, hostId: from, guestId: to, treat: 'welcome' as const, source: `welcome-${to}` });
+  // One statement, so friends never miss their presents; a second click adds nothing.
+  await getDb()
+    .insert(farmCoop)
+    .values([
+      { kind: 'friend', hostId, guestId: me, source: `friend-${me}`, acceptedAt: new Date() },
+      ...(theirs.filter((r) => met(r) && r.hostId === hostId).length < WELCOME.friends ? [welcome(me, hostId)] : []),
+      ...(own.some((r) => met(r) && r.guestId === me) ? [] : [welcome(hostId, me)]),
+    ])
+    .onConflictDoNothing({ target: [farmCoop.hostId, farmCoop.source] });
+  return null;
+}
+
+/** Ids of the player's friends, for the city. */
+export async function friendsOf(me: string): Promise<string[]> {
+  const rows = await rowsOf(me);
+  return [...new Set(rows.filter(isFriendly).flatMap((r) => other(r, me).id ?? []))].slice(0, MAX_FRIENDS);
+}
+
 /** Different industries where the two companies allow it. */
 function halves(a: Outside, b: Outside): [FarmField, FarmField] {
   for (const x of fieldsOf(a)) for (const y of fieldsOf(b)) if (x !== y) return [x, y];
@@ -270,7 +313,7 @@ function halves(a: Outside, b: Outside): [FarmField, FarmField] {
 }
 
 export async function accept(me: string, id: string): Promise<CoopError | null> {
-  const [r] = flat(await select().where(and(eq(farmCoop.id, id), eq(farmCoop.kind, 'joint'))).limit(1));
+  const [r] = flat(await select().where(and(eq(farmCoop.id, id), inArray(farmCoop.kind, ['joint', 'friend']))).limit(1));
   const now = Date.now();
   if (!r?.hostId || !isOpen(r, now) || (r.guestId && r.guestId !== me)) return 'gone';
   if (r.hostId === me) return 'self';
@@ -278,6 +321,7 @@ export async function accept(me: string, id: string): Promise<CoopError | null> 
   if (!self?.state) return 'failed';
   if (!them?.state) return 'gone';
   if (!self.name) return 'name';
+  if (r.kind === 'friend') return befriend(me, them.id);
   if (levelIn(self) < COOP.level) return 'level';
   const [own, theirs] = await Promise.all([rowsOf(me), rowsOf(them.id)]);
   if (freeAt(self, own, now) != null) return 'busy';

@@ -2595,3 +2595,12 @@ button.field-card:focus-visible {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.city-plate.is-friend {
+  color: #fff;
+  background: var(--green-ink);
+}
+
+.city-plate.is-friend small {
+  color: inherit;
+}

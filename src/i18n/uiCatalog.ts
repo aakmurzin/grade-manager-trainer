@@ -136,6 +136,18 @@ const UI_EN = {
     idle: 'idle',
     working: 'working',
   },
+  steps: {
+    title: 'First steps: {n} of {all}',
+    close: 'Hide the hints',
+    sales: 'Hire Sales: they bring in clients',
+    maker: 'Hire {role}: they do the work',
+    reroll: 'Nobody fits yet. Refresh the candidates and look for {role}',
+    desk: 'Every desk is taken. Buy one more',
+    lead: 'A client is waiting. Send Sales',
+    waitLead: 'Wait for the first client: they come by themselves',
+    project: 'The deal is closed. Give the project to {role}',
+    waitProject: 'Sales is with the client. If the deal works out, a project will appear',
+  },
   hud: {
     company: 'COMPANY',
     budget: 'BUDGET',
@@ -480,6 +492,18 @@ const UI_RU: UiMessages = {
   status: {
     idle: 'свободен',
     working: 'работает',
+  },
+  steps: {
+    title: 'Первые шаги: {n} из {all}',
+    close: 'Скрыть подсказки',
+    sales: 'Найми Sales: он приводит деньги от клиентов',
+    maker: 'Найми {role}: он делает проекты',
+    reroll: 'Подходящих пока нет. Обнови кандидатов и найди {role}',
+    desk: 'Все столы заняты. Купи ещё один',
+    lead: 'Клиент ждёт. Отправь к нему Sales',
+    waitLead: 'Подожди первого клиента: они приходят сами',
+    project: 'Сделка закрыта. Отдай проект: его сделает {role}',
+    waitProject: 'Sales у клиента. Если сделка удастся, появится проект',
   },
   hud: {
     company: 'КОМПАНИЯ',
@@ -826,6 +850,18 @@ const UI_UA: UiMessages = {
   status: {
     idle: 'вільний',
     working: 'працює',
+  },
+  steps: {
+    title: 'Перші кроки: {n} з {all}',
+    close: 'Сховати підказки',
+    sales: 'Найми Sales: він приводить гроші від клієнтів',
+    maker: 'Найми {role}: він робить проєкти',
+    reroll: 'Підхожих поки немає. Онови кандидатів і знайди {role}',
+    desk: 'Усі столи зайняті. Купи ще один',
+    lead: 'Клієнт чекає. Надішли до нього Sales',
+    waitLead: 'Зачекай на першого клієнта: вони приходять самі',
+    project: 'Угоду закрито. Віддай проєкт: його зробить {role}',
+    waitProject: 'Sales у клієнта. Якщо угода вдасться, з’явиться проєкт',
   },
   hud: {
     company: 'КОМПАНІЯ',

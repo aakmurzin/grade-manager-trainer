@@ -5,7 +5,7 @@ import { auth } from '@/lib/auth';
 import { getDb, hasDatabase } from '@/db/client';
 import { decisionLog, managerReports, sessions } from '@/db/schema';
 import { computeManagerReport } from '@/game/report/computeManagerReport';
-import type { DecisionLogEntry } from '@/game/decisionLog/types';
+import { REACHED_WEEKS, type DecisionLogEntry } from '@/game/decisionLog/types';
 import { COMPANY_PROFILES } from '@/game';
 import { rateLimited } from '@/lib/rateLimit';
 
@@ -78,6 +78,40 @@ export async function POST(req: Request) {
     .returning();
 
   return NextResponse.json({ session: row }, { status: 201 });
+}
+
+const reachedSchema = z.object({ sessionId: z.string().uuid(), week: z.union(REACHED_WEEKS.map((w) => z.literal(w))) });
+
+/** A game in progress has reached one of the marked weeks. */
+export async function PATCH(req: Request) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!hasDatabase()) {
+    return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
+  }
+  if (await rateLimited('session-week', session.user.id, 120, 3600)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
+  const parsed = reachedSchema.safeParse(parseJson((await req.text()).slice(0, 500)));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  }
+  const { sessionId, week } = parsed.data;
+  const db = getDb();
+  const [owned] = await db
+    .select({ finishedAt: sessions.finishedAt })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, session.user.id)))
+    .limit(1);
+  if (!owned || owned.finishedAt) {
+    return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+  }
+  const mark = and(eq(decisionLog.sessionId, sessionId), eq(decisionLog.eventType, 'reached'), eq(decisionLog.week, week));
+  const [known] = await db.select({ id: decisionLog.id }).from(decisionLog).where(mark).limit(1);
+  if (!known) await db.insert(decisionLog).values({ sessionId, week, eventType: 'reached', payload: {} });
+  return NextResponse.json({ ok: true });
 }
 
 /** A full game logs a few hundred events. */
