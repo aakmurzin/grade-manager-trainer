@@ -8,7 +8,6 @@ export const metadata: Metadata = {
   description:
     'Management flight simulator for agencies and IT teams — hire, deliver, read your P&L and Manager Report.',
   appleWebApp: { capable: true, title: 'Grade Trainer', statusBarStyle: 'default' },
-  icons: { apple: '/assets/ui/grade_logo_sm.png' },
 };
 
 export const viewport: Viewport = {
