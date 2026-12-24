@@ -117,9 +117,11 @@ export const ENERGY = { perHour: 25, tiredBelow: 20, tiredTime: 1.5 };
 export const COFFEE = { cost: 25, energy: 30, every: 2 * HOUR };
 
 export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number; cost: number; ms: number }>> = {
-  junior: { to: 'middle', tasks: 6, cost: 700, ms: 2 * HOUR },
-  middle: { to: 'senior', tasks: 30, cost: 4_500, ms: 8 * HOUR },
+  junior: { to: 'middle', tasks: 6, cost: 400, ms: 2 * HOUR },
+  middle: { to: 'senior', tasks: 30, cost: 3_500, ms: 8 * HOUR },
 };
+/** A ready Senior who sells or makes costs as much as growing one, so training is never the worse way. */
+export const SENIOR_HIRE = 2;
 
 /** Roles of the trainer and those only the farm has. */
 export type FarmRole = RoleId | 'qa';
@@ -374,8 +376,8 @@ export const EVENTS: Record<EventKind, { weight: number; good?: true; field?: Fa
 };
 
 /**
- * Big clients: a contract for a few days, one at a time. Every stage is a project (or two at once) only
- * Middle and Senior may do, paid when released. Between stages the client comes up with something, and
+ * Big clients: a contract for a few days, one at a time. Every stage is a large project led by Middle and
+ * Senior, and the player decides how many more people join; it is paid when released. Between stages the client comes up with something, and
  * how it is answered decides whether they come back. Missing the deadline loses only what is not done yet.
  */
 export const BIG = {
@@ -385,8 +387,13 @@ export const BIG = {
   offer: 2 * DAY,
   grace: DAY,
   late: 0.7,
-  /** Compared with an ordinary project of the same kind. */
-  pay: 2,
+  /** Compared with ordinary projects that take as much work. */
+  pay: 1.4,
+  /** The player picks who works on a stage, up to this many. Everyone after the required ones gets in the way a little. */
+  crew: 8,
+  crowd: 0.03,
+  /** The contract covers two industries. Nobody from one of them in the crew: this much longer. */
+  gap: 0.2,
   /** Trust: where it starts, its top, and what is needed for the two better endings. */
   mood: 3,
   top: 5,
@@ -403,12 +410,13 @@ export const BIG = {
   sure: { great: 3, good: 1, poor: 0 },
   next: { great: 2, good: 3, poor: 5, lost: 3, declined: 2 },
 };
-/** The last one the level allows is offered. */
-export const BIG_SIZES: { level: number; kind: ProjectKind; teams: number; days: number }[] = [
-  { level: 8, kind: 'shop', teams: 1, days: 4 },
-  { level: 12, kind: 'app', teams: 1, days: 4 },
-  { level: 18, kind: 'app', teams: 2, days: 5 },
+/** The last one the level allows is offered. `load`: how many ordinary projects of this kind a stage is worth. */
+export const BIG_SIZES: { level: number; kind: ProjectKind; load: number; days: number }[] = [
+  { level: 8, kind: 'shop', load: 3, days: 4 },
+  { level: 12, kind: 'app', load: 2, days: 4 },
+  { level: 18, kind: 'app', load: 4, days: 5 },
 ];
+export const TOP_LOAD = Math.max(...BIG_SIZES.map((x) => x.load));
 export interface TwistOption {
   needs?: FarmRole;
   mood?: number;
@@ -434,7 +442,7 @@ export const TWISTS: Record<TwistKind, TwistOption[]> = {
   tests: [{ needs: 'qa', mood: 1 }, { work: 1.15, mood: 1 }, { mood: -1 }],
 };
 /** The most a stage can cost compared with an ordinary project. */
-export const TOP_BIG = BIG.pay * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
+export const TOP_BIG = TOP_LOAD * BIG.pay * (1 + BIG.regular * BIG.regularMax) * BIG.haggle * 1.25 * 1.15;
 
 export const ORDERS = { slots: 3, refill: 15 * MIN, unit: { design: 34, code: 30 }, xpPerUnit: 2 };
 /**

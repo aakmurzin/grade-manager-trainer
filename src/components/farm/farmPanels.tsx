@@ -58,6 +58,7 @@ import {
   levelOf,
   nextBill,
   fixMs,
+  givesOf,
   payShare,
   payoutOf,
   perkLock,
@@ -106,7 +107,8 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
         <strong>{t(`farm.projects.${lead.kind}`)}</strong>
         <span className="meta">
           {own && <span className="own">★ </span>}
-          {t(`farm.field.names.${lead.domain}`)} · {crew(PROJECTS[lead.kind].crew)}
+          {t(`farm.field.names.${lead.domain}`)}
+          {lead.also && ` + ${t(`farm.field.names.${lead.also}`)}`} · {crew(PROJECTS[lead.kind].crew)}
         </span>
         {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
         {lead.hot && <span className="fit">{t('farm.leads.hot', { n: Math.round((LEAD_GEN.price - 1) * 100) })}</span>}
@@ -274,7 +276,13 @@ export function ProjectsPanel({
   act,
   onCollect,
   onBig,
-}: PanelProps & { onCollect: (invoiceId: string) => void; onBig: () => void }) {
+  onCrew,
+}: PanelProps & {
+  onCollect: (invoiceId: string) => void;
+  onBig: () => void;
+  /** Opens the choice of people for a stage of the big contract. */
+  onCrew: (projectId: string) => void;
+}) {
   const { t, fmt, time, crew } = useFarmText();
   const clock = workClock(state, now);
   const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big) - Number(!!a.big));
@@ -342,7 +350,7 @@ export function ProjectsPanel({
                   </button>
                 ) : (
                   <>
-                    <GoodsLine goods={PROJECTS[p.kind].gives} />
+                    <GoodsLine goods={givesOf(p)} />
                     <PayLine {...payoutOf(state, late(p) ? { ...p, price: p.price * BIG.late } : p)} />
                     <button
                       type="button"
@@ -358,12 +366,14 @@ export function ProjectsPanel({
                   type="button"
                   className="btn block"
                   disabled={plan.missing.length > 0}
-                  onClick={() => act({ type: 'START', projectId: p.id })}
+                  onClick={() => (p.load ? onCrew(p.id) : act({ type: 'START', projectId: p.id }))}
                 >
                   {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
                     ? t('farm.big.saved')
                     : plan.missing.length
                     ? t(p.big ? 'farm.big.missing' : 'farm.work.missing', { crew: crew(plan.missing) })
+                    : p.load
+                    ? t('farm.crew.pick')
                     : t('farm.work.start', {
                         names: plan.crew.map((x) => x.name).join(', '),
                         time: time(projectMs(state, p, plan.crew, now)),

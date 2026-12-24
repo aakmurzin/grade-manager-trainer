@@ -3,7 +3,7 @@
 import { useFarmText } from '@/components/farm/farmPanels';
 import { Face } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
-import { BIG, BIG_SIZES, TWISTS, type FarmField, type FarmRole, type TwistOption } from '@/game/farm/catalog';
+import { BIG, BIG_SIZES, PROJECTS, TIER, TWISTS, type FarmField, type FarmRole, type TwistOption } from '@/game/farm/catalog';
 import {
   bigTeam,
   bigEnd,
@@ -111,7 +111,7 @@ export function BigDialog({
         return n > 1 ? `${n} × ${roleLabel(t, r)}` : roleLabel(t, r);
       })
       .join(' + ');
-  const { kind, teams, days } = BIG_SIZES[deal.size]!;
+  const { kind, load, days } = BIG_SIZES[deal.size]!;
   const twist = twistOf(deal);
   const name = deal.who;
   const pct = Math.round(talkChance(state) * 100);
@@ -166,11 +166,17 @@ export function BigDialog({
       <>
         <p>{say(`pitch.${deal.client}`)}</p>
         <ul className="plain big-terms">
-          <li>{say('terms.stages', { n: BIG.stages, name: t(`farm.projects.${kind}`), teams })}</li>
-          <li>{say('terms.team', { crew: crew(need) })}</li>
+          <li>{say('terms.stages', { n: BIG.stages, name: t(`farm.projects.${kind}`) })}</li>
+          {deal.also && (
+            <li>
+              {say('terms.fields', { a: t(`farm.field.names.${deal.client}`), b: t(`farm.field.names.${deal.also}`) })}
+            </li>
+          )}
+          <li>{say('terms.team', { crew: crew(need), max: BIG.crew })}</li>
+          <li>{say('terms.time', { time: time(PROJECTS[kind].ms * load * TIER.middle.time) })}</li>
           <li>{say('terms.days', { days })}</li>
           <li>
-            {say('terms.pay')} <b>{fmt(deal.price * teams * BIG.stages)}</b>
+            {say('terms.pay')} <b>{fmt(deal.price * BIG.stages)}</b>
             {regular > 0 && ` · ${say('regular', { pct: Math.round(regular * BIG.regular * 100) })}`}
           </li>
         </ul>

@@ -2455,3 +2455,43 @@ button.field-card:focus-visible {
     transform: translate(calc(var(--dx) * 0.4), calc(var(--dy) * 0.4));
   }
 }
+
+.crew-dialog .row {
+  margin-top: 14px;
+}
+
+.crew-list .field-card {
+  align-items: center;
+  cursor: pointer;
+}
+
+.crew-list .field-card.is-active {
+  background: #fff1c4;
+}
+
+.crew-list .field-card.is-busy {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.crew-list input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #1f4fff;
+}
+
+/* The time and the start button stay in sight while the list scrolls. */
+.crew-go {
+  position: sticky;
+  z-index: 1;
+  bottom: -20px;
+  margin: 14px -8px -20px;
+  padding: 10px 8px 20px;
+  background: var(--paper);
+}
+
+.crew-go .btn-ghost {
+  margin-top: 14px;
+}

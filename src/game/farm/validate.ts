@@ -25,6 +25,7 @@ import {
   TOOLS,
   LEAD_GEN,
   TOP_BIG,
+  TOP_LOAD,
   TOP_HIT,
   TOP_PERKS,
   TOP_PRICE,
@@ -73,7 +74,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   byId('SELL_DECOR'),
   z.object({ type: z.literal('SELL'), at, leadId: id }),
   z.object({ type: z.literal('DECLINE_LEAD'), at, leadId: id }),
-  z.object({ type: z.literal('START'), at, projectId: id }),
+  z.object({ type: z.literal('START'), at, projectId: id, crew: z.array(id).max(BIG.crew).optional() }),
   z.object({ type: z.literal('FIX_BUG'), at, projectId: id }),
   z.object({ type: z.literal('RELEASE'), at, projectId: id }),
   z.object({ type: z.literal('COLLECT'), at, invoiceId: id }),
@@ -115,7 +116,7 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
-  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
+  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional(), load: z.number().min(1).max(TOP_LOAD).optional(), also: domain.optional() };
   // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot.
   const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean }) =>
     Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) + 10;
@@ -171,6 +172,7 @@ export function importSchema(now: number) {
         id,
         who: z.string().min(1).max(24),
         client: domain,
+        also: domain.optional(),
         size: z.number().int().min(0).max(BIG_SIZES.length - 1),
         status: z.enum(['offer', 'work', 'twist', 'done', 'lost']),
         stage: z.number().int().min(0).max(BIG.stages),
@@ -229,7 +231,7 @@ export function importSchema(now: number) {
         z.object({
           ...lead,
           status: z.enum(['ready', 'doing', 'done']),
-          crew: z.array(id).max(5),
+          crew: z.array(id).max(BIG.crew),
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
           fixing: z.boolean().optional(),

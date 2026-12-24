@@ -51,6 +51,7 @@ import {
   PROJECT_KINDS,
   REPICK_LEVEL,
   ROLE_LEVEL,
+  SENIOR_HIRE,
   STREAK,
   ROOM,
   STARS,
@@ -138,6 +139,9 @@ export interface Lead {
   /** A stage of the big contract: no Juniors. `work` stretches its time. */
   big?: boolean;
   work?: number;
+  /** Of a stage: how many ordinary projects it is worth, and the second industry it touches. */
+  load?: number;
+  also?: DomainId;
 }
 
 export interface Project extends Lead {
@@ -236,12 +240,14 @@ export interface BigDeal {
   /** Who speaks for the client. */
   who: string;
   client: FarmField;
+  /** The second industry; missing in contracts from before crews were picked by the player. */
+  also?: FarmField;
   /** An index in BIG_SIZES. */
   size: number;
   status: 'offer' | 'work' | 'twist' | 'done' | 'lost';
   /** Stages behind. */
   stage: number;
-  /** Of one project of a stage. */
+  /** Of one stage. */
   price: number;
   work: number;
   mood: number;
@@ -537,11 +543,48 @@ export function crewFor(s: FarmState, project: Lead, now: number, taken?: Staff[
 
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
 
+/** Design and code the team keeps after a project. */
+export const givesOf = ({ kind, load = 1 }: Lead) => ({ design: PROJECTS[kind].gives.design * load, code: PROJECTS[kind].gives.code * load });
+
+/** Industries of a stage nobody in the crew comes from. */
+export const gapsOf = (project: Lead, crew: Person[]) =>
+  project.also ? [project.domain, project.also].filter((d) => !crew.some((p) => p.domain === d)) : [];
+
+/** Ordinary work goes at the pace of the average person; in a big stage every pair of hands shortens it. */
+function paceOf(s: FarmState, project: Lead, crew: Staff[], now: number): number {
+  const factors = crew.map((p) => timeFactor(s, p, now));
+  if (!project.load) return mean(factors);
+  const least = PROJECTS[project.kind].crew.length;
+  const hands = factors.reduce((n, f) => n + 1 / f, 0);
+  return (
+    ((project.load * least) / Math.max(hands, 0.01)) *
+    (1 + BIG.crowd * Math.max(0, crew.length - least)) *
+    (1 + BIG.gap * gapsOf(project, crew).length)
+  );
+}
+
+/** Who the player wants on a stage. `missing`: required roles without a Middle or Senior; null: these people cannot go. */
+export function stageCrew(s: FarmState, project: Lead, ids: string[]): { crew: Staff[]; missing: FarmRole[] } | null {
+  const crew = s.staff.filter((p) => ids.includes(p.id));
+  if (crew.length !== ids.length || crew.length > BIG.crew || crew.some((p) => !isMaker(p.role) || !isFree(s, p))) return null;
+  return { crew, missing: lacking(PROJECTS[project.kind].crew, crew) };
+}
+
+/** Roles that nobody above Junior in the list can take. */
+function lacking(need: FarmRole[], list: Person[]): FarmRole[] {
+  const pool = list.filter((p) => p.tier !== 'junior').map((p) => p.role);
+  return need.filter((r) => {
+    const i = pool.indexOf(r);
+    if (i >= 0) pool.splice(i, 1);
+    return i < 0;
+  });
+}
+
 export const projectMs = (s: FarmState, project: Lead, crew: Staff[], now: number) =>
   Math.round(
     PROJECTS[project.kind].ms *
       (ownField(s, project)?.time ?? 1) *
-      mean(crew.map((p) => timeFactor(s, p, now))) *
+      paceOf(s, project, crew, now) *
       (1 - supportOf(s, 'team_lead')) *
       (1 - comfortBonus(s, 'work')) *
       (project.work ?? 1) *
@@ -567,7 +610,7 @@ export function payoutOf(s: FarmState, project: Project): { price: number; amoun
 }
 
 export const hireCost = (s: FarmState, p: Person) =>
-  Math.round(HIRE_COST[p.role] * TIER[p.tier].hire * (1 - supportOf(s, 'recruiter')));
+  Math.round(HIRE_COST[p.role] * TIER[p.tier].hire * (p.tier === 'senior' && !SUPPORT[p.role] ? SENIOR_HIRE : 1) * (1 - supportOf(s, 'recruiter')));
 
 export const candidateRefreshCost = (s: FarmState) => CANDIDATES.refreshCost * levelOf(s);
 
@@ -922,7 +965,7 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     project.status = 'done';
     s.news.done += 1;
     const crew = s.staff.filter((x) => project.crew.includes(x.id));
-    const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain ? MATCH_BUGS_FACTOR : 1)));
+    const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain || x.domain === project.also ? MATCH_BUGS_FACTOR : 1)));
     const own = ownField(s, project);
     if (s.stats.released >= LUCKY_START && rngFloat(s) < risk * (own?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa'))) {
       project.bugs = rngInt(s, 1, 3);
@@ -1270,15 +1313,8 @@ export const bigEnd = (b: BigDeal) => (b.status === 'offer' ? b.askedAt + BIG.of
 
 /** How many of the people one stage needs are already good enough. */
 export function bigTeam(s: FarmState, b: BigDeal) {
-  const { kind, teams } = BIG_SIZES[b.size]!;
-  const need = Array.from({ length: teams }, () => PROJECTS[kind].crew).flat();
-  const pool = s.staff.filter((p) => p.tier !== 'junior').map((p) => p.role);
-  const missing = need.filter((r) => {
-    const i = pool.indexOf(r);
-    if (i >= 0) pool.splice(i, 1);
-    return i < 0;
-  });
-  return { need, missing };
+  const need = PROJECTS[BIG_SIZES[b.size]!.kind].crew;
+  return { need, missing: lacking(need, s.staff) };
 }
 
 export function twistBlock(s: FarmState, o: TwistOption): 'role' | 'money' | 'sales' | null {
@@ -1293,17 +1329,20 @@ function maybeBig(s: FarmState): boolean {
   const size = BIG_SIZES.filter((x) => x.level <= levelOf(s)).length - 1;
   const known = FARM_DOMAINS.filter((d) => s.regulars?.[d]);
   const client = known.length && rngFloat(s) < 0.5 ? rngPick(s, known) : (pickDomain(s) as FarmField);
-  const { kind } = BIG_SIZES[size]!;
+  const { kind, load } = BIG_SIZES[size]!;
+  // One of the two industries is always the company's own.
+  const also = s.field && client !== s.field ? s.field : rngPick(s, FARM_DOMAINS.filter((d) => d !== client));
   const loyal = 1 + BIG.regular * (s.regulars?.[client] ?? 0);
   const strangers = NAMES.filter((n) => !s.staff.some((p) => p.name === n));
   s.big = {
     id: nextId(s, 'b'),
     who: rngPick(s, strangers.length ? strangers : NAMES),
     client,
+    also,
     size,
     status: 'offer',
     stage: 0,
-    price: Math.round((priceOf(s, kind, client, 100) * BIG.pay * loyal) / 10) * 10,
+    price: Math.round((priceOf(s, kind, client, 100) * load * BIG.pay * loyal) / 10) * 10,
     work: 1,
     mood: BIG.mood,
     askedAt: s.now,
@@ -1323,24 +1362,23 @@ function talk(s: FarmState, b: BigDeal, factor: number) {
 }
 
 function startStage(s: FarmState, b: BigDeal) {
-  const { kind, teams } = BIG_SIZES[b.size]!;
+  const { kind, load } = BIG_SIZES[b.size]!;
   const seller = bestSales(s);
   b.status = 'work';
   b.id = nextId(s, 'b');
-  for (let i = 0; i < teams; i++) {
-    s.projects.push({
-      id: nextId(s, 'l'),
-      kind,
-      domain: b.client,
-      price: b.price,
-      big: true,
-      ...(b.work > 1 && { work: b.work }),
-      status: 'ready',
-      crew: [],
-      commission: seller ? payShare(seller) : 0,
-      bugs: 0,
-    });
-  }
+  s.projects.push({
+    id: nextId(s, 'l'),
+    kind,
+    domain: b.client,
+    price: b.price,
+    big: true,
+    ...(b.also && { also: b.also, load }),
+    ...(b.work > 1 && { work: b.work }),
+    status: 'ready',
+    crew: [],
+    commission: seller ? payShare(seller) : 0,
+    bugs: 0,
+  });
 }
 
 function answerBig(s: FarmState, choice: number) {
@@ -1513,7 +1551,8 @@ export type FarmAction =
   | { type: 'PICK_FIELD'; field: FarmField }
   | { type: 'SELL'; leadId: string }
   | { type: 'DECLINE_LEAD'; leadId: string }
-  | { type: 'START'; projectId: string }
+  /** `crew`: whom the player has picked for a stage of the big contract. */
+  | { type: 'START'; projectId: string; crew?: string[] }
   | { type: 'FIX_BUG'; projectId: string }
   | { type: 'RELEASE'; projectId: string }
   | { type: 'COLLECT'; invoiceId: string }
@@ -1610,8 +1649,9 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'START': {
       const project = s.projects.find((p) => p.id === a.projectId && p.status === 'ready');
       if (!project) return;
-      const { crew, missing } = crewFor(s, project, now);
-      if (missing.length) return;
+      const plan = project.load && a.crew ? stageCrew(s, project, a.crew) : crewFor(s, project, now);
+      if (!plan || plan.missing.length) return;
+      const { crew } = plan;
       const to = now + projectMs(s, project, crew, now);
       project.status = 'doing';
       project.crew = crew.map((p) => p.id);
@@ -1639,13 +1679,15 @@ function apply(s: FarmState, a: FarmAction): void {
       const project = s.projects.find((p) => p.id === a.projectId && p.status === 'done');
       if (!project || project.bugs > 0) return;
       const spec = PROJECTS[project.kind];
+      const { design, code } = givesOf(project);
+      const xp = spec.xp * (project.load ?? 1);
       const wait = clamp(spec.ms * INVOICE.share, INVOICE.min, INVOICE.max) * (1 - supportOf(s, 'accountant')) * (ownField(s, project)?.pay ?? 1);
       const big = project.big ? s.big : undefined;
       const luck = big ? undefined : luckOf(s, project);
       const factor = luck ? ownField(s, project)![luck]!.price : big && now > big.dueAt! ? BIG.late : 1;
       s.projects = s.projects.filter((p) => p !== project);
-      s.goods.design += spec.gives.design;
-      s.goods.code += spec.gives.code;
+      s.goods.design += design;
+      s.goods.code += code;
       s.invoices.push({
         id: nextId(s, 'i'),
         staffId: project.crew[0]!,
@@ -1658,13 +1700,13 @@ function apply(s: FarmState, a: FarmAction): void {
       if (luck) note(s, luck);
       s.stats.released += 1;
       if (project.kind === 'app') s.stats.apps += 1;
-      if (ownField(s, project)) {
+      if (s.field && [project.domain, project.also].includes(s.field)) {
         const before = starsOf(s);
-        s.fame = (s.fame ?? 0) + spec.xp;
+        s.fame = (s.fame ?? 0) + xp;
         if (starsOf(s) > before) note(s, 'star', { stars: starsOf(s) });
       }
       if (!big) comeBack(s, project);
-      addXp(s, spec.xp);
+      addXp(s, xp);
       if (big && !s.projects.some((p) => p.big)) endStage(s, big);
       return;
     }

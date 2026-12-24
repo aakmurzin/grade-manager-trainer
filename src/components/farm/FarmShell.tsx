@@ -12,6 +12,7 @@ import {
   PausedNote,
   ProjectsPanel,
 } from '@/components/farm/farmPanels';
+import { CrewDialog } from '@/components/farm/CrewDialog';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
@@ -131,6 +132,9 @@ export function FarmShell({
   const deal = state.big?.status === 'work' ? undefined : state.big;
   const dealId = deal?.id;
   useEffect(() => setBig(!!dealId), [dealId]);
+  /** The stage of the big contract people are being picked for. */
+  const [stage, setStage] = useState<string | null>(null);
+  const picking = state.projects.find((p) => p.id === stage && p.status === 'ready');
   const [dressing, setDressing] = useState(false);
   const [city, setCity] = useState(false);
   const closeCity = useCallback(() => setCity(false), []);
@@ -511,7 +515,7 @@ export function FarmShell({
               <LeadsPanel {...panel} onField={() => setField(true)} />
             </fieldset>
           )}
-          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -599,6 +603,8 @@ export function FarmShell({
         <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
       ) : big && deal && !moving && !placing ? (
         <BigDialog state={state} deal={deal} now={now} act={act} onClose={() => setBig(false)} />
+      ) : picking && !moving && !placing ? (
+        <CrewDialog key={picking.id} state={state} project={picking} now={now} act={act} onClose={() => setStage(null)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
