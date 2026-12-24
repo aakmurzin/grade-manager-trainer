@@ -16,6 +16,7 @@ import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
 import { NewsDialog } from '@/components/farm/NewsDialog';
+import { TreeDialog } from '@/components/farm/TreeDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
@@ -28,6 +29,8 @@ import {
   HOMES,
   STREAK,
   levelReward,
+  NEW_YEAR,
+  isGiven,
   isKitchen,
   xpFor,
   type DecorKind,
@@ -49,6 +52,7 @@ import {
   levelOf,
   salesFor,
   streakOf,
+  treeWaits,
   trainingFor,
   type FarmAction,
   type FarmState,
@@ -425,7 +429,10 @@ export function FarmShell({
           ) : (
             selected && (
               <div className="popup">
-                <span>{decorName(selected.kind)}</span>
+                <span>
+                  {decorName(selected.kind)}
+                  {selected.kind === 'xmas' && ` · ${t('farm.kitchen.mood', { n: NEW_YEAR.mood })}`}
+                </span>
                 <button
                   type="button"
                   className="btn"
@@ -436,7 +443,7 @@ export function FarmShell({
                 >
                   {t('build.move')}
                 </button>
-                {!isKitchen(selected.kind) && (
+                {!isGiven(selected.kind) && (
                 <button
                   type="button"
                   className="btn-ghost"
@@ -568,6 +575,8 @@ export function FarmShell({
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : hoodies ? (
         <HoodiesDialog state={state} onClose={() => setHoodies(false)} />
+      ) : !placing && treeWaits(state, now) ? (
+        <TreeDialog onTake={() => act({ type: 'TAKE_TREE' })} />
       ) : !placing && streakOf(state, now, utcOffset()).ready ? (
         <StreakDialog
           state={state}

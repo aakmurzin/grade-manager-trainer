@@ -43,7 +43,7 @@ const kitchenItem = z.enum(keysOf(KITCHEN));
 const sign = z.string().max(20);
 
 const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'REST' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
-const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'SEEN_NEWS') =>
+const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'TAKE_TREE' | 'SEEN_NEWS') =>
   z.object({ type: z.literal(type), at });
 
 export const actionSchema = z.discriminatedUnion('type', [
@@ -51,6 +51,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_PERK'), at, perk: z.enum(['food', 'tools', 'tax']), value: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal('PICK_FIELD'), at, field: z.enum(FARM_DOMAINS) }),
   bare('REFRESH_CANDIDATES'),
+  bare('TAKE_TREE'),
   bare('BUY_DESK'),
   bare('BUY_ROOM'),
   bare('START_WORKS'),
