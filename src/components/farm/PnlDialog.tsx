@@ -136,7 +136,7 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
                 <td>{fmt(0 - costs)}</td>
               </tr>
               {home > 0 &&
-                COSTS.filter((k) => flows[k] || !BILLS.includes(k as Bill)).map((k) => line(k, 0 - flows[k]))}
+                COSTS.filter((k) => flows[k] || (k !== 'launch' && !BILLS.includes(k as Bill))).map((k) => line(k, 0 - flows[k]))}
               <tr className="sum total">
                 <th scope="row">
                   {t('farm.pnl.profit')}
@@ -255,7 +255,8 @@ function GradeTable({ columns, open: opened }: { columns: { label: string; flows
             {row(t('farm.pnl.running'), (c) => 0 - c.r.running, 'bold end')}
             {row('EBITDA', (c) => c.r.ebitda, 'result bold')}
             {row('EBITDA, %', (c) => c.r.ebitda, 'result bold end', true)}
-            {row(t('farm.pnl.invested'), (c) => 0 - c.r.invested)}
+            {row(t('farm.pnl.invested'), (c) => 0 - (c.flows.office ?? 0))}
+            {data.some((c) => c.flows.launch) && row(t('farm.pnl.launch'), (c) => 0 - (c.flows.launch ?? 0))}
             {row(t('farm.pnl.tax'), (c) => 0 - c.r.tax)}
             {row(t('farm.pnl.net'), (c) => c.r.profit, 'result bold')}
             {row(`${t('farm.pnl.net')}, %`, (c) => c.r.profit, 'result bold end', true)}

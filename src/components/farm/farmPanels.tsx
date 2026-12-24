@@ -2,12 +2,15 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { BigCard } from '@/components/farm/BigDialog';
+import { ProductCard } from '@/components/farm/ProductDialog';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
 import { duration, wearOf } from '@/components/farm/farmUi';
 import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
 import {
+  MORALE,
+  WISH,
   BIG,
   BILLS,
   BILL_LEVEL,
@@ -55,6 +58,7 @@ import {
   homeOf,
   homeOffer,
   isFree,
+  isIdle,
   isLast,
   isMaker,
   leadCap,
@@ -82,6 +86,7 @@ import {
   taxOf,
   trainingFor,
   workClock,
+  canStartProduct,
   type FarmAction,
   type FarmState,
   type Lead,
@@ -318,7 +323,9 @@ export function ProjectsPanel({
   onCrew,
   onPick,
   onGive,
+  onProduct,
 }: PanelProps & {
+  onProduct: () => void;
   /** Asks who gets the project, when there are friends to give it to. */
   onGive?: (projectId: string) => void;
   onCollect: (invoiceId: string) => void;
@@ -333,12 +340,13 @@ export function ProjectsPanel({
   const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big || !!b.coop) - Number(!!a.big || !!a.coop) || Number(!!b.need) - Number(!!a.need));
   const saved = savedForBig(state, now).length > 0;
   const late = (p: Lead) => now > ((p.big ? state.big?.dueAt : p.coop ? state.joint?.dueAt : null) ?? Infinity);
-  if (!projects.length && !state.invoices.length && !state.big) {
+  if (!projects.length && !state.invoices.length && !state.big && !state.product && !canStartProduct(state)) {
     return <p className="empty">{t('farm.work.empty')}</p>;
   }
   return (
     <div className="cards">
       <BigCard state={state} now={now} onOpen={onBig} />
+      <ProductCard state={state} now={now} act={act} onOpen={onProduct} />
       {[...state.invoices]
         .sort((a, b) => a.dueAt - b.dueAt)
         .map((i) => (
@@ -514,7 +522,7 @@ function useStatus({ state, now }: Pick<PanelProps, 'state' | 'now'>) {
   const { t, time } = useFarmText();
   return (p: Staff) => {
     const { task } = p;
-    if (!task) return { left: '', text: t(heldBy(state, p.id) ? 'farm.team.holding' : 'farm.team.free') };
+    if (!task) return { left: '', text: t(heldBy(state, p.id) ? 'farm.team.holding' : p.joinedAt ? 'farm.team.product' : 'farm.team.free') };
     const left = time(task.to - (task.kind === 'away' ? now : workClock(state, now)));
     return { left, text: `${t(`farm.team.${task.kind === 'away' && task.rest ? 'dayOff' : task.kind}`)} · ${left}` };
   };
@@ -600,7 +608,11 @@ function StaffTiles({ state, now, act }: PanelProps) {
               onClick={() => setOpen(open === p.id ? null : p.id)}
             >
               <Face role={p.role} name={p.name} wear={wearOf(state.look)} />
-              {learns && (
+              {p.wish && p.task?.kind !== 'training' ? (
+                <span className="tile-up asks" role="img" aria-label={t('farm.team.asks')} title={t('farm.team.asks')}>
+                  !
+                </span>
+              ) : learns && (
                 <span className="tile-up" role="img" aria-label={t('farm.team.canLearn')} title={t('farm.team.canLearn')}>
                   ↑
                 </span>
@@ -637,7 +649,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
   const energy = Math.round(energyOf(state, p, now));
   const mood = Math.round(moodOf(state, p, now));
   const step = trainingFor(p);
-  const free = isFree(state, p);
+  const free = isIdle(state, p);
   const task = p.task;
   const status = useStatus({ state, now })(p);
   const learning = task?.kind === 'training';
@@ -650,9 +662,11 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
       ? t('farm.team.goBusy', { time: status.left })
       : heldBy(state, p.id)
         ? t('farm.team.goHeld')
-        : null;
+        : p.joinedAt
+          ? t('farm.team.goProduct')
+          : null;
   const helper = !!SUPPORT[p.role];
-  const spare = helper && state.staff.find((x) => x.role === p.role && SUPPORT[x.role]![x.tier] === supportOf(state, p.role)) !== p;
+  const spare = helper && state.staff.find((x) => x.role === p.role && SUPPORT[x.role]![x.tier] === supportOf(state, p.role)) !== p && !p.joinedAt;
   // Says why the training button cannot be pressed.
   const wait = !step?.ready
     ? null
@@ -703,6 +717,22 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
         </div>
         <b>{mood}</b>
       </div>
+      {p.wish && !learning && (
+        <div className="wait wish">
+          <b>{t('farm.team.asks')}</b>
+          <p>
+            {t(`farm.team.${p.wish.warned ? 'wishLast' : p.wish.promised ? 'wishHeard' : 'wish'}`, {
+              tier: t(`tiers.${step!.to}`),
+              time: time(Math.max(0, p.wish.readyAt - now)),
+            })}
+          </p>
+          {!p.wish.promised && !p.wish.warned && (
+            <button type="button" className="btn-ghost block" onClick={() => act({ type: 'PROMISE', id: p.id })}>
+              {t('farm.team.promise', { time: time(WISH.promise) })}
+            </button>
+          )}
+        </div>
+      )}
       {mood < MOOD.burnt && <span className="meta burnt">{t('farm.team.burnt')}</span>}
       {step && !step.ready && !helper && (
         <span className="meta">
@@ -751,7 +781,8 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
       {asking && canGo ? (
         <div className="let-go" role="group" aria-label={t('farm.team.letGo')}>
           <span className="wait">
-            {t('farm.team.letGoConfirm', { name: p.name })}
+            {t('farm.team.letGoConfirm', { name: p.name })}{' '}
+            {t('farm.team.moodAll', { all: -MORALE.fired, near: -MORALE.firedNear, role: roleLabel(t, p.role) })}
           </span>
           <button
             type="button"

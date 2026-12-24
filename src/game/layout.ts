@@ -20,6 +20,16 @@ export function deskSlot(index: number): { gx: number; gy: number } {
   return { gx: 1 + (index % DESK_COLS) * 2, gy: 2 + Math.floor(index / DESK_COLS) * 3 };
 }
 
+/**
+ * Left tiles of the desks for a team that sits apart: across the aisle from the benches, two in a row.
+ * A full room has eight of them, a garage has less space.
+ */
+export function teamSlots(grid: number): { gx: number; gy: number }[] {
+  const slots = [];
+  for (let gy = 2; gy < grid; gy += 3) for (let gx = 8; gx + 1 < grid; gx += 2) slots.push({ gx, gy });
+  return slots;
+}
+
 const RESERVED = new Set<string>();
 for (let i = 0; i < MAX_DESK_SLOTS; i++) {
   const { gx, gy } = deskSlot(i);

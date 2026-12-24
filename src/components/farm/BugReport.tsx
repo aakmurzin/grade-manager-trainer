@@ -3,11 +3,7 @@
 import { useFarmText } from '@/components/farm/farmPanels';
 import { roleLabel } from '@/components/play/format';
 import { TRAINING } from '@/game/farm/catalog';
-import { bugTips, profitOf, weekStart, type BugWeek, type FarmState, type LedgerWeek } from '@/game/farm/engine';
-import { useLocale } from '@/i18n/LocaleProvider';
-import { moneyLocale } from '@/i18n/uiCatalog';
-
-const DAY = 24 * 60 * 60 * 1000;
+import { bugTips, type BugWeek, type FarmState } from '@/game/farm/engine';
 
 /** What bugs cost and what would help. The amounts in the tips are averages, not promises. */
 export function BugReport({ state, bugs }: { state: FarmState; bugs: BugWeek }) {
@@ -62,38 +58,5 @@ export function BugReport({ state, bugs }: { state: FarmState; bugs: BugWeek }) 
         </div>
       )}
     </>
-  );
-}
-
-/** Once a week: how the last one went. */
-export function WeekDialog({ state, week, onPnl, onClose }: { state: FarmState; week: LedgerWeek; onPnl: () => void; onClose: () => void }) {
-  const { t, fmt } = useFarmText();
-  const { locale } = useLocale();
-  const { profit } = profitOf(week);
-  const from = weekStart(week.week);
-  const dates = new Intl.DateTimeFormat(moneyLocale(locale), { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={t('farm.bugs.week')}>
-      <div className="dialog small pnl">
-        <h2>{t('farm.bugs.week')}</h2>
-        <table>
-          <caption>{dates.formatRange(from, from + 6 * DAY)}</caption>
-          <tbody>
-            <tr className="sum">
-              <th scope="row">{t('farm.pnl.profit')}</th>
-              <td className={profit < 0 ? 'loss' : 'money'}>{fmt(profit)}</td>
-            </tr>
-          </tbody>
-        </table>
-        <h3>{t('farm.bugs.title')}</h3>
-        <BugReport state={state} bugs={week.bugs!} />
-        <button type="button" className="btn block" onClick={onClose}>
-          {t('common.ok')}
-        </button>
-        <button type="button" className="btn-ghost block" style={{ marginTop: 14 }} onClick={onPnl}>
-          {t('farm.bugs.open')}
-        </button>
-      </div>
-    </div>
   );
 }

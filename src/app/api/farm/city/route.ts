@@ -63,6 +63,13 @@ function guestScene(s: FarmState, now: number): OfficeScene {
       grid: r.grid,
       wall: r.wall,
       desks: r.desks.map((id) => seat.get(id ?? '') ?? null),
+      ...(r.team && {
+        team: {
+          gone: r.team.gone,
+          seats: r.team.seats.map((d) => ({ id: seat.get(d.id)!, gx: d.gx, gy: d.gy })),
+          ...(r.team.sign && { sign: r.team.sign }),
+        },
+      }),
       decor: r.decor
         // Nobody has opened this company since the holidays.
         .filter((d) => d.kind !== 'xmas' || now < NEW_YEAR.to)

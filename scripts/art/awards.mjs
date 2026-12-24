@@ -42,6 +42,15 @@ const SIGNS = {
     ..ssss.y
     ..ssss..
     .bbbbbb.`),
+  product: map(`
+    .......g
+    ......gg
+    .g...gg.
+    gggggg..
+    g.ggg...
+    ........
+    bb.bb.bb
+    bb.bb.bb`),
 };
 const at = (sign, x, y) => C[SIGNS[sign][y]?.[x]];
 const flat = (w, h, f) => ({ w, h, c: Array.from({ length: w * h }, (_, i) => { const c = f(i % w, (i / w) | 0); return typeof c === 'string' ? hex(c) : c; }) });

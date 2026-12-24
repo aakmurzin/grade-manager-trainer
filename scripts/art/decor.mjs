@@ -74,4 +74,12 @@ export const DESK_ART = [
     if (it === 'duck') { s.blob(18, 6, 21, 0, -3, 5, 3, '#ffd24a', 5); s.group(); s.blob(18, 6, 21, 3, -8, 3, 3, '#ffd24a', 9); s.blob(18, 6, 21, 7, -7, 1, 1, '#ff8a3d', 12); }
   }
 }));
+/** The carpet of the product team, w by h tiles. */
+export const mat = (w, h) => { const s = new Scene(520, 300, 300, 20), W = w * 12, H = h * 12;
+  s.group(); s.box(1, 1, -1, W - 1, H - 1, 0, '#4a63c9', (f, u, v) => { if (f !== 't') return null; const e = Math.min(u, v, W - 3 - u, H - 3 - v); return e === 0 ? '#2f3f8f' : e === 2 || e === 3 ? '#ffd24a' : (u + v) % 6 === 0 ? '#5a74d8' : undefined; });
+  return s.crop(); };
+/** A board with a rocket: here sits the product team. */
+const ROCKET = ['...w...', '..www..', '..wbw..', '..wbw..', '..www..', '.rwwwr.', 'rrwwwrr', 'r.www.r', '...y...', '..yoy..', '...o...'];
+export const TEAM_SIGN = () => make([1, 4, 11, 8], (s) => { s.group(); s.box(1, 5, 0, 2, 7, 24, '#4a4668'); s.box(10, 5, 0, 11, 7, 24, '#4a4668');
+  s.group(); s.box(0, 5, 24, 12, 7, 41, '#2f3f8f', (f, u, v) => { if (f !== 'l') return; if (u === 0 || u === 11 || v === 0 || v >= 15) return '#ffd24a'; return { w: '#ffffff', b: '#3f8cff', r: '#e8453c', y: '#ffd24a', o: '#ff8a3d' }[ROCKET[13 - v]?.[u - 2]]; }); });
 export const CHAIR_ART = ['#3b56c4', '#c8374a', '#2f8398'].map((c) => () => make([8, 2, 18, 10], (s) => { s.group(); s.box(11, 5, 0, 13, 7, 10, '#4a4668'); s.box(8, 7, 0, 16, 8, 2, '#4a4668'); s.box(8, 2, 10, 16, 10, 13, c); s.box(8, 0, 13, 16, 2, 27, c); }));

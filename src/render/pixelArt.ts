@@ -5,10 +5,12 @@ import atlas from './pixelAtlas.json';
 import { fitText, pixelText } from './pixelFont';
 
 /** Bump after `npm run assets:pixel` so browsers drop the old sprites. */
-export const PX_V = '3';
+export const PX_V = '4';
 export const pxUrl = (key: string) => `/assets/px/${key}.png?v=${PX_V}`;
 
 const { cell, frames, names } = atlas;
+/** Other names borrow a look from the first ones, so theirs does not change when a name is added. */
+const FIRST_NAMES = 12;
 export type PersonFrame =
   | 'idle' | 'blink' | 'tired'
   | 'walk0' | 'walk1' | 'walk2' | 'walk3'
@@ -26,7 +28,7 @@ export const decorKey = (kind: DecorKind) => `decor/${kind}`;
 /** A name is a face: the same person looks the same in the office and on cards. */
 export function faceRow(name: string): number {
   const i = names.indexOf(name);
-  return i >= 0 ? i : [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % names.length;
+  return i >= 0 ? i : [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % FIRST_NAMES;
 }
 
 /** Team merch: a hoodie of one colour with the company's letter. */

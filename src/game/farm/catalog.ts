@@ -79,6 +79,8 @@ export const FIELDS: Record<FarmField, FieldSpec> = {
 };
 /** Share of clients and candidates from the company's own field. */
 export const OWN_FIELD = 0.6;
+/** No long runs of the own field: with `from` clients waiting, at least so many are from others (fewer when there are two own fields). */
+export const VARIETY = { from: 4, one: 2, two: 1 };
 /** Changing your mind is free once, below this level. */
 export const REPICK_LEVEL = 5;
 /** Experience from projects in the own field needed for each star, and what a star adds to the price there. */
@@ -166,7 +168,7 @@ export const TRAINING: Partial<Record<SkillTier, { to: SkillTier; tasks: number;
 export const SENIOR_HIRE = 2;
 
 /** Roles of the trainer and those only the farm has. */
-export type FarmRole = RoleId | 'qa';
+export type FarmRole = RoleId | 'qa' | 'support' | 'devops';
 
 export const HIRE_COST: Record<FarmRole, number> = {
   sales: 200,
@@ -179,6 +181,8 @@ export const HIRE_COST: Record<FarmRole, number> = {
   recruiter: 1_000,
   team_lead: 1_600,
   qa: 1_800,
+  support: 1_500,
+  devops: 2_000,
 };
 export const ROLE_LEVEL: Record<FarmRole, number> = {
   sales: 1,
@@ -191,7 +195,11 @@ export const ROLE_LEVEL: Record<FarmRole, number> = {
   recruiter: 7,
   team_lead: 8,
   qa: 11,
+  support: 10,
+  devops: 10,
 };
+/** Of no use without a product of the company's own, so they are offered only when there is one. */
+export const PRODUCT_ROLES: FarmRole[] = ['support', 'devops'];
 /** Support roles help everyone from their desk; only the strongest of each role counts. */
 export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
   /** Leads arrive faster. */
@@ -208,7 +216,153 @@ export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
   team_lead: { junior: 0.08, middle: 0.12, senior: 0.18 },
   /** Fewer bugs, and clients find fewer after the release. */
   qa: { junior: 0.35, middle: 0.55, senior: 0.75 },
+  /** Fewer users of the own product leave. */
+  support: { junior: 0.12, middle: 0.2, senior: 0.3 },
+  /** The product goes down less often and for a shorter time. */
+  devops: { junior: 0.4, middle: 0.6, senior: 0.8 },
 };
+
+/**
+ * The company's own product: a bet. The start costs about all a company of that level has, and the people who
+ * work on it take no orders. With luck and a good team it brings more than they would have earned with orders.
+ */
+export const PRODUCT = {
+  level: 10,
+  price: 25_000,
+  /** Testing an idea first: the forecast gets closer to what will happen. */
+  idea: { price: 3_000, ms: 12 * HOUR },
+  team: 8,
+  /** Nobody jumps back and forth: whoever joins stays at least for this long. */
+  stay: DAY,
+  /** Hours of work for a Junior Dev with a Junior Designer. */
+  build: 48,
+  work: { feature: 48, design: 48, fix: 24 },
+  step: HOUR,
+  hold: 2 * DAY,
+  /** How the product took off becomes clear after this. */
+  known: 2 * DAY,
+  /** New users a day per level of the company, and how many days of them the launch brings at once. */
+  gain: 4_200,
+  launch: 3,
+  /** Share of users who leave in a day, share who pay, and what one of them pays a day. */
+  churn: 0.12,
+  pay: 0.04,
+  fee: 1,
+  /** A bigger team does more, but not twice as much with twice the people. Without anyone it barely lives. */
+  crowd: 0.8,
+  alone: 0.15,
+  /** Without Sales few users become paying ones; every next Sales adds a little. */
+  noSales: 0.4,
+  sales: 0.12,
+  /** What the first updates of the kind add to new users and to the paying share. After `half` of them the next ones give a quarter of that. */
+  feature: 0.12,
+  design: 0.08,
+  half: 12,
+  /** After so long without an update fewer new people come every day. */
+  fresh: 5 * DAY,
+  fade: 0.1,
+  fadeMin: 0.3,
+  /** A bug turns up by itself in this time. Each takes `star` off five. */
+  wear: 4 * DAY,
+  bugs: 8,
+  star: 0.5,
+  /** A star less: fewer come and more leave. */
+  starGain: 0.12,
+  starChurn: 0.2,
+  /** How much better a marketer works for the product than for orders. */
+  marketer: 2,
+  /** Goes down once in `crash` on average and comes back by itself in `down`; the player can bring it back at once. */
+  crash: 60 * HOUR,
+  down: 10 * HOUR,
+  safe: 2 * DAY,
+};
+/** Who can work on it, and who it cannot start without. */
+export const PRODUCT_TEAM: FarmRole[] = ['dev', 'designer', 'sales', 'marketer', 'qa', 'support', 'devops'];
+export const PRODUCT_NEEDS: FarmRole[] = ['dev', 'designer', 'sales'];
+/** How the market took the product: what it does to the number of new users. */
+export const FITS = { weak: 0.5, normal: 1, hit: 1.75 };
+export type Fit = keyof typeof FITS;
+export const FIT_KINDS = Object.keys(FITS) as Fit[];
+/** Chances without any help, and what moves them from `weak` to `hit`. */
+export const ODDS = {
+  weak: 0.4,
+  hit: 0.1,
+  own: 0.1,
+  tier: { junior: 0, middle: 0.07, senior: 0.15 } satisfies Record<SkillTier, number>,
+  /** Each bug at the launch. */
+  bug: 0.04,
+  /** A test goes well with a chance from `test` to 1 - `test`: the better the idea, the likelier. */
+  test: 0.2,
+};
+/** Each kind of product lives its own way but brings about the same. */
+export const PRODUCT_FIELDS: Record<FarmField, { gain: number; churn: number; pay: number }> = {
+  ecommerce: { gain: 1.25, churn: 1.25, pay: 1 },
+  fintech: { gain: 0.75, churn: 1, pay: 1.35 },
+  healthtech: { gain: 0.7, churn: 0.7, pay: 1 },
+  gaming: { gain: 1.6, churn: 1.5, pay: 0.95 },
+};
+/** What the team can be busy with after the launch. */
+export const FOCUSES = ['feature', 'design', 'fix'] as const;
+export type Focus = (typeof FOCUSES)[number];
+
+/** What hard and good days do to the mood of the others, in points. A day gives back MOOD.day. */
+export const MORALE = {
+  /** Somebody was let go: for everyone, and for those from the same room or of the same role. */
+  fired: -5,
+  firedNear: -12,
+  /** The product was closed: for its team and for the rest. */
+  closed: -14,
+  closedOthers: -3,
+  /** It turned out weak: for its team. */
+  weak: -6,
+  hit: 12,
+  /** A big client left in the middle of the work. */
+  bigLost: -7,
+  /** The company could not pay a bill. */
+  debt: -6,
+  /** Somebody grew a grade: for the others. */
+  grown: 2,
+  /** Somebody left because nobody listened: for everyone, and for those nearby. */
+  quit: -4,
+  quitNear: -9,
+  /** For the one who asked: heard, and waited in vain. */
+  promised: 6,
+  ignored: -20,
+};
+
+/**
+ * People with enough practice ask for the next grade themselves. Nobody leaves without a warning, and
+ * the days when the player is away do not count.
+ */
+export const WISH = {
+  level: 6,
+  /** Tasks beyond the practice the grade needs. */
+  patience: 3,
+  wait: 4 * DAY,
+  /** What a promise adds, once. */
+  promise: 3 * DAY,
+  /** From the warning to the last day. */
+  notice: 2 * DAY,
+  /** So many people ask at the same time, and not more often than this. */
+  open: 2,
+  every: 12 * HOUR,
+};
+
+/** The weekly goal the player picks in the report. */
+export const AIM = {
+  /** Fewer projects with bugs, more deals closed, more profit. */
+  bugs: 0.8,
+  deals: 0.05,
+  profit: 1.1,
+  /** Fewer projects or deals than this say nothing. */
+  least: 5,
+  /** Share of last week's profit, and its limits. */
+  reward: 0.05,
+  min: 100,
+  max: 20_000,
+};
+export const AIM_KINDS = ['bugs', 'deals', 'profit'] as const;
+export type AimKind = (typeof AIM_KINDS)[number];
 
 /**
  * What else a Lead Gen does: every so often sends a free Sales to the most expensive client, player or no player,
@@ -512,6 +666,8 @@ export const DIPLOMAS = {
   released: [10, 50, 200, 1_000],
   joint: [1, 5, 15],
   seniors: [1, 3, 10],
+  /** The most users the own product has had. */
+  product: [100_000, 500_000, 2_000_000],
 } as const satisfies Record<string, readonly number[]>;
 export type Diploma = keyof typeof DIPLOMAS;
 export const DIPLOMA_KINDS = Object.keys(DIPLOMAS) as Diploma[];

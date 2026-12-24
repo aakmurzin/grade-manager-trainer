@@ -26,8 +26,9 @@ import { TreeDialog } from '@/components/farm/TreeDialog';
 import { AwardsDialog, NewDiplomaDialog, useNewDiplomas } from '@/components/farm/AwardsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
-import { WeekDialog } from '@/components/farm/BugReport';
+import { WeekDialog } from '@/components/farm/WeekDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
+import { ProductDialog } from '@/components/farm/ProductDialog';
 import { SurpriseDialog } from '@/components/farm/SurpriseDialog';
 import { money } from '@/components/play/format';
 import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
@@ -60,7 +61,9 @@ import {
   heldBy,
   homeOf,
   homeOffer,
+  isDown,
   isFree,
+  isLive,
   levelOf,
   salesFor,
   streakOf,
@@ -149,6 +152,7 @@ export function FarmShell({
   const [choice, setChoice] = useState<string | null>(null);
   const client = state.leads.find((l) => l.id === choice && !dealOf(state, l.id));
   const job = state.projects.find((p) => p.id === choice && p.status === 'ready' && !p.load);
+  const [product, setProduct] = useState(false);
   const [dressing, setDressing] = useState(false);
   const [city, setCity] = useState(false);
   /** The city opens with the search for a player. */
@@ -278,6 +282,8 @@ export function FarmShell({
     badges.team = (badges.team ?? 0) + coop.treats.filter((x) => fresh(x) && (x.treat === 'welcome' || canEnjoy(state, now))).length;
   }
   if (deal) badges.projects = (badges.projects ?? 0) + 1;
+  const { product: mine } = state;
+  if (mine && ((mine.built && !isLive(mine)) || isDown(mine, now) || (mine.bank >= 1 && now >= mine.since + 24 * HOUR))) badges.projects = (badges.projects ?? 0) + 1;
   // Nobody can work on the move; only payments still come in.
   if (moving) {
     for (const k of ['leads', 'orders', 'team'] as const) badges[k] = 0;
@@ -593,7 +599,7 @@ export function FarmShell({
           )}
           {tab === 'projects' && <CoopCards {...panel} desk={mates} account={account} onOpen={() => (level >= COOP.level ? setInviting(true) : setBefriending(true))} />}
           {tab === 'team' && <TreatCards {...panel} desk={mates} />}
-          {tab === 'projects' && <ProjectsPanel {...panel} onGive={mates.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onGive={mates.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onProduct={() => setProduct(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -720,6 +726,8 @@ export function FarmShell({
         <BigDialog state={state} deal={deal} now={now} act={act} onClose={() => setBig(false)} />
       ) : picking && !moving && !placing ? (
         <CrewDialog key={picking.id} state={state} project={picking} now={now} act={act} onClose={() => setStage(null)} />
+      ) : product && !placing ? (
+        <ProductDialog state={state} now={now} act={act} onClose={() => setProduct(false)} />
       ) : client && !moving && !placing ? (
         <SellerDialog key={client.id} state={state} lead={client} now={now} act={act} onClose={() => setChoice(null)} />
       ) : job && !moving && !placing ? (
@@ -766,11 +774,9 @@ export function FarmShell({
         <WeekDialog
           state={state}
           week={lastWeek}
-          onPnl={() => {
-            act({ type: 'SEEN_WEEK', week: lastWeek.week });
-            setPnl(true);
-          }}
-          onClose={() => act({ type: 'SEEN_WEEK', week: lastWeek.week })}
+          now={now}
+          onPnl={() => setPnl(true)}
+          onClose={(aim) => act({ type: 'SEEN_WEEK', week: lastWeek.week, ...(aim && { aim }) })}
         />
       ) : !placing && treeWaits(state, now) ? (
         <TreeDialog onTake={() => act({ type: 'TAKE_TREE' })} />
@@ -792,7 +798,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'awards', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'product', 'awards', 'streak', 'pnl', 'week', 'energy', 'morale', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -866,7 +872,7 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
         <h2>{t('farm.away.title')}</h2>
         <p className="meta">{t('farm.away.time', { time: duration(t, away.ms) })}</p>
         <ul className="plain">
-          {(['done', 'met', 'won', 'lost', 'trained', 'leads'] as const)
+          {(['done', 'met', 'won', 'lost', 'trained', 'left', 'leads'] as const)
             .filter((k) => (away.news[k] ?? 0) > 0)
             .map((k) => (
               <li key={k}>
@@ -876,6 +882,11 @@ function AwayDialog({ away, state, onClose }: { away: Away; state: FarmState; on
           {!!away.news.bills && (
             <li>
               {t('farm.away.bills')} <b className="loss">{money(away.news.bills, locale)}</b>
+            </li>
+          )}
+          {(state.product?.bank ?? 0) >= 1 && (
+            <li>
+              {t('farm.product.away', { name: state.product!.name })} <b className="money">{money(Math.floor(state.product!.bank), locale)}</b>
             </li>
           )}
           {state.works?.ready && !state.moving && <li>{t('farm.home.ready')}</li>}
