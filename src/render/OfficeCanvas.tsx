@@ -37,7 +37,8 @@ type View = {
 function sceneKey(v: View, w: number, h: number): string {
   const rooms = v.scene.rooms
     .map((r) => {
-      const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}`).join(',');
+      // The kitchen stays in place but looks different with every purchase.
+      const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}:${d.sprites ?? d.kind}`).join(',');
       return `${r.id}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}`;
     })
     .join('|');
