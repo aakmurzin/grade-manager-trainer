@@ -108,7 +108,7 @@ export function LookDialog({
               disabled={locked}
               onClick={() => setStyle(s)}
             >
-              <img className="px" src={pxUrl(`rooms/${s ?? `t${HOMES[home]!.look}`}_8`)} alt="" />
+              <img className="px" src={pxUrl(s ? `rooms/look_${s}` : `rooms/t${HOMES[home]!.look}_8`)} alt="" />
               {t(`farm.look.styles.${s ?? 'own'}`)}
               {locked && home < STYLE_HOME[s] && (
                 <small>{t('farm.look.locked', { name: t(`farm.home.names.n${STYLE_HOME[s]}`) })}</small>

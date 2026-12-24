@@ -57,7 +57,7 @@ const kitchenItem = z.enum(keysOf(KITCHEN));
 const sign = z.string().max(20);
 
 const byId = (type: 'LET_GO' | 'HIRE' | 'COFFEE' | 'REST' | 'TRAIN' | 'SELL_DECOR') => z.object({ type: z.literal(type), at, id });
-const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'TAKE_TREE' | 'SEEN_NEWS') =>
+const bare = (type: 'TICK' | 'REFRESH_CANDIDATES' | 'BUY_DESK' | 'BUY_ROOM' | 'START_WORKS' | 'CLAIM_GOAL' | 'TAKE_TREE' | 'SEEN_NEWS' | 'SEEN_HOME') =>
   z.object({ type: z.literal(type), at });
 
 export const actionSchema = z.discriminatedUnion('type', [
@@ -72,6 +72,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('MOVE'), at, movers: z.boolean() }),
   bare('CLAIM_GOAL'),
   bare('SEEN_NEWS'),
+  bare('SEEN_HOME'),
   z.object({ type: z.literal('SET_PINS'), at, pins: z.array(z.enum(PIN_KINDS)).max(PINS) }),
   z.object({ type: z.literal('SET_LOOK'), at, style: z.enum(STYLES).nullable(), merch: z.enum(MERCH).nullable(), sign }),
   z.object({ type: z.literal('CLAIM_DAY'), at, offset: z.number().int().min(-14 * 60).max(14 * 60) }),
@@ -232,6 +233,7 @@ export function importSchema(now: number) {
     home: home.optional(),
     works: z.object({ home, from: time, readyAt: time, ready: z.boolean().optional() }).optional(),
     moving: z.object(span).optional(),
+    newHome: z.literal(true).optional(),
     look: z.object({ style: z.enum(STYLES).optional(), merch: z.enum(MERCH).optional(), sign: sign.optional() }).optional(),
     wardrobe: z.array(z.enum(MERCH)).max(MERCH.length).optional(),
     // A day may already have begun where the player is.
