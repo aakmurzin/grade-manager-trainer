@@ -24,7 +24,11 @@ import {
   TIER,
   TOOLS,
   LEAD_GEN,
+  AWARD_KINDS,
+  DEMAND,
+  type NeedTier,
   TOP_BIG,
+  TOP_LOAD,
   TOP_HIT,
   TOP_PERKS,
   TOP_PRICE,
@@ -71,9 +75,9 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_KITCHEN'), at, item: kitchenItem, on: z.boolean() }),
   byId('TRAIN'),
   byId('SELL_DECOR'),
-  z.object({ type: z.literal('SELL'), at, leadId: id }),
+  z.object({ type: z.literal('SELL'), at, leadId: id, by: id.optional() }),
   z.object({ type: z.literal('DECLINE_LEAD'), at, leadId: id }),
-  z.object({ type: z.literal('START'), at, projectId: id }),
+  z.object({ type: z.literal('START'), at, projectId: id, crew: z.array(id).max(BIG.crew).optional() }),
   z.object({ type: z.literal('FIX_BUG'), at, projectId: id }),
   z.object({ type: z.literal('RELEASE'), at, projectId: id }),
   z.object({ type: z.literal('COLLECT'), at, invoiceId: id }),
@@ -115,10 +119,10 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
-  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional() };
-  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot.
-  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean }) =>
-    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) + 10;
+  const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), need: z.enum(['middle', 'senior']).optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional(), load: z.number().min(1).max(TOP_LOAD).optional(), also: domain.optional() };
+  // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot or demanding.
+  const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean; need?: NeedTier }) =>
+    Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) * (p.need ? DEMAND[p.need].price : 1) + 10;
   const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
@@ -171,6 +175,7 @@ export function importSchema(now: number) {
         id,
         who: z.string().min(1).max(24),
         client: domain,
+        also: domain.optional(),
         size: z.number().int().min(0).max(BIG_SIZES.length - 1),
         status: z.enum(['offer', 'work', 'twist', 'done', 'lost']),
         stage: z.number().int().min(0).max(BIG.stages),
@@ -181,12 +186,14 @@ export function importSchema(now: number) {
         dueAt: time.max(now + 7 * DAY).optional(),
         twists: z.array(z.enum(keysOf(TWISTS))).max(BIG.stages),
         outcome: z.enum(['great', 'good', 'poor']).optional(),
+        awards: z.array(z.enum(AWARD_KINDS)).max(AWARD_KINDS.length).optional(),
       })
       .refine((b) => b.price <= PROJECTS[BIG_SIZES[b.size]?.kind ?? 'card'].price * TOP_PRICE * TOP_BIG + 10)
       // Whatever is under way has a deadline, and a question is always about something.
       .refine((b) => (b.status === 'offer' || b.dueAt != null) && (b.status !== 'twist' || b.twists.length > 0) && (b.status !== 'done' || !!b.outcome))
       .optional(),
     bigAt: at.max(now + 8 * DAY).optional(),
+    bigs: z.object({ done: count, great: count, fields: z.array(domain).max(FARM_DOMAINS.length) }).refine((b) => b.great <= b.done && new Set(b.fields).size === b.fields.length).optional(),
     regulars: z.partialRecord(domain, z.number().int().min(0).max(BIG.regularMax)).optional(),
     slowTo: at.max(now + DAY).optional(),
     home: home.optional(),
@@ -229,7 +236,7 @@ export function importSchema(now: number) {
         z.object({
           ...lead,
           status: z.enum(['ready', 'doing', 'done']),
-          crew: z.array(id).max(5),
+          crew: z.array(id).max(BIG.crew),
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
           fixing: z.boolean().optional(),
@@ -238,7 +245,7 @@ export function importSchema(now: number) {
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS * (1 + TIER.senior.rate) * LEAD_GEN.price)))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS * (1 + TIER.senior.rate) * LEAD_GEN.price * DEMAND.senior.price)))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,

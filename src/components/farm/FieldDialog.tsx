@@ -1,7 +1,8 @@
 'use client';
 
-import { FARM_DOMAINS, REPICK_LEVEL, STARS, STAR_PRICE, type FarmField } from '@/game/farm/catalog';
-import { canPickField, starsOf, type FarmState } from '@/game/farm/engine';
+import { BadgeList } from '@/components/farm/Badges';
+import { BIG, FARM_DOMAINS, REPICK_LEVEL, STARS, STAR_PRICE, type FarmField } from '@/game/farm/catalog';
+import { awardsOf, bigsOf, canPickField, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { pxUrl } from '@/render/pixelArt';
 
@@ -40,6 +41,7 @@ export function FieldDialog({
   const choosing = canPickField(state);
   const stars = starsOf(state);
   const next = STARS[stars];
+  const bigs = bigsOf(state);
   const pick = (f: FarmField) => {
     if (field && !window.confirm(t('farm.field.confirm', { name: t(`farm.field.names.${f}`) }))) return;
     onPick(f);
@@ -68,6 +70,9 @@ export function FieldDialog({
                 : t('farm.field.next', { have: state.fame ?? 0, need: next })}
             </p>
             <p className="meta">{t('farm.field.stars', { pct: Math.round(STAR_PRICE * 100) })}</p>
+            {levelOf(state) >= BIG.level && (
+              <BadgeList got={awardsOf(state)} have={{ done: bigs.done, great: bigs.great, fields: bigs.fields.length }} />
+            )}
             {choosing && <p>{t('farm.field.change', { level: REPICK_LEVEL })}</p>}
           </>
         ) : (

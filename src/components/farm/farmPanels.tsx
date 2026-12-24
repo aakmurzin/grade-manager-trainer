@@ -27,6 +27,7 @@ import {
   PROJECTS,
   SUPPORT,
   TAX,
+  DEMAND,
   LEAD_GEN,
   TIER,
   TOOLS,
@@ -57,7 +58,11 @@ import {
   leadCap,
   levelOf,
   nextBill,
+  bugChance,
+  canTake,
+  makersFor,
   fixMs,
+  givesOf,
   payShare,
   payoutOf,
   perkLock,
@@ -106,14 +111,29 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
         <strong>{t(`farm.projects.${lead.kind}`)}</strong>
         <span className="meta">
           {own && <span className="own">★ </span>}
-          {t(`farm.field.names.${lead.domain}`)} · {crew(PROJECTS[lead.kind].crew)}
+          {t(`farm.field.names.${lead.domain}`)}
+          {lead.also && ` + ${t(`farm.field.names.${lead.also}`)}`} · {crew(PROJECTS[lead.kind].crew)}
         </span>
         {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
         {lead.hot && <span className="fit">{t('farm.leads.hot', { n: Math.round((LEAD_GEN.price - 1) * 100) })}</span>}
+        {lead.need && (
+          <span className="fit">
+            {t(`farm.leads.need.${lead.need}`, { n: Math.round((DEMAND[lead.need].price - 1) * 100) })}
+          </span>
+        )}
         {lead.big && <span className="fit">{t('farm.big.title')}</span>}
       </div>
       <span className="money">{value}</span>
     </div>
+  );
+}
+
+/** Next to the start button: somebody else instead of the suggested one. */
+function Swap({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn-ghost" aria-label={label} title={label} onClick={onClick}>
+      ⇄
+    </button>
   );
 }
 
@@ -189,7 +209,13 @@ function GoodsLine({ goods, have, stock }: { goods: Goods; have?: Goods; stock?:
   );
 }
 
-export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField: () => void }) {
+export function LeadsPanel({
+  state,
+  now,
+  act,
+  onField,
+  onPick,
+}: PanelProps & { onField: () => void; onPick: (leadId: string) => void }) {
   const { t, fmt, time } = useFarmText();
   const clock = workClock(state, now);
   const cap = leadCap(state);
@@ -214,7 +240,8 @@ export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField:
       <div className="cards">
         {state.leads.map((lead) => {
           const seller = dealOf(state, lead.id);
-          const best = seller ? undefined : salesFor(state, lead, now)[0];
+          const free = seller ? [] : salesFor(state, lead, now);
+          const best = free[0];
           const task = seller?.task?.kind === 'deal' ? seller.task : null;
           return (
             <div key={lead.id} className="card">
@@ -245,8 +272,9 @@ export function LeadsPanel({ state, now, act, onField }: PanelProps & { onField:
                           pct: Math.round(closeChance(state, best, lead) * 100),
                           time: time(dealMs(state, best, lead, now)),
                         })
-                      : t('farm.leads.busy')}
+                      : t(canTake(state, lead) ? 'farm.leads.busy' : `farm.leads.grow.${lead.need}`)}
                   </button>
+                  {free.length > 1 && <Swap label={t('farm.pick.seller')} onClick={() => onPick(lead.id)} />}
                   <button
                     type="button"
                     className="btn-ghost"
@@ -274,10 +302,19 @@ export function ProjectsPanel({
   act,
   onCollect,
   onBig,
-}: PanelProps & { onCollect: (invoiceId: string) => void; onBig: () => void }) {
+  onCrew,
+  onPick,
+}: PanelProps & {
+  onCollect: (invoiceId: string) => void;
+  onBig: () => void;
+  /** Opens the choice of people for a stage of the big contract. */
+  onCrew: (projectId: string) => void;
+  /** Opens the choice of people for an ordinary project. */
+  onPick: (projectId: string) => void;
+}) {
   const { t, fmt, time, crew } = useFarmText();
   const clock = workClock(state, now);
-  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big) - Number(!!a.big));
+  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big) - Number(!!a.big) || Number(!!b.need) - Number(!!a.need));
   const saved = savedForBig(state, now).length > 0;
   const late = (p: Lead) => !!p.big && now > (state.big?.dueAt ?? Infinity);
   if (!projects.length && !state.invoices.length && !state.big) {
@@ -342,7 +379,7 @@ export function ProjectsPanel({
                   </button>
                 ) : (
                   <>
-                    <GoodsLine goods={PROJECTS[p.kind].gives} />
+                    <GoodsLine goods={givesOf(p)} />
                     <PayLine {...payoutOf(state, late(p) ? { ...p, price: p.price * BIG.late } : p)} />
                     <button
                       type="button"
@@ -353,22 +390,34 @@ export function ProjectsPanel({
                     </button>
                   </>
                 ))}
+              {plan && !p.load && !plan.missing.length && (
+                <span className="meta">
+                  {t('farm.pick.clean', { pct: Math.round((1 - bugChance(state, p, plan.crew)) * 100) })}
+                </span>
+              )}
               {plan && (
+                <div className="row tight">
                 <button
                   type="button"
-                  className="btn block"
+                  className="btn grow"
                   disabled={plan.missing.length > 0}
-                  onClick={() => act({ type: 'START', projectId: p.id })}
+                  onClick={() => (p.load ? onCrew(p.id) : act({ type: 'START', projectId: p.id }))}
                 >
                   {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
                     ? t('farm.big.saved')
                     : plan.missing.length
-                    ? t(p.big ? 'farm.big.missing' : 'farm.work.missing', { crew: crew(plan.missing) })
+                    ? t(p.big ? 'farm.big.missing' : p.need && plan.missing.includes('dev') ? `farm.work.need.${p.need}` : 'farm.work.missing', { crew: crew(plan.missing) })
+                    : p.load
+                    ? t('farm.crew.pick')
                     : t('farm.work.start', {
                         names: plan.crew.map((x) => x.name).join(', '),
                         time: time(projectMs(state, p, plan.crew, now)),
                       })}
                 </button>
+                  {!p.load && !plan.missing.length && makersFor(state, p, now).length > plan.crew.length && (
+                    <Swap label={t('farm.pick.maker')} onClick={() => onPick(p.id)} />
+                  )}
+                </div>
               )}
             </div>
           );
