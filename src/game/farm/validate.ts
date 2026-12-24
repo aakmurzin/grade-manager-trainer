@@ -230,11 +230,12 @@ export function importSchema(now: number) {
           crew: z.array(id).max(5),
           commission: z.number().min(0).max(1),
           bugs: z.number().int().min(0).max(9),
+          fixing: z.boolean().optional(),
         }).refine(possible(1.16 * TOP_PRICE)),
       )
       .max(3000),
     invoices: z
-      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS)))
+      .array(z.object({ id, staffId: id, kind, price: count.optional(), amount: count, dueAt: time, luck: z.enum(['hit', 'flop']).optional(), big: z.boolean().optional() }).refine(possible(1.34 * TOP_PRICE * TOP_HIT * TOP_PERKS * (1 + TIER.senior.rate))))
       .max(1000),
     candidates: z.array(z.object(person)).max(CANDIDATES.count),
     candidatesAt: time,
