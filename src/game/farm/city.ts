@@ -7,6 +7,7 @@ export type CityCompany = {
   level: number;
   field: FarmField | null;
   stars: number;
+  second?: { field: FarmField; stars: number } | null;
   /** Badges for big contracts. */
   awards?: Award[];
   /** The building, an index in HOMES. */

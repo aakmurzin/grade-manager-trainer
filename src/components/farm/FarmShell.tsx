@@ -14,6 +14,7 @@ import {
 } from '@/components/farm/farmPanels';
 import { CrewDialog } from '@/components/farm/CrewDialog';
 import { MakerDialog, SellerDialog } from '@/components/farm/PickDialog';
+import { NameForm } from '@/components/farm/RatingReport';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
@@ -145,6 +146,19 @@ export function FarmShell({
   const closeCity = useCallback(() => setCity(false), []);
   const [hoodies, setHoodies] = useState(false);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
+  /** An account made with Google has no company name yet, and without it the company is not in the city or the rating. */
+  const [nameless, setNameless] = useState(false);
+  useEffect(() => {
+    if (!account || askedNameLately()) return;
+    let stale = false;
+    fetch('/api/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((me: { companyName?: string | null } | null) => !stale && me?.companyName === null && setNameless(true))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [account]);
   const [askNews, setAskNews] = useState<string | null>(null);
   const weekDone = account && !!state.wardrobe?.includes('grade');
   useEffect(() => {
@@ -583,8 +597,28 @@ export function FarmShell({
             act({ type: 'PICK_FIELD', field: f });
             setField(false);
           }}
+          onSecond={(f) => act({ type: 'PICK_SECOND', field: f })}
           onClose={() => setField(false)}
         />
+      ) : nameless && !placing ? (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label={t('farm.naming.title')}>
+          <div className="dialog small">
+            <h2>{t('farm.naming.title')}</h2>
+            <p style={{ lineHeight: 1.5 }}>{t('farm.naming.text')}</p>
+            <NameForm name="" button={t('farm.naming.save')} onDone={() => setNameless(false)} />
+            <button
+              type="button"
+              className="btn-ghost block"
+              style={{ marginTop: 14 }}
+              onClick={() => {
+                rememberTime(NAME_KEY);
+                setNameless(false);
+              }}
+            >
+              {t('farm.account.later')}
+            </button>
+          </div>
+        </div>
       ) : offer && !account && !placing ? (
         <div className="overlay" role="dialog" aria-modal="true">
           <div className="dialog small">
@@ -642,7 +676,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'projects', 'demand', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
@@ -684,20 +718,25 @@ const isNotice = (note: FarmState['note']) => !!note && ['costs', 'taxes', 'home
 
 /** When a guest was last offered an account; a day must pass before a project brings it up again. */
 const OFFER_KEY = 'grade.farm.offered';
-function offeredLately() {
+/** The same for the company name after signing in with Google. */
+const NAME_KEY = 'grade.farm.nameAsked';
+function lately(key: string) {
   try {
-    return Date.now() - Number(localStorage.getItem(OFFER_KEY)) < 24 * HOUR;
+    return Date.now() - Number(localStorage.getItem(key)) < 24 * HOUR;
   } catch {
     return true;
   }
 }
-function rememberOffer() {
+function rememberTime(key: string) {
   try {
-    localStorage.setItem(OFFER_KEY, String(Date.now()));
+    localStorage.setItem(key, String(Date.now()));
   } catch {
     /* asked again next time */
   }
 }
+const offeredLately = () => lately(OFFER_KEY);
+const rememberOffer = () => rememberTime(OFFER_KEY);
+const askedNameLately = () => lately(NAME_KEY);
 
 const range = (from: number, to: number) =>
   Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
