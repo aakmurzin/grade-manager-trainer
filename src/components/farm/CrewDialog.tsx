@@ -48,14 +48,14 @@ export function CrewDialog({
   const say = (key: string, params?: Record<string, string | number>) => t(`farm.crew.${key}`, params);
   const toggle = (id: string) => setChosen(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const ready = !!plan && !!ids.length && !plan.missing.length;
-  const left = (state.big?.dueAt ?? 0) - now;
+  const left = ((project.coop ? state.joint?.dueAt : state.big?.dueAt) ?? 0) - now;
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={say('title')} onClick={onClose}>
       <div className="dialog small crew-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>{say('title')}</h2>
+        <h2>{say(project.coop ? 'titleCoop' : 'title')}</h2>
         <p>{say('hint')}</p>
-        {[project.domain, project.also].map(
+        {project.also && [project.domain, project.also].map(
           (d) =>
             d && (
               <span key={d} className={gaps.includes(d) ? 'need' : 'fit'}>
@@ -109,8 +109,8 @@ export function CrewDialog({
           })}
         </div>
         <div className="crew-go">
-          {!!plan?.missing.length && <p className="need">{t('farm.big.missing', { crew: roles(plan.missing) })}</p>}
-          {left > 0 && <p className="meta">{say('left', { time: time(left) })}</p>}
+          {!!plan?.missing.length && <p className="need">{t(project.coop ? 'farm.work.missing' : 'farm.big.missing', { crew: roles(plan.missing) })}</p>}
+          {left > 0 && <p className="meta">{say(project.coop ? 'leftCoop' : 'left', { time: time(left) })}</p>}
           <button
             type="button"
             className="btn block"

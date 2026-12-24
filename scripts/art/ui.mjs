@@ -84,7 +84,13 @@ const BADGES = {
   trust: medal('#2a9a58', '#ffd9e2', [[1, 2, 3, 3, '#ff5d73'], [6, 2, 3, 3, '#ff5d73'], [1, 3, 8, 3, '#ff5d73'], [2, 6, 6, 1, '#ff5d73'], [3, 7, 4, 1, '#ff5d73'], [4, 8, 2, 1, '#ff5d73']]),
   fields: medal('#ffc83d', '#8fe3c0', [[1, 1, 4, 4, '#ff5d73'], [5, 1, 4, 4, B], [1, 5, 4, 4, '#ffc83d'], [5, 5, 4, 4, '#7a4bd0']]),
 };
+const TREATS = {
+  coffee: draw(28, 28, [[9, 2, 2, 5, '#c9d4ee'], [14, 1, 2, 6, '#c9d4ee'], [4, 9, 17, 14, '#fffdf2'], [21, 11, 4, 2, '#fffdf2'], [23, 13, 2, 5, '#fffdf2'], [21, 17, 4, 2, '#fffdf2'], [6, 10, 13, 3, '#8a5230'], [4, 21, 17, 2, '#d8cfe0'], [10, 15, 5, 4, '#0351ff'], [2, 24, 21, 2, '#a99db3']]),
+  pizza: draw(28, 28, [[3, 4, 22, 4, '#d98a4a'], [4, 8, 20, 3, '#ffc83d'], [6, 11, 16, 3, '#ffc83d'], [8, 14, 12, 3, '#ffc83d'], [10, 17, 8, 3, '#ffc83d'], [12, 20, 4, 4, '#ffc83d'], [7, 8, 4, 3, '#e8453c'], [16, 9, 4, 4, '#e8453c'], [11, 14, 4, 3, '#e8453c'], [13, 10, 2, 2, '#4ade80'], [3, 4, 22, 1, '#f0b070']]),
+  card: draw(28, 28, [[2, 6, 24, 17, '#fffdf2'], [2, 6, 24, 2, '#ffd9e2'], [2, 21, 24, 2, '#d8cfe0'], [8, 11, 4, 3, '#ff5d73'], [15, 11, 4, 3, '#ff5d73'], [8, 13, 11, 3, '#ff5d73'], [10, 16, 7, 1, '#ff5d73'], [11, 17, 5, 1, '#ff5d73'], [13, 18, 1, 1, '#ff5d73'], [21, 9, 3, 4, '#0351ff']]),
+};
 export const UI_ART = {
+  ...Object.fromEntries(Object.entries(TREATS).map(([k, v]) => [`treat_${k}`, v])),
   ...Object.fromEntries(Object.entries(BADGES).map(([k, v]) => [`badge_${k}`, v])),
   ...Object.fromEntries(Object.entries(PROJECT_ICONS).map(([k, v]) => [`project_${k}`, v])),
   bubble_money: bubble('#e6ffe9', coin), bubble_bug: bubble('#ffe3e6', bug), bubble_release: bubble('#dfeaff', rocket),

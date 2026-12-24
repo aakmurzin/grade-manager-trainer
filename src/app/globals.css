@@ -2543,3 +2543,39 @@ button.field-card:focus-visible {
 .field-card:disabled {
   opacity: 0.75;
 }
+
+.coop-dialog .btn.block,
+.coop-dialog .btn-ghost.block {
+  margin-top: 12px;
+}
+
+.coop-card strong {
+  overflow-wrap: anywhere;
+}
+
+.treats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.treats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  padding: 10px 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+}
+
+.treats .money {
+  margin-top: auto;
+}
+
+.cards:not(:empty) + .cards {
+  margin-top: 12px;
+}

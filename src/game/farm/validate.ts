@@ -1,4 +1,5 @@
 import { COMPANY_NAME, cleanName } from '@/game/farm/rating';
+import { isRude } from '@/game/farm/rude';
 import { z } from 'zod';
 import {
   BIG,
@@ -26,6 +27,7 @@ import {
   LEAD_GEN,
   AWARD_KINDS,
   FREE_STARS,
+  TREAT_KINDS,
   STARS,
   PARTNER,
   DEMAND,
@@ -79,7 +81,28 @@ export const actionSchema = z.discriminatedUnion('type', [
   byId('TRAIN'),
   byId('SELL_DECOR'),
   z.object({ type: z.literal('PICK_SECOND'), at, field: z.enum(FARM_DOMAINS) }),
-  z.object({ type: z.literal('PARTNER'), at, projectId: id }),
+  z.object({ type: z.literal('PARTNER'), at, projectId: id, to: z.uuid().optional() }),
+  z.object({
+    type: z.literal('JOINT_START'),
+    at,
+    joint: z.object({
+      id: z.uuid(),
+      partner: z.string().max(24),
+      kind: z.enum(PROJECT_KINDS),
+      domain: z.enum(FARM_DOMAINS),
+      load: z.number().min(1).max(TOP_LOAD),
+      dueAt: z.number().finite(),
+    }),
+  }),
+  z.object({ type: z.literal('TAKE_TREAT'), at, id: z.uuid(), treat: z.enum(TREAT_KINDS) }),
+  z.object({ type: z.literal('SEND_TREAT'), at, to: z.string().min(1).max(24), treat: z.enum(TREAT_KINDS) }),
+  z.object({ type: z.literal('JOINT_END'), at, id: z.uuid(), both: z.boolean() }),
+  z.object({
+    type: z.literal('TAKE_GIFT'),
+    at,
+    id: z.uuid(),
+    project: z.object({ kind: z.enum(PROJECT_KINDS), domain: z.enum(FARM_DOMAINS), price: z.number().int().min(0).max(1e6), need: z.enum(['middle', 'senior']).optional() }),
+  }),
   z.object({ type: z.literal('SELL'), at, leadId: id, by: id.optional() }),
   z.object({ type: z.literal('DECLINE_LEAD'), at, leadId: id }),
   z.object({ type: z.literal('START'), at, projectId: id, crew: z.array(id).max(BIG.crew).optional() }),
@@ -290,4 +313,4 @@ export function importSchema(now: number) {
 }
 
 /** The same rules at sign-up and when renaming. The database keeps names unique, whatever the case. */
-export const companyNameField = z.string().max(60).transform(cleanName).pipe(z.string().regex(COMPANY_NAME));
+export const companyNameField = z.string().max(60).transform(cleanName).pipe(z.string().regex(COMPANY_NAME).refine((name) => !isRude(name)));

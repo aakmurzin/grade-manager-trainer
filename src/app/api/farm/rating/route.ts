@@ -7,6 +7,7 @@ import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { LEAGUES } from '@/game/farm/catalog';
 import { levelOf, weekOf, weekStart } from '@/game/farm/engine';
 import { leagueOf, type Rating } from '@/game/farm/rating';
+import { isRude } from '@/game/farm/rude';
 import { companyNameField } from '@/game/farm/validate';
 import { auth } from '@/lib/auth';
 import { clientIp, rateLimited } from '@/lib/rateLimit';
@@ -69,12 +70,13 @@ export async function GET(req: Request) {
     .orderBy(desc(farmScores.points), asc(farmScores.updatedAt))
     .limit(TOP);
 
+  if (mine?.name && isRude(mine.name)) mine.name = null;
   const points = mine?.points ?? 0;
   const rating: Rating = {
     endsAt: weekStart(week + 1),
     league,
     // Equal points share a place.
-    top: rows.map((r) => ({
+    top: rows.filter((r) => !isRude(r.name!)).map((r) => ({
       place: rows.findIndex((x) => x.points === r.points) + 1,
       name: r.name!,
       points: r.points,

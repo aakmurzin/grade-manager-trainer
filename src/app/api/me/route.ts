@@ -4,6 +4,7 @@ import { compare } from 'bcryptjs';
 import { auth } from '@/lib/auth';
 import { getDb, hasDatabase } from '@/db/client';
 import { decisionLog, managerReports, sessions, trainerUsers } from '@/db/schema';
+import { isRude } from '@/game/farm/rude';
 import { rateLimited } from '@/lib/rateLimit';
 import { readJson } from '@/lib/readJson';
 
@@ -33,7 +34,8 @@ export async function GET() {
   return NextResponse.json({
     id: user.id,
     email: user.email,
-    companyName: user.companyName,
+    // Names from before the filter: the game asks for another one.
+    companyName: user.companyName && !isRude(user.companyName) ? user.companyName : null,
     managerLevel: user.managerLevel,
     gradeLinked: Boolean(user.gradeUserId),
     hasPassword: Boolean(user.passwordHash),

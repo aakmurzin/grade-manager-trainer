@@ -10,9 +10,13 @@ import { NameForm } from '@/components/farm/RatingReport';
 import { fetchCity, fetchOffice } from '@/components/farm/remote';
 import { gradeUrl } from '@/components/GradeLink';
 import { RoomChips } from '@/components/play/RoomChips';
-import { CLIENTS, type ClientId } from '@/game/farm/catalog';
+import { CLIENTS, COOP, TREAT, TREATS, TREAT_KINDS, type ClientId } from '@/game/farm/catalog';
+import type { CoopError } from '@/game/farm/coop';
+import { effectOf } from '@/components/farm/CoopDialog';
+import { useFarmText } from '@/components/farm/farmPanels';
+import type { CoopDesk } from '@/components/farm/useCoop';
 import type { City, CityCompany, CityOffice } from '@/game/farm/city';
-import { awardsOf, homeOf, secondOf, levelOf, starsOf, type FarmState } from '@/game/farm/engine';
+import { awardsOf, canTreat, homeOf, levelOf, secondOf, starsOf, treatsOf, type FarmAction, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
 import {
@@ -46,7 +50,21 @@ type House =
   | { kind: 'company'; lot: Lot; home: number; name: string; company: CityCompany };
 
 /** The city around the office: real companies next door, to look at from the street and from inside. */
-export function CityScreen({ state, account, onClose }: { state: FarmState; account: boolean; onClose: () => void }) {
+export function CityScreen({
+  state,
+  account,
+  now,
+  act,
+  desk,
+  onClose,
+}: {
+  state: FarmState;
+  account: boolean;
+  now: number;
+  act: (action: FarmAction) => void;
+  desk: CoopDesk;
+  onClose: () => void;
+}) {
   const { t } = useLocale();
   const [city, setCity] = useState<City | null>(null);
   const [failed, setFailed] = useState(false);
@@ -164,6 +182,7 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
                 >
                   {t('farm.city.visit')}
                 </button>
+                {me?.name && <Neighbour key={picked.name} company={picked.company} state={state} now={now} act={act} desk={desk} />}
               </>
             )}
             {picked.kind === 'mine' && (
@@ -210,6 +229,63 @@ export function CityScreen({ state, account, onClose }: { state: FarmState; acco
       {/* Over the map, which stays where it was. */}
       {visiting && <Visit name={visiting} onClose={() => setVisiting(null)} />}
     </div>
+  );
+}
+
+/** What the player can do for a company next door: invite it to a contract for two, treat its team. */
+function Neighbour({
+  company: { name, level },
+  state,
+  now,
+  act,
+  desk,
+}: {
+  company: CityCompany;
+  state: FarmState;
+  now: number;
+  act: (action: FarmAction) => void;
+  desk: CoopDesk;
+}) {
+  const { t, fmt } = useFarmText();
+  const say = (key: string, params?: Record<string, string | number>) => t(`farm.coop.${key}`, params);
+  const [answer, setAnswer] = useState<CoopError | 'sent' | null>(null);
+  const today = treatsOf(state, now).sent;
+  const sent = today.find((x) => x.to === name);
+  const together = !!desk.coop && Math.min(level, levelOf(state)) >= COOP.level;
+  return (
+    <>
+      {together &&
+        (answer === 'sent' || desk.coop?.invite?.to === name ? (
+          <p className="fit">{say('waiting', { name })}</p>
+        ) : (
+          <button
+            type="button"
+            className="btn-ghost block"
+            disabled={!!state.joint}
+            onClick={() => void desk.send({ do: 'invite', name }).then((error) => setAnswer(error ?? 'sent'))}
+          >
+            {say('invite')}
+          </button>
+        ))}
+      {answer && answer !== 'sent' && <p className="need">{say(`errors.${answer}`, { level: COOP.level })}</p>}
+      <h3>{say('treat')}</h3>
+      {sent ? (
+        <p className="fit">{say('treatSent', { what: say(`treats.${sent.treat}`) })}</p>
+      ) : today.length >= TREAT.perDay ? (
+        <p className="meta">{say('treatLimit', { n: TREAT.perDay })}</p>
+      ) : (
+        <div className="treats">
+          {TREAT_KINDS.map((k) => (
+            <button key={k} type="button" className="btn-ghost" disabled={!canTreat(state, name, k, now) || !!state.moving} onClick={() => act({ type: 'SEND_TREAT', to: name, treat: k })}>
+              <img className="px" src={pxUrl(`ui/treat_${k}`)} alt="" />
+              <b>{say(`treats.${k}`)}</b>
+              <span className="meta">{effectOf(say, k)}</span>
+              <span className="money">{TREATS[k].cost ? fmt(TREATS[k].cost) : say('free')}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

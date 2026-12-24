@@ -15,6 +15,8 @@ import {
 import { CrewDialog } from '@/components/farm/CrewDialog';
 import { MakerDialog, SellerDialog } from '@/components/farm/PickDialog';
 import { NameForm } from '@/components/farm/RatingReport';
+import { CoopCards, CoopDialog, GiveDialog, JoinDialog, TreatCards, useInviteCode } from '@/components/farm/CoopDialog';
+import { useCoop } from '@/components/farm/useCoop';
 import { FieldDialog } from '@/components/farm/FieldDialog';
 import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
@@ -29,6 +31,7 @@ import { money } from '@/components/play/format';
 import { RoomChips, useFocusRoom } from '@/components/play/RoomChips';
 import { useTopInset } from '@/components/play/useTopInset';
 import {
+  COOP,
   DECOR,
   HOMES,
   HOUR,
@@ -42,6 +45,7 @@ import {
   type GoalMetric,
 } from '@/game/farm/catalog';
 import {
+  canEnjoy,
   canPlaceDecor,
   comfortOf,
   crewFor,
@@ -174,6 +178,12 @@ export function FarmShell({
       stale = true;
     };
   }, [weekDone]);
+  const desk = useCoop(account, state, now, act);
+  const invited = useInviteCode();
+  const [inviting, setInviting] = useState(false);
+  /** The project a friend or the studio may take. */
+  const [giving, setGiving] = useState<string | null>(null);
+  const given = state.projects.find((p) => p.id === giving && p.status === 'ready');
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [earned, setEarned] = useState<Earned | null>(null);
@@ -243,6 +253,13 @@ export function FarmShell({
     }).length,
     office: debtOf(state) || isNotice(note) || outgrown || (works?.ready && !moving) ? 1 : 0,
   };
+  const { coop } = desk;
+  if (coop) {
+    const fresh = (x: { id: string }) => !state.gifts?.includes(x.id);
+    const over = state.joint && coop.joint?.terms.id === state.joint.id && coop.joint.both != null && (state.joint.released || state.joint.lost);
+    badges.projects = (badges.projects ?? 0) + (level >= COOP.level ? coop.incoming.length : 0) + coop.gifts.filter(fresh).length + (over ? 1 : 0);
+    badges.team = (badges.team ?? 0) + (canEnjoy(state, now) ? coop.treats.filter(fresh).length : 0);
+  }
   if (deal) badges.projects = (badges.projects ?? 0) + 1;
   // Nobody can work on the move; only payments still come in.
   if (moving) {
@@ -534,7 +551,9 @@ export function FarmShell({
               <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
             </fieldset>
           )}
-          {tab === 'projects' && <ProjectsPanel {...panel} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
+          {tab === 'projects' && <CoopCards {...panel} desk={desk} account={account} onOpen={() => setInviting(true)} />}
+          {tab === 'team' && <TreatCards {...panel} desk={desk} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onGive={level >= COOP.level && (desk.coop || !account) ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -555,7 +574,7 @@ export function FarmShell({
         </div>
       </aside>
 
-      {city && <CityScreen state={state} account={account} onClose={closeCity} />}
+      {city && <CityScreen state={state} account={account} now={now} act={act} desk={desk} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -590,6 +609,8 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : invited.code && !placing ? (
+        <JoinDialog code={invited.code} state={state} account={account} desk={desk} onForget={invited.forget} onLater={invited.later} />
       ) : field || !state.field ? (
         <FieldDialog
           state={state}
@@ -648,6 +669,29 @@ export function FarmShell({
         <SellerDialog key={client.id} state={state} lead={client} now={now} act={act} onClose={() => setChoice(null)} />
       ) : job && !moving && !placing ? (
         <MakerDialog key={job.id} state={state} project={job} now={now} act={act} onClose={() => setChoice(null)} />
+      ) : given && !moving && !placing ? (
+        <GiveDialog
+          state={state}
+          project={given}
+          now={now}
+          act={act}
+          desk={desk}
+          account={account}
+          onInvite={() => {
+            setGiving(null);
+            setInviting(true);
+          }}
+          onClose={() => setGiving(null)}
+        />
+      ) : inviting && desk.coop ? (
+        <CoopDialog
+          desk={desk}
+          onCity={() => {
+            setInviting(false);
+            setCity(true);
+          }}
+          onClose={() => setInviting(false)}
+        />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (
@@ -676,7 +720,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>
