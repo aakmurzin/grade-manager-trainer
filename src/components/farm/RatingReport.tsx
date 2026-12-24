@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PinRow } from '@/components/farm/Badges';
 import { duration } from '@/components/farm/farmUi';
 import { fetchRating, nameCompany } from '@/components/farm/remote';
 import { money } from '@/components/play/format';
 import { LEAGUES, RATED_PER_DAY } from '@/game/farm/catalog';
-import { ratedToday, type FarmState } from '@/game/farm/engine';
+import { ratedToday, signsOf, type FarmState } from '@/game/farm/engine';
 import type { Rating, RatingRow } from '@/game/farm/rating';
 import { useLocale } from '@/i18n/LocaleProvider';
 
@@ -37,7 +38,9 @@ export function RatingReport({ state, now }: { state: FarmState; now: number }) 
   const row = (r: RatingRow) => (
     <tr key={`${r.place}-${r.name}`} className={`rank-${r.place}${r.me ? ' mine' : ''}`}>
       <td>{r.place}</td>
-      <th scope="row">{r.name}</th>
+      <th scope="row">
+        {r.name} <PinRow pins={r.me ? signsOf(state) : r.pins} />
+      </th>
       <td>{money(r.points, locale)}</td>
     </tr>
   );

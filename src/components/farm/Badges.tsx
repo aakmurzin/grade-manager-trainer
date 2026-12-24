@@ -18,6 +18,18 @@ export function BadgeRow({ got }: { got: readonly Award[] }) {
   );
 }
 
+/** What a company has picked to show next to its name. */
+export function PinRow({ pins, tiny }: { pins?: readonly string[]; tiny?: boolean }) {
+  if (!pins?.length) return null;
+  return (
+    <span className={`pins${tiny ? ' is-tiny' : ''}`} aria-hidden>
+      {pins.map((p) => (
+        <img key={p} className="px" src={pxUrl(`awards/pin_${p}`)} alt="" draggable={false} />
+      ))}
+    </span>
+  );
+}
+
 /** All badges, those still to earn in grey with what is left. */
 export function BadgeList({ got, have }: { got: readonly Award[]; have: Record<(typeof AWARDS)[Award]['of'], number> }) {
   const { t } = useLocale();

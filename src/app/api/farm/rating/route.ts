@@ -5,7 +5,7 @@ import { getDb, hasDatabase } from '@/db/client';
 import { errorCode } from '@/db/errorCode';
 import { farmSaves, farmScores, trainerUsers } from '@/db/schema';
 import { LEAGUES } from '@/game/farm/catalog';
-import { levelOf, weekOf, weekStart } from '@/game/farm/engine';
+import { levelOf, signsOf, weekOf, weekStart, type Merits } from '@/game/farm/engine';
 import { leagueOf, type Rating } from '@/game/farm/rating';
 import { isRude } from '@/game/farm/rude';
 import { companyNameField } from '@/game/farm/validate';
@@ -14,6 +14,9 @@ import { clientIp, rateLimited } from '@/lib/rateLimit';
 import { readJson } from '@/lib/readJson';
 
 const TOP = 10;
+const merits = sql<Merits | null>`case when ${farmSaves.state} is not null then jsonb_strip_nulls(jsonb_build_object(
+  'bigs', ${farmSaves.state}->'bigs', 'regulars', ${farmSaves.state}->'regulars', 'stats', ${farmSaves.state}->'stats',
+  'diplomas', ${farmSaves.state}->'diplomas', 'pins', ${farmSaves.state}->'pins')) end`;
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /**
@@ -63,9 +66,10 @@ export async function GET(req: Request) {
   };
 
   const rows = await db
-    .select({ userId: farmScores.userId, name: trainerUsers.companyName, points: farmScores.points })
+    .select({ userId: farmScores.userId, name: trainerUsers.companyName, points: farmScores.points, merits })
     .from(farmScores)
     .innerJoin(trainerUsers, eq(trainerUsers.id, farmScores.userId))
+    .leftJoin(farmSaves, eq(farmSaves.userId, farmScores.userId))
     .where(listed)
     .orderBy(desc(farmScores.points), asc(farmScores.updatedAt))
     .limit(TOP);
@@ -81,6 +85,7 @@ export async function GET(req: Request) {
       name: r.name!,
       points: r.points,
       me: r.userId === userId,
+      pins: r.merits ? signsOf(r.merits) : [],
     })),
     me: mine
       ? {

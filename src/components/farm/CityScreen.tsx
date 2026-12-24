@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountChoice } from '@/components/AccountChoice';
 import { Stars } from '@/components/farm/FieldDialog';
-import { BadgeRow } from '@/components/farm/Badges';
+import { DiplomaPicture } from '@/components/farm/AwardsDialog';
+import { BadgeRow, PinRow } from '@/components/farm/Badges';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { NameForm } from '@/components/farm/RatingReport';
 import { fetchCity, fetchOffice, findCompanies } from '@/components/farm/remote';
@@ -16,7 +17,7 @@ import { FriendDialog, effectOf } from '@/components/farm/CoopDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
 import type { CoopDesk } from '@/components/farm/useCoop';
 import { CITY_FIND, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
-import { awardsOf, canTreat, homeOf, levelOf, secondOf, starsOf, treatsOf, type FarmAction, type FarmState } from '@/game/farm/engine';
+import { awardsOf, canTreat, homeOf, levelOf, secondOf, signsOf, starsOf, treatsOf, wallOf, type FarmAction, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
 import {
@@ -44,7 +45,7 @@ import { GRADE_MARK, initialOf } from '@/render/pixelFont';
 const CLIENT_HOME: Record<ClientId, number> = { cafe: 0, studio: 1, hosting: 2, university: 3, fund: 3 };
 
 type House =
-  | { kind: 'mine'; lot: Lot; home: number; name: string }
+  | { kind: 'mine'; lot: Lot; home: number; name: string; pins?: string[] }
   | { kind: 'grade'; lot: Lot; home: number; name: string }
   | { kind: 'client'; lot: Lot; home: number; name: string }
   | { kind: 'company'; lot: Lot; home: number; name: string; company: CityCompany };
@@ -106,13 +107,14 @@ export function CityScreen({
   const home = homeOf(state);
   // Neighbours see the name of the account, so that is what the player sees too.
   const myName = me?.name || state.look?.sign || '';
+  const signs = signsOf(state).join(',');
   const houses = useMemo<House[]>(() => {
     const companies = (city?.companies ?? []).slice(0, LOTS.length);
     // Clients take what players leave, so nobody but them moves in before the players are known.
     const clients = city || failed ? CLIENTS.slice(0, LOTS.length - companies.length) : [];
     const lots = settle([...companies.map((c) => c.home), ...clients.map((c) => CLIENT_HOME[c])]);
     return [
-      { kind: 'mine', lot: MINE, home, name: myName },
+      { kind: 'mine', lot: MINE, home, name: myName, pins: signs ? signs.split(',') : [] },
       { kind: 'grade', lot: GRADE, home: 4, name: 'Grade' },
       ...companies.map((company, i) => ({
         kind: 'company' as const,
@@ -128,7 +130,7 @@ export function CityScreen({
         name: t(`farm.clients.${c}`),
       })),
     ];
-  }, [city, failed, home, myName, t]);
+  }, [city, failed, home, myName, signs, t]);
 
   return (
     <div className="city" role="dialog" aria-modal="true" aria-label={t('farm.city.title')}>
@@ -196,6 +198,7 @@ export function CityScreen({
             {picked.kind === 'company' && (
               <>
                 <Facts company={picked.company} />
+                <Wall wall={picked.company.wall} />
                 <BadgeRow got={picked.company.awards ?? []} />
                 <button
                   type="button"
@@ -215,6 +218,7 @@ export function CityScreen({
                 <Facts
                   company={{ level: levelOf(state), field: state.field ?? null, stars: starsOf(state), second: secondOf(state), home, place: null }}
                 />
+                <Wall wall={wallOf(state)} />
                 <BadgeRow got={awardsOf(state)} />
                 {me && !me.name ? (
                   <NameForm
@@ -388,6 +392,21 @@ function Neighbour({
   );
 }
 
+/** Diplomas from the office wall. */
+function Wall({ wall }: { wall?: CityCompany['wall'] }) {
+  const { t } = useLocale();
+  if (!wall?.length) return null;
+  return (
+    <p className="badge-row">
+      {wall.map((d) => (
+        <span key={d.kind} role="img" aria-label={t(`farm.diplomas.kinds.${d.kind}`)} title={t(`farm.diplomas.kinds.${d.kind}`)}>
+          <DiplomaPicture {...d} />
+        </span>
+      ))}
+    </p>
+  );
+}
+
 function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
   const { t } = useLocale();
   const { level, field, stars, second, home, place } = company;
@@ -541,6 +560,7 @@ const CityMap = memo(function CityMap({
               aria-hidden
             >
               {h.kind === 'mine' ? t('farm.city.mine') : h.name}
+              {!whole && (h.kind === 'mine' || h.kind === 'company') && <PinRow tiny pins={h.kind === 'mine' ? h.pins : h.company.pins} />}
               {h.kind === 'company' && !whole && <small>{t('farm.rating.levels', { levels: h.company.level })}</small>}
             </span>
           );

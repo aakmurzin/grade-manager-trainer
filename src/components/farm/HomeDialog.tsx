@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
-import { BILL_LEVEL, HOMES } from '@/game/farm/catalog';
+import { BILL_LEVEL, HOMES, STYLES, STYLE_FOR, STYLE_HOME } from '@/game/farm/catalog';
 import {
   dealOf,
   homeOf,
@@ -125,6 +125,13 @@ export function HomeDialog({
                 </dd>
               </div>
             </dl>
+            <p>
+              {t('farm.look.newStyles', {
+                names: STYLES.filter((s) => STYLE_HOME[s] === home)
+                  .map((s) => t(`farm.look.styles.${s}`) + (STYLE_FOR[s] ? ` (${t('farm.look.earned')})` : ''))
+                  .join(', '),
+              })}
+            </p>
             <p>{t(rents ? 'farm.home.both' : 'farm.home.later')}</p>
             <button
               type="button"

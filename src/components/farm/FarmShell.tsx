@@ -23,6 +23,7 @@ import { BigDialog } from '@/components/farm/BigDialog';
 import { NewsDialog } from '@/components/farm/NewsDialog';
 import { CityScreen } from '@/components/farm/CityScreen';
 import { TreeDialog } from '@/components/farm/TreeDialog';
+import { AwardsDialog, NewDiplomaDialog, useNewDiplomas } from '@/components/farm/AwardsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
@@ -154,6 +155,8 @@ export function FarmShell({
     setSearching(false);
   }, []);
   const [hoodies, setHoodies] = useState(false);
+  const [awards, setAwards] = useState(false);
+  const [diplomas, closeDiplomas] = useNewDiplomas(state);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
   /** An account made with Google has no company name yet, and without it the company is not in the city or the rating. */
   const [nameless, setNameless] = useState(false);
@@ -393,6 +396,7 @@ export function FarmShell({
             onTile={placeAt}
             onDecor={setSelectedId}
             onPerson={tapPerson}
+            onWall={() => setAwards(true)}
           />
         )}
         <div className="scene-top" ref={topRef}>
@@ -570,6 +574,7 @@ export function FarmShell({
               {...panel}
               onHome={() => setHome(true)}
               onLook={() => setDressing(true)}
+              onAwards={() => setAwards(true)}
               onCity={() => setCity(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
@@ -665,6 +670,18 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : diplomas.length && !placing ? (
+        <NewDiplomaDialog
+          state={state}
+          fresh={diplomas}
+          onAll={() => {
+            closeDiplomas();
+            setAwards(true);
+          }}
+          onClose={closeDiplomas}
+        />
+      ) : awards ? (
+        <AwardsDialog state={state} act={act} onClose={() => setAwards(false)} />
       ) : surprise && state.event ? (
         <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
       ) : big && deal && !moving && !placing ? (
@@ -733,7 +750,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'awards', 'streak', 'pnl', 'energy', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

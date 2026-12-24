@@ -5,8 +5,8 @@ import { wearOf } from '@/components/farm/farmUi';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { utcOffset } from '@/components/farm/StreakDialog';
 import { Face } from '@/components/play/Face';
-import { HOMES, OWN_MERCH, STYLES, type MerchColor, type OfficeStyle } from '@/game/farm/catalog';
-import { homeOf, streakOf, type FarmAction, type FarmState } from '@/game/farm/engine';
+import { DIPLOMAS, HOMES, OWN_MERCH, STREAK, STYLES, STYLE_FOR, STYLE_HOME, type MerchColor, type OfficeStyle } from '@/game/farm/catalog';
+import { earnedStyle, hasStyle, homeOf, meritOf, streakOf, type FarmAction, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { pxUrl } from '@/render/pixelArt';
 
@@ -33,6 +33,13 @@ export function LookDialog({
   const [known, setKnown] = useState('');
   const [style, setStyle] = useState<OfficeStyle | null>(look?.style ?? null);
   const [merch, setMerch] = useState<MerchColor | null>(look?.merch ?? null);
+  const needFor = (s: OfficeStyle) => {
+    const need = STYLE_FOR[s];
+    if (!need) return null;
+    if (need === 'week') return t('farm.look.week', { n: STREAK.length });
+    const { diploma, step } = need;
+    return `${t(`farm.diplomas.kinds.${diploma}`)}: ${t('farm.diplomas.next', { have: meritOf(state, diploma), need: DIPLOMAS[diploma][step - 1]! })}`;
+  };
   const sign = typed ?? known;
   const home = homeOf(state);
   const model = state.staff[0]!;
@@ -90,18 +97,26 @@ export function LookDialog({
 
         <h3>{t('farm.look.style')}</h3>
         <div className="looks">
-          {[null, ...STYLES].map((s) => (
+          {[null, ...STYLES].map((s) => {
+            const locked = !!s && !hasStyle(state, s);
+            return (
             <button
               key={s ?? 'own'}
               type="button"
               className={`look${style === s ? ' is-active' : ''}`}
               aria-pressed={style === s}
+              disabled={locked}
               onClick={() => setStyle(s)}
             >
               <img className="px" src={pxUrl(`rooms/${s ?? `t${HOMES[home]!.look}`}_8`)} alt="" />
               {t(`farm.look.styles.${s ?? 'own'}`)}
+              {locked && home < STYLE_HOME[s] && (
+                <small>{t('farm.look.locked', { name: t(`farm.home.names.n${STYLE_HOME[s]}`) })}</small>
+              )}
+              {locked && !earnedStyle(state, s) && <small>{needFor(s)}</small>}
             </button>
-          ))}
+            );
+          })}
         </div>
 
         <h3>{t('farm.look.merch')}</h3>

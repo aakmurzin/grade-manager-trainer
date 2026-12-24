@@ -60,7 +60,7 @@ export const isFairStart = (s: FarmState) =>
 export const COMPANY_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._&'’-]{1,19}$/u;
 export const cleanName = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim();
 
-export type RatingRow = { place: number; name: string; points: number; me: boolean };
+export type RatingRow = { place: number; name: string; points: number; me: boolean; /** Small pictures next to the name. */ pins?: string[] };
 export type Rating = {
   endsAt: number;
   /** The league shown; null for all of them together. */

@@ -46,6 +46,13 @@ import {
   PARTNER,
   SECOND,
   AWARD_KINDS,
+  DIPLOMAS,
+  DIPLOMA_KINDS,
+  PINS,
+  PIN_KINDS,
+  STYLE_FOR,
+  STYLE_HOME,
+  frameOf,
   AWARD_PRICE,
   DEMAND,
   DEMAND_HINT,
@@ -86,6 +93,8 @@ import {
   officeTier,
   xpFor,
   type Award,
+  type Diploma,
+  type Pin,
   type Bill,
   type ClientId,
   type DecorKind,
@@ -373,7 +382,12 @@ export interface FarmState {
   goalsClaimed: number;
   /** Oldest week first. Counted when money moves, so profit always equals the change in `money`. */
   ledger: LedgerWeek[];
-  stats: { won: number; released: number; collected: number; orders: number; trained: number; apps: number };
+  /** `joint`: contracts for two that both finished; `seniors`: people trained to Senior here. Missing in older saves. */
+  stats: { won: number; released: number; collected: number; orders: number; trained: number; apps: number; joint?: number; seniors?: number };
+  /** When each step of a diploma was reached; 0 for what was done before there were diplomas. */
+  diplomas?: Partial<Record<Diploma, number[]>>;
+  /** Badges and diplomas shown next to the name. Missing until the player picks: then the best ones are. */
+  pins?: Pin[];
   /** What happened since the player last looked, and when that was. */
   news: News;
   seenAt: number;
@@ -1133,9 +1147,12 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
   }
   if (task.kind === 'training') {
     settleEnergy(s);
+    settleDiplomas(s);
     p.tier = TRAINING[p.tier]?.to ?? p.tier;
     p.tasks = 0;
     s.stats.trained += 1;
+    if (p.tier === 'senior') s.stats.seniors! += 1;
+    settleDiplomas(s);
     s.news.trained += 1;
     note(s, 'trained', { name: p.name });
     settleMasters(s);
@@ -1613,6 +1630,51 @@ export function bigsOf(s: Pick<FarmState, 'bigs' | 'regulars'>): Bigs {
 const reached = (b: Bigs, { of, need }: (typeof AWARDS)[Award]) => (of === 'fields' ? b.fields.length : b[of]) >= need;
 export const awardsOf = (s: Pick<FarmState, 'bigs' | 'regulars'>): Award[] => AWARD_KINDS.filter((k) => reached(bigsOf(s), AWARDS[k]));
 
+/** The achievement a style is given for, if it needs one. */
+export function earnedStyle(s: FarmState, style: OfficeStyle) {
+  const need = STYLE_FOR[style];
+  // The Grade hoodies are given for seven days in a row and stay forever.
+  return !need || (need === 'week' ? !!s.wardrobe?.includes('grade') : stepOf(s, need.diploma) >= need.step);
+}
+/** Whoever picked a style before these rules may keep it. */
+export const hasStyle = (s: FarmState, style: OfficeStyle) =>
+  s.look?.style === style || (homeOf(s) >= STYLE_HOME[style] && earnedStyle(s, style));
+
+/** The part of a save that tells what is on the wall. */
+export type Merits = Pick<FarmState, 'bigs' | 'regulars' | 'stats' | 'diplomas' | 'pins'> & { staff?: FarmState['staff'] };
+/** Nobody counted them before. Whoever trained people and has Seniors has most likely grown them. */
+const grownOf = (s: Merits) => s.stats.seniors ?? Math.min(Math.floor(s.stats.trained / 2), s.staff?.filter((p) => p.tier === 'senior').length ?? 0);
+export const meritOf = (s: Merits, kind: Diploma): number =>
+  kind === 'big' ? bigsOf(s).done : kind === 'seniors' ? grownOf(s) : (s.stats[kind] ?? 0);
+/** Steps of the diploma the company has; once earned it stays. */
+export const stepOf = (s: Merits, kind: Diploma): number =>
+  Math.max(s.diplomas?.[kind]?.length ?? 0, DIPLOMAS[kind].filter((n) => meritOf(s, kind) >= n).length);
+/** What hangs on the wall. */
+export const wallOf = (s: Merits) => DIPLOMA_KINDS.map((kind) => ({ kind, step: stepOf(s, kind) })).filter((d) => d.step > 0);
+/** Everything the company may show next to its name, the best first. */
+export function meritsOf(s: Merits): Pin[] {
+  const badges: Pin[] = awardsOf(s);
+  const rank = (p: Pin) => (p in DIPLOMAS ? frameOf(p as Diploma, stepOf(s, p as Diploma)) : 2.5);
+  return PIN_KINDS.filter((p) => (p in DIPLOMAS ? stepOf(s, p as Diploma) > 0 : badges.includes(p))).sort((a, b) => rank(b) - rank(a));
+}
+export const pinsOf = (s: Merits): Pin[] => {
+  const have = meritsOf(s);
+  return (s.pins ? s.pins.filter((p) => have.includes(p)) : have).slice(0, PINS);
+};
+/** The same as names of small pictures: a diploma's frame depends on its step. */
+export const signOf = (s: Merits, pin: Pin) => (pin in DIPLOMAS ? `${pin}_${frameOf(pin as Diploma, stepOf(s, pin as Diploma))}` : pin);
+export const signsOf = (s: Merits) => pinsOf(s).map((p) => signOf(s, p));
+function settleDiplomas(s: FarmState) {
+  const when = s.diplomas ? s.now : 0;
+  s.stats.seniors ??= grownOf(s);
+  s.diplomas ??= {};
+  for (const kind of DIPLOMA_KINDS) {
+    const had = s.diplomas[kind] ?? [];
+    const step = stepOf(s, kind);
+    if (step > had.length) s.diplomas[kind] = [...had, ...Array<number>(step - had.length).fill(when)];
+  }
+}
+
 /** All projects of the stage are released. */
 function endStage(s: FarmState, b: BigDeal) {
   b.stage += 1;
@@ -1801,6 +1863,7 @@ export type FarmAction =
   | { type: 'SET_PERK'; perk: Perk; value: number }
   | { type: 'ANSWER'; id: string; choice: number }
   | { type: 'ANSWER_BIG'; id: string; choice: number }
+  | { type: 'SET_PINS'; pins: Pin[] }
   | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
   /** `offset`: minutes between UTC and the player's clock. */
   | { type: 'CLAIM_DAY'; offset: number }
@@ -1839,7 +1902,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -1897,6 +1960,7 @@ function apply(s: FarmState, a: FarmAction): void {
       if (joint?.id !== a.id || (!joint.released && !joint.lost)) return;
       delete s.joint;
       if (!a.both || !joint.released) return;
+      s.stats.joint = (s.stats.joint ?? 0) + 1;
       const bonus = jointBonus(joint);
       earn(s, 'bonus', bonus);
       note(s, 'jointBonus', { amount: bonus });
@@ -2172,9 +2236,12 @@ function apply(s: FarmState, a: FarmAction): void {
       b[a.perk] = a.value;
       return;
     }
+    case 'SET_PINS':
+      s.pins = meritsOf(s).filter((p) => a.pins.includes(p)).slice(0, PINS);
+      return;
     case 'SET_LOOK':
       s.look = {
-        ...(a.style && { style: a.style }),
+        ...(a.style && hasStyle(s, a.style) && { style: a.style }),
         ...(a.merch && s.wardrobe?.includes(a.merch) && { merch: a.merch }),
         ...(a.sign && { sign: a.sign }),
       };
@@ -2222,7 +2289,9 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   settleKitchen(s);
   s.billing!.activeAt = s.now;
   settleMasters(s);
+  settleDiplomas(s);
   apply(s, action);
+  settleDiplomas(s);
   settleMasters(s);
   settleMeetings(s);
   if (debtOf(s)) {

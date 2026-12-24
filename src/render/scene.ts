@@ -1,5 +1,5 @@
 import type { FarmRole } from '@/game/farm/catalog';
-import type { DecorKind } from '@/game/farm/catalog';
+import type { DecorKind, Diploma } from '@/game/farm/catalog';
 
 /** What the office picture needs to know. The trainer and the farm each translate their state into it. */
 export interface OfficeScene {
@@ -9,6 +9,8 @@ export interface OfficeScene {
     desks: (string | null)[];
     /** `sprites`: one per tile, for furniture made of sections. */
     decor: { id: string; kind: DecorKind; gx: number; gy: number; sprites?: string[] }[];
+    /** Diplomas under the company sign, from left to right. */
+    wall?: { kind: Diploma; step: number }[];
   }[];
   people: ScenePerson[];
 }
