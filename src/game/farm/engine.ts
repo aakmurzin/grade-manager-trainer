@@ -1500,10 +1500,11 @@ function apply(s: FarmState, a: FarmAction): void {
       if (s.field) s.repicked = true;
       s.field = a.field;
       s.fame = 0;
-      // Nothing has happened yet: the founders and the first clients are from this field too.
+      // Nothing has happened yet: the founders, the first clients and the first people to hire are from this field too.
       if (!s.stats.won && !s.staff.some((p) => p.task)) {
         for (const p of s.staff) p.domain = a.field;
         for (const l of s.leads) l.domain = a.field;
+        for (const c of s.candidates) c.domain = a.field;
       }
       return;
     }
