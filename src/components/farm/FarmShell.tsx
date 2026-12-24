@@ -18,7 +18,7 @@ import { NameForm } from '@/components/farm/RatingReport';
 import { CoopCards, CoopDialog, FriendDialog, GiveDialog, JoinDialog, TreatCards, useInviteCode } from '@/components/farm/CoopDialog';
 import { useCoop } from '@/components/farm/useCoop';
 import { FieldDialog } from '@/components/farm/FieldDialog';
-import { HomeDialog, HomePicture } from '@/components/farm/HomeDialog';
+import { HomeDialog, HomePicture, HousewarmingDialog } from '@/components/farm/HomeDialog';
 import { BigDialog } from '@/components/farm/BigDialog';
 import { NewsDialog } from '@/components/farm/NewsDialog';
 import { CityScreen } from '@/components/farm/CityScreen';
@@ -55,6 +55,7 @@ import {
   debtOf,
   decorRefund,
   deskCount,
+  deskOffer,
   heldBy,
   homeOf,
   homeOffer,
@@ -186,7 +187,7 @@ export function FarmShell({
       stale = true;
     };
   }, [weekDone]);
-  const desk = useCoop(account, state, now, act);
+  const mates = useCoop(account, state, now, act);
   const invited = useInviteCode();
   const [inviting, setInviting] = useState(false);
   const [befriending, setBefriending] = useState(false);
@@ -195,6 +196,8 @@ export function FarmShell({
   const given = state.projects.find((p) => p.id === giving && p.status === 'ready');
   const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The free place for a desk was tapped. */
+  const [spot, setSpot] = useState(false);
   const [earned, setEarned] = useState<Earned | null>(null);
   const { topRef, topInset } = useTopInset();
   const [focusRoom, setFocusRoom] = useFocusRoom(state.rooms.length);
@@ -244,6 +247,9 @@ export function FarmShell({
     !works && !!bigger && !bigger.needLevel && state.money >= bigger.cost && deskCount(state) >= HOMES[homeOf(state)]!.desks * HOMES[homeOf(state)]!.rooms;
   const goal = currentGoal(state);
   const selected = state.decor.find((d) => d.id === selectedId);
+  // New desks go to the first room with space, so that is where the floor is marked.
+  const roomy = state.rooms.find((r) => r.desks < HOMES[homeOf(state)]!.desks);
+  const desk = deskOffer(state);
   const badges: Partial<Record<Tab, number>> = {
     leads: state.leads.filter((l) => !dealOf(state, l.id) && salesFor(state, l, now).length).length,
     projects:
@@ -262,7 +268,7 @@ export function FarmShell({
     }).length,
     office: debtOf(state) || isNotice(note) || outgrown || (works?.ready && !moving) ? 1 : 0,
   };
-  const { coop } = desk;
+  const { coop } = mates;
   if (coop) {
     const fresh = (x: { id: string }) => !state.gifts?.includes(x.id);
     const over = state.joint && coop.joint?.terms.id === state.joint.id && coop.joint.both != null && (state.joint.released || state.joint.lost);
@@ -306,6 +312,7 @@ export function FarmShell({
   const floor = xpFor(level);
   const next = xpFor(level + 1);
   const panel = { state, now, act };
+  const buying = spot && !!roomy && !moving && !placing && !selected;
 
   return (
     <div className="game farm">
@@ -394,7 +401,12 @@ export function FarmShell({
             topInset={topInset}
             earned={earned}
             onTile={placeAt}
-            onDecor={setSelectedId}
+            spots={roomy ? { roomId: roomy.id, from: roomy.desks, to: HOMES[homeOf(state)]!.desks } : null}
+            onSpot={() => setSpot(true)}
+            onDecor={(id) => {
+              setSelectedId(id);
+              setSpot(false);
+            }}
             onPerson={tapPerson}
             onWall={() => setAwards(true)}
           />
@@ -484,7 +496,7 @@ export function FarmShell({
           )}
           <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
         </div>
-        {!placing && !selected && (
+        {!placing && !selected && !buying && (
           <button type="button" className="chip city-open" onClick={() => setCity(true)}>
             <img className="px" src={pxUrl('city/icon')} alt="" />
             {t('farm.city.title')}
@@ -496,6 +508,21 @@ export function FarmShell({
               <span>{t('build.place', { name: decorName(placing.kind) })}</span>
               <button type="button" className="btn" onClick={() => setPlacing(null)}>
                 {t('build.done')}
+              </button>
+            </div>
+          ) : buying ? (
+            <div className="popup">
+              <span>{t('farm.home.spot')}</span>
+              <button
+                type="button"
+                className="btn"
+                disabled={!!desk.needLevel || state.money < desk.cost}
+                onClick={() => {
+                  act({ type: 'BUY_DESK' });
+                  setSpot(false);
+                }}
+              >
+                {desk.needLevel ? t('farm.needLevel', { level: desk.needLevel }) : `${t('build.desk')} · ${fmt(desk.cost)}`}
               </button>
             </div>
           ) : (
@@ -561,9 +588,9 @@ export function FarmShell({
               <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
             </fieldset>
           )}
-          {tab === 'projects' && <CoopCards {...panel} desk={desk} account={account} onOpen={() => (level >= COOP.level ? setInviting(true) : setBefriending(true))} />}
-          {tab === 'team' && <TreatCards {...panel} desk={desk} />}
-          {tab === 'projects' && <ProjectsPanel {...panel} onGive={desk.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
+          {tab === 'projects' && <CoopCards {...panel} desk={mates} account={account} onOpen={() => (level >= COOP.level ? setInviting(true) : setBefriending(true))} />}
+          {tab === 'team' && <TreatCards {...panel} desk={mates} />}
+          {tab === 'projects' && <ProjectsPanel {...panel} onGive={mates.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
             <fieldset className="hold" disabled={!!moving}>
               {tab === 'orders' ? <OrdersPanel {...panel} /> : <FarmTeamPanel {...panel} />}
@@ -585,7 +612,7 @@ export function FarmShell({
         </div>
       </aside>
 
-      {city && <CityScreen state={state} account={account} now={now} act={act} desk={desk} search={searching} onClose={closeCity} />}
+      {city && <CityScreen state={state} account={account} now={now} act={act} desk={mates} search={searching} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -620,8 +647,10 @@ export function FarmShell({
             </button>
           </div>
         </div>
+      ) : state.newHome && homeOf(state) > 0 && !placing ? (
+        <HousewarmingDialog state={state} onClose={() => act({ type: 'SEEN_HOME' })} />
       ) : invited.code && !placing ? (
-        <JoinDialog code={invited.code} state={state} account={account} desk={desk} onForget={invited.forget} onLater={invited.later} />
+        <JoinDialog code={invited.code} state={state} account={account} desk={mates} onForget={invited.forget} onLater={invited.later} />
       ) : field || !state.field ? (
         <FieldDialog
           state={state}
@@ -698,7 +727,7 @@ export function FarmShell({
           project={given}
           now={now}
           act={act}
-          desk={desk}
+          desk={mates}
           account={account}
           onInvite={() => {
             setGiving(null);
@@ -706,9 +735,9 @@ export function FarmShell({
           }}
           onClose={() => setGiving(null)}
         />
-      ) : inviting && desk.coop ? (
+      ) : inviting && mates.coop ? (
         <CoopDialog
-          desk={desk}
+          desk={mates}
           onCity={() => {
             setInviting(false);
             setSearching(true);
@@ -721,7 +750,7 @@ export function FarmShell({
           onClose={() => setInviting(false)}
         />
       ) : befriending ? (
-        <FriendDialog desk={desk} account={account} onClose={() => setBefriending(false)} />
+        <FriendDialog desk={mates} account={account} onClose={() => setBefriending(false)} />
       ) : home ? (
         <HomeDialog state={state} act={act} onClose={() => setHome(false)} />
       ) : dressing ? (

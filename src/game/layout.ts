@@ -8,6 +8,10 @@ export function roomGridSize(deskCount: number): number {
   return 8 + Math.min(4, Math.floor(deskCount / 3));
 }
 
+/** The farm: a garage grows with its desks, every later building has full-size rooms from the first day. */
+export const FULL_ROOM = 12;
+export const officeGrid = (home: number, desks: number) => (home > 0 ? FULL_ROOM : Math.min(10, roomGridSize(desks)));
+
 /**
  * Left tile of a desk. Desks are benches of three, two tiles wide each; the chair stands on the
  * tile row behind. Column 0, everything right of the bench and the aisles stay free for decor.

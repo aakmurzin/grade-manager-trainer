@@ -41,7 +41,10 @@ function floorPix(tier, a, b, T) {
   if (x === 1 || y === 1) c = lite(c, .35);
   return c;
 }
-export function room(grid, tier, theme) {
+/** Marks the glass until the outlines are drawn; then it becomes a hole. */
+const GLASS = '#ff00fe';
+/** `cut`: windows are holes, and a picture from views.mjs shows through. Not in space, where there are stars. */
+export function room(grid, tier, theme, cut = false) {
   const L = grid * U, W = 4 * L + 2 * PAD + 16, H = WALL + 2 * L + SLAB + 2 * PAD + 4, T = theme ?? THEME[tier];
   const s = new Scene(W, H, W / 2, WALL + PAD + 4);
   s.group(); s.box(0, 0, -SLAB, L, L, 0, T.slab, (f, a, b) => (f === 't' ? floorPix(tier, a, b, T) : b > SLAB - 3 ? lite(hex(T.slab), f === 'l' ? .12 : 0) : a % 24 === 0 ? dark(hex(T.slab), f === 'l' ? .3 : .5) : undefined));
@@ -51,7 +54,7 @@ export function room(grid, tier, theme) {
     if (z < 20) return u % 8 === 0 ? dark(p, .16) : u % 8 === 1 ? lite(p, .16) : p;
     if (z < 22) return side ? dark(hex(T.rail), .12) : hex(T.rail);
     return z > WALL - 4 ? lite(c, .4) : u % 6 === 0 ? dark(c, .05) : c; };
-  const sky = (x, z, w, h, id) => { if (x === w >> 1 || (tier < 3 && z === Math.floor(h * .62))) return hex(T.trim); if (T.stars) { const q = (x - w * .7) ** 2 + (z - h * .35) ** 2; return id === 0 && q < 26 ? (z % 3 ? '#ff9f6b' : '#ffc78f') : hash(x + id * 57, z) > .95 ? '#ffffff' : '#171c44'; } const k = x + id * 31, tall = tier === 3 ? h * .55 : 22, b = 6 + T.city + Math.floor(hash(Math.floor(k / 5), 3) * tall); if (z < b) return hash(k >> 1, z >> 1) > .74 ? '#ffe9a0' : k % 5 === 0 ? '#5d86b8' : hash(Math.floor(k / 5), 9) > .5 ? '#6f9bcb' : '#7ea9d6'; if ((x + z) % 19 < 3) return '#d9f4ff'; return z > h * .75 ? '#8fd3f4' : '#aee3f8'; };
+  const sky = (x, z, w, h, id) => { if (x === w >> 1 || (tier < 3 && z === Math.floor(h * .62))) return hex(T.trim); if (T.stars) { const q = (x - w * .7) ** 2 + (z - h * .35) ** 2; return id === 0 && q < 26 ? (z % 3 ? '#ff9f6b' : '#ffc78f') : hash(x + id * 57, z) > .95 ? '#ffffff' : '#171c44'; } if (cut) return GLASS; const k = x + id * 31, tall = tier === 3 ? h * .55 : 22, b = 6 + T.city + Math.floor(hash(Math.floor(k / 5), 3) * tall); if (z < b) return hash(k >> 1, z >> 1) > .74 ? '#ffe9a0' : k % 5 === 0 ? '#5d86b8' : hash(Math.floor(k / 5), 9) > .5 ? '#6f9bcb' : '#7ea9d6'; if ((x + z) % 19 < 3) return '#d9f4ff'; return z > h * .75 ? '#8fd3f4' : '#aee3f8'; };
   const [wz, wh] = T.win, ww = tier === 3 ? 30 : 26, start = tier === 3 ? 4 : 30, free = L - start - 4, cnt = Math.floor((free + 6) / (ww + 6)), gap = (free - cnt * ww) / Math.max(1, cnt);
   const window_ = (u, z) => { for (let i = 0; i < cnt; i++) { const x = u - Math.round(start + gap / 2 + i * (ww + gap)), y = z - wz; if (x >= 0 && x < ww && y >= 0 && y < wh) return x < 2 || x >= ww - 2 || y < 2 || y >= wh - 2 ? (x < 1 || y >= wh - 1 ? hex(T.trim) : dark(hex(T.trim), .14)) : sky(x - 2, y - 2, ww - 4, wh - 4, i); if (x >= -1 && x <= ww && y >= -3 && y < 0) return y === -1 ? hex(T.trim) : dark(hex(T.trim), .3); } };
   s.group(); s.box(-4, -4, -SLAB, L, 0, WALL, T.wall, (f, u, v) => { // north
@@ -66,5 +69,5 @@ export function room(grid, tier, theme) {
       if (gradeMark((x - 3 + .5) / 12, (y - 3 + .5) / 22)) return '#0351ff'; const i = Math.floor((x - 18) / 10), c = Math.floor(((x - 18) % 10) / 2), r = FONT['GRADE'[i]]?.[Math.floor((y - 4) / 4)]; return x >= 18 && y >= 4 && r?.[c] === '#' ? '#5d5f66' : '#ffffff'; } }
     for (const [x0, bg, fg] of posters) { const x = u - x0, y = z - 32; if (x >= 0 && x < 10 && y >= 0 && y < 24) { if (x < 1 || x > 8 || y < 1 || y > 22) return '#fff6df'; if ((x - 4.5) ** 2 + ((y - 13) / 2) ** 2 < 8) return fg; return y > 3 && y < 6 && x > 1 && x < 8 ? fg : bg; } }
     return base(u, z, 1); });
-  s.finish(); return s.crop();
+  s.finish(); const glass = String(hex(GLASS)); s.c = s.c.map((c) => (c && String(c) === glass ? null : c)); return s.crop();
 }

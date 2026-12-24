@@ -54,11 +54,13 @@ const companyOf = (
 
 /** The office as a guest sees it. Ids and names are replaced: an imported save may hold any text there. */
 function guestScene(s: FarmState, now: number): OfficeScene {
-  const { rooms, people } = farmScene(s, now);
+  const { home, rooms, people } = farmScene(s, now);
   const seat = new Map(people.map((p, i) => [p.id, `p${i}`]));
   return {
+    home,
     rooms: rooms.map((r, i) => ({
       id: `room-${i + 1}`,
+      grid: r.grid,
       wall: r.wall,
       desks: r.desks.map((id) => seat.get(id ?? '') ?? null),
       decor: r.decor

@@ -1,6 +1,6 @@
 import type { DomainId, SkillTier } from '@/game/decisionLog/types';
 import { rngFloat, rngInt, rngPick, initRngState } from '@/game/engine/rng';
-import { isDeskTile, roomGridSize } from '@/game/layout';
+import { isDeskTile, officeGrid } from '@/game/layout';
 import {
   BILLS,
   BILL_LEVEL,
@@ -355,6 +355,8 @@ export interface FarmState {
   works?: { home: number; from: number; readyAt: number; ready?: boolean };
   /** On the move: all work is on hold and its times are already put off to after `to`. */
   moving?: { from: number; to: number };
+  /** Just moved in: the housewarming window has not been seen yet. */
+  newHome?: true;
   /** How the company looks. Whatever is missing keeps the usual look. */
   look?: { style?: OfficeStyle; merch?: MerchColor; sign?: string };
   /** Merch the company owns and may put on. */
@@ -810,7 +812,7 @@ export function canPlaceDecor(s: FarmState, kind: DecorKind, roomId: string, gx:
   const room = s.rooms.find((r) => r.id === roomId);
   if (!room) return false;
   const { w, h } = DECOR[kind];
-  const grid = roomGridSize(room.desks);
+  const grid = officeGrid(homeOf(s), room.desks);
   if (gx < 0 || gy < 0 || gx + w > grid || gy + h > grid) return false;
   for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) if (isDeskTile(x, y)) return false;
   return !s.decor.some((d) => {
@@ -1236,7 +1238,7 @@ function placeKitchen(s: FarmState) {
 function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]) {
   if (old && canPlaceDecor(s, kind, old.roomId, old.gx, old.gy, old.id)) return { roomId: old.roomId, gx: old.gx, gy: old.gy };
   for (const { id: roomId, desks } of s.rooms) {
-    const grid = roomGridSize(desks);
+    const grid = officeGrid(homeOf(s), desks);
     for (let gy = 0; gy < grid; gy++) {
       for (let gx = grid - DECOR[kind].w; gx >= 0; gx--) {
         if (canPlaceDecor(s, kind, roomId, gx, gy, old?.id)) return { roomId, gx, gy };
@@ -1248,9 +1250,9 @@ function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]
 
 /** By the wall with the sign, from the near end: the window wall is for the kitchen. */
 function placeTree(s: FarmState) {
-  let at = { roomId: s.rooms[0]!.id, gx: 0, gy: roomGridSize(s.rooms[0]!.desks) - 1 };
+  let at = { roomId: s.rooms[0]!.id, gx: 0, gy: officeGrid(homeOf(s), s.rooms[0]!.desks) - 1 };
   search: for (const { id: roomId, desks } of s.rooms) {
-    const grid = roomGridSize(desks);
+    const grid = officeGrid(homeOf(s), desks);
     for (let gx = 0; gx < grid; gx++) {
       for (let gy = grid - 1; gy >= 0; gy--) {
         if (!canPlaceDecor(s, 'xmas', roomId, gx, gy)) continue;
@@ -1806,7 +1808,7 @@ function moveIn(s: FarmState) {
   delete s.moving;
   if (s.home > 1 && s.rooms.length < HOMES[s.home]!.rooms) addRoom(s);
   placeKitchen(s);
-  note(s, 'moved');
+  s.newHome = true;
 }
 
 const addRoom = (s: FarmState) => void s.rooms.push({ id: `room-${s.rooms.length + 1}`, desks: ROOM.desks });
@@ -1868,7 +1870,8 @@ export type FarmAction =
   /** `offset`: minutes between UTC and the player's clock. */
   | { type: 'CLAIM_DAY'; offset: number }
   | { type: 'TAKE_TREE' }
-  | { type: 'SEEN_NEWS' };
+  | { type: 'SEEN_NEWS' }
+  | { type: 'SEEN_HOME' };
 
 /** Comfort, HR and the kitchen change the refill rates, so bank what everyone regained at the old ones first. */
 function settleEnergy(s: FarmState) {
@@ -2268,6 +2271,9 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     case 'TAKE_TREE':
       if (treeWaits(s, now)) placeTree(s);
+      return;
+    case 'SEEN_HOME':
+      delete s.newHome;
       return;
     case 'SEEN_NEWS':
       s.news = { ...NO_NEWS };

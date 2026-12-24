@@ -23,6 +23,9 @@ export type Placing = {
   allowed: (roomId: string, gx: number, gy: number) => boolean;
 };
 
+/** Where desks can still go: marked on the floor from desk `from` up to `to`. */
+export type Spots = { roomId: string; from: number; to: number };
+
 type View = {
   scene: OfficeScene;
   /** Room index to show, or null for the whole company. */
@@ -33,6 +36,7 @@ type View = {
   /** Team merch; without it people dress by role. */
   wear?: Wear;
   placing: Placing | null;
+  spots: Spots | null;
   /** Pixels at the top covered by overlays (goal card, room switcher). */
   topInset: number;
 };
@@ -43,12 +47,13 @@ function sceneKey(v: View, w: number, h: number): string {
       // The kitchen stays in place but looks different with every purchase.
       const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}:${d.sprites ?? d.kind}`).join(',');
       const wall = r.wall?.map((d) => d.kind + d.step).join(',') ?? '';
-      return `${r.id}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}:${wall}`;
+      return `${r.id}:${r.grid}:${r.desks.map((d) => d ?? '-').join(',')}:${decor}:${wall}`;
     })
     .join('|');
   // Allowed tiles depend on the layout above and on which item is in hand.
   const placing = v.placing ? (v.placing.movingId ?? 'new') : '';
-  return [rooms, placing, v.focusRoom, v.style ?? v.tier, v.topInset, w, h].join('#');
+  const spots = v.spots ? `${v.spots.roomId}:${v.spots.from}-${v.spots.to}` : '';
+  return [rooms, placing, spots, v.scene.home, v.focusRoom, v.style ?? v.tier, v.topInset, w, h].join('#');
 }
 
 export function OfficeCanvas({
@@ -58,12 +63,14 @@ export function OfficeCanvas({
   style,
   wear,
   placing = null,
+  spots = null,
   topInset = 0,
   earned,
   onTile,
   onDecor,
   onPerson,
   onWall,
+  onSpot,
 }: {
   scene: OfficeScene;
   focusRoom: number | null;
@@ -71,6 +78,7 @@ export function OfficeCanvas({
   style?: OfficeStyle;
   wear?: Wear;
   placing?: Placing | null;
+  spots?: Spots | null;
   topInset?: number;
   /** Changes when money comes in; floats up from whoever earned it. */
   earned?: Earned | null;
@@ -81,12 +89,14 @@ export function OfficeCanvas({
   onPerson?: (id: string) => void;
   /** Tapped a diploma. */
   onWall?: () => void;
+  /** Tapped a free place for a desk. */
+  onSpot?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const floatsRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<Container | null>(null);
-  const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, topInset });
-  viewRef.current = { scene, focusRoom, tier, style, wear, placing, topInset };
+  const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, spots, topInset });
+  viewRef.current = { scene, focusRoom, tier, style, wear, placing, spots, topInset };
 
   useEffect(() => {
     let destroyed = false;
@@ -202,6 +212,14 @@ export function OfficeCanvas({
       return;
     }
     onDecor?.(hit?.id ?? null);
+    if (hit || !spots || !onSpot) return;
+    const at = built.rooms.find((r) => r.id === spots.roomId);
+    const { gx, gy } = screenToIso(x, y);
+    for (let i = spots.from; at && i < spots.to; i++) {
+      const slot = deskSlot(i);
+      const cx = Math.round(gx - at.ox) - slot.gx;
+      if ((cx === 0 || cx === 1) && Math.round(gy) === slot.gy) onSpot();
+    }
   };
 
   return (
@@ -314,11 +332,14 @@ function build(
 
   visible.forEach(({ room, index }, i) => {
     const ox = i * ROOM_GAP_X;
-    const grid = roomGridSize(room.desks.length);
+    const grid = room.grid ?? roomGridSize(room.desks.length);
+    const { home } = v.scene;
     const info = { id: room.id, ox, grid };
     scene.rooms.push(info);
 
-    const { box } = prop(shells, `rooms/${v.style ?? `t${v.tier}`}_${grid}`, ox, 0, 0);
+    // On the farm the windows are holes, and the building decides what is behind them.
+    if (home != null) prop(shells, `rooms/view${home}_${grid}`, ox, 0, 0);
+    const { box } = prop(shells, `rooms/${home == null ? `t${v.tier}` : (v.style ?? `own${v.tier}`)}_${grid}`, ox, 0, 0);
     bounds.x0 = Math.min(bounds.x0, box.x);
     bounds.y0 = Math.min(bounds.y0, box.y);
     bounds.x1 = Math.max(bounds.x1, box.x + box.w);
@@ -327,6 +348,12 @@ function build(
       const key = `awards/wall_${kind}_${frameOf(kind, step)}`;
       scene.wall.push(prop(shells, key, ox, (WALL_FROM - n * WALL_STEP) / 12, 0).box);
     });
+    if (v.spots?.roomId === room.id && !v.placing) {
+      for (let n = v.spots.from; n < v.spots.to; n++) {
+        const { gx, gy } = deskSlot(n);
+        prop(shells, `ui/${n === v.spots.from ? 'spot_next' : 'spot'}`, ox + gx, gy, 0);
+      }
+    }
     highlights.addChild(buildHighlights(v, info));
 
     const blocked = new Set<string>();

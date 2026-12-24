@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
-import { BILL_LEVEL, HOMES, STYLES, STYLE_FOR, STYLE_HOME } from '@/game/farm/catalog';
+import type { T } from '@/components/play/format';
+import { BILL_LEVEL, HOMES, KITCHEN, KITCHEN_ITEMS, STYLES, STYLE_FOR, STYLE_HOME } from '@/game/farm/catalog';
 import {
   dealOf,
   homeOf,
@@ -12,6 +13,7 @@ import {
   type FarmAction,
   type FarmState,
 } from '@/game/farm/engine';
+import { FULL_ROOM, officeGrid } from '@/game/layout';
 import { SIGN_WIDTH, drawHome, pxUrl, spriteBox } from '@/render/pixelArt';
 import { fitText } from '@/render/pixelFont';
 
@@ -38,6 +40,75 @@ export function HomePicture({ name, sign = '' }: { name: string; sign?: string }
   }, [name, text]);
   if (text) return <canvas ref={ref} key={name} className="px home-picture" width={w} height={h} aria-hidden />;
   return <img className="px home-picture" src={pxUrl(`homes/${name}`)} width={w} height={h} alt="" />;
+}
+
+/** Styles that open with a building. */
+const stylesLine = (t: T, home: number) =>
+  t('farm.look.newStyles', {
+    names: STYLES.filter((s) => STYLE_HOME[s] === home)
+      .map((s) => t(`farm.look.styles.${s}`) + (STYLE_FOR[s] ? ` (${t('farm.look.earned')})` : ''))
+      .join(', '),
+  });
+
+/** Only the garage has a smaller room. */
+function RoomSize({ t }: { t: T }) {
+  const garage = officeGrid(0, HOMES[0]!.desks);
+  return (
+    <div>
+      <dt>{t('farm.home.size')}</dt>
+      <dd>
+        {garage}×{garage} → {FULL_ROOM}×{FULL_ROOM}
+      </dd>
+    </div>
+  );
+}
+
+/** Shown once after a move: the old building, the new one and what has changed. */
+export function HousewarmingDialog({ state, onClose }: { state: FarmState; onClose: () => void }) {
+  const { t } = useFarmText();
+  const home = homeOf(state);
+  const now = HOMES[home]!;
+  const before = HOMES[home - 1]!;
+  const food = KITCHEN_ITEMS.filter((k) => KITCHEN[k].home === home);
+  const title = t('farm.home.welcome');
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="dialog small home-dialog">
+        <h2>{title}</h2>
+        <div className="home-change">
+          <HomePicture name={`home${home - 1}`} sign={state.look?.sign} />
+          <span aria-hidden>→</span>
+          <HomePicture name={`home${home}`} sign={state.look?.sign} />
+        </div>
+        <h3>{t(`farm.home.names.n${home}`)}</h3>
+        <dl className="home-facts">
+          <div>
+            <dt>{t('farm.home.desks')}</dt>
+            <dd>
+              {before.rooms * before.desks} → {now.rooms * now.desks}
+            </dd>
+          </div>
+          {home === 1 && <RoomSize t={t} />}
+          {now.rooms > before.rooms && (
+            <div>
+              <dt>{t('farm.home.rooms')}</dt>
+              <dd>
+                {before.rooms} → {now.rooms}
+              </dd>
+            </div>
+          )}
+        </dl>
+        <ul className="plain">
+          <li>{stylesLine(t, home)}</li>
+          {food.length > 0 && <li>{t('farm.home.kitchen', { names: food.map((k) => t(`farm.kitchen.${k}`)).join(', ') })}</li>}
+          <li>{t('farm.home.spots')}</li>
+        </ul>
+        <button type="button" className="btn block" onClick={onClose}>
+          {t('farm.home.enter')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** The next building: what it gives and costs, or, once it is ready, how to move there. */
@@ -110,6 +181,7 @@ export function HomeDialog({
                   {now.rooms * now.desks} → {offer.rooms * offer.desks}
                 </dd>
               </div>
+              {home === 1 && <RoomSize t={t} />}
               <div>
                 <dt>{t('farm.home.works')}</dt>
                 <dd>{length(offer.works)}</dd>
@@ -125,13 +197,7 @@ export function HomeDialog({
                 </dd>
               </div>
             </dl>
-            <p>
-              {t('farm.look.newStyles', {
-                names: STYLES.filter((s) => STYLE_HOME[s] === home)
-                  .map((s) => t(`farm.look.styles.${s}`) + (STYLE_FOR[s] ? ` (${t('farm.look.earned')})` : ''))
-                  .join(', '),
-              })}
-            </p>
+            <p>{stylesLine(t, home)}</p>
             <p>{t(rents ? 'farm.home.both' : 'farm.home.later')}</p>
             <button
               type="button"

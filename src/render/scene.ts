@@ -3,8 +3,12 @@ import type { DecorKind, Diploma } from '@/game/farm/catalog';
 
 /** What the office picture needs to know. The trainer and the farm each translate their state into it. */
 export interface OfficeScene {
+  /** The building, an index in HOMES: decides what is outside the windows. The trainer has none. */
+  home?: number;
   rooms: {
     id: string;
+    /** Tiles along a wall; by the number of desks without it. */
+    grid?: number;
     /** Who sits at each desk. */
     desks: (string | null)[];
     /** `sprites`: one per tile, for furniture made of sections. */
