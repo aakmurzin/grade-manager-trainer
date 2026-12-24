@@ -780,6 +780,37 @@ button {
   grid-column: 1 / -1;
 }
 
+.let-go {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px 10px;
+}
+
+.let-go .wait {
+  grid-column: 1 / -1;
+}
+
+.link-danger {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #b3213b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.link-danger:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+
 .wait {
   padding: 8px 10px;
   font-size: 13px;
