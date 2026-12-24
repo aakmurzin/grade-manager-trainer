@@ -129,6 +129,7 @@ export const UI_ES: UiMessages = {
       refresh: 'Ver otros · {amount}',
     },
     note: {
+      treeGone: 'Se acabaron las fiestas y el árbol ya no está. ¡Hasta el año que viene!',
       talkYes: '¡{name} acepta pagar más!',
       talkNo: '{name} no quiere pagar más y confía un poco menos en ti.',
       streak: 'Día {day} seguido: +{amount}',
@@ -523,6 +524,11 @@ export const UI_ES: UiMessages = {
         refused: 'No pudimos pasar esta empresa a la cuenta. Sigue en este navegador.',
       },
     },
+    tree: {
+      title: '¡Feliz Año Nuevo!',
+      text: 'Un regalo para tu oficina: un árbol. Mientras esté puesto, todo el equipo gana +{n} de ánimo al día. Se queda hasta el 8 de enero inclusive.',
+      take: 'Ponerlo en la oficina',
+    },
     streak: {
       title: 'Bono diario',
       day: 'Día {day}',
@@ -633,6 +639,7 @@ export const UI_ES: UiMessages = {
     server: 'Rack de servidores',
     arcade: 'Máquina arcade',
     conference: 'Mesa de reuniones',
+    xmas: 'Árbol de Navidad',
   },
   common: {
     home: 'Inicio',

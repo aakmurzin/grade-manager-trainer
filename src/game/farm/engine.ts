@@ -29,8 +29,10 @@ import {
   KITCHEN,
   KITCHEN_ITEMS,
   KITCHEN_KINDS,
+  NEW_YEAR,
   SHOP_DECOR,
   COMFORT,
+  isGiven,
   isKitchen,
   type Comfort,
   LEADS,
@@ -440,9 +442,14 @@ export const energyOf = (s: FarmState, p: Staff, now: number) =>
 
 export const isTired = (s: FarmState, p: Staff, now: number) => energyOf(s, p, now) < ENERGY.tiredBelow;
 
+const treeOf = (s: FarmState) => s.decor.find((d) => d.kind === 'xmas');
+/** The New Year present is waiting. On the move there is nowhere to put it. */
+export const treeWaits = (s: FarmState, now: number) =>
+  now >= NEW_YEAR.from && now < NEW_YEAR.giftTo && !s.moving && !treeOf(s);
+
 /** Mood that comes back in a day. */
 export const moodRate = (s: FarmState) =>
-  MOOD.day * (1 + supportOf(s, 'hr') / 2 + comfortBonus(s, 'mood')) + perksOf(s).food.mood;
+  MOOD.day * (1 + supportOf(s, 'hr') / 2 + comfortBonus(s, 'mood')) + perksOf(s).food.mood + (treeOf(s) ? NEW_YEAR.mood : 0);
 
 export const moodOf = (s: FarmState, p: Staff, now: number) =>
   clamp((p.mood ?? MOOD.start) + (Math.max(0, now - (p.moodAt ?? now)) / DAY) * moodRate(s), 0, 100);
@@ -616,7 +623,8 @@ function goalValue(s: FarmState, metric: GoalMetric): number {
     case 'desks':
       return deskCount(s);
     case 'decor':
-      return s.decor.length;
+      // The present is not a purchase, and it goes away.
+      return s.decor.filter((d) => d.kind !== 'xmas').length;
     case 'level':
       return levelOf(s);
     case 'team':
@@ -933,6 +941,22 @@ function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]
     }
   }
   return null;
+}
+
+/** By the wall with the sign, from the near end: the window wall is for the kitchen. */
+function placeTree(s: FarmState) {
+  let at = { roomId: s.rooms[0]!.id, gx: 0, gy: roomGridSize(s.rooms[0]!.desks) - 1 };
+  search: for (const { id: roomId, desks } of s.rooms) {
+    const grid = roomGridSize(desks);
+    for (let gx = 0; gx < grid; gx++) {
+      for (let gy = grid - 1; gy >= 0; gy--) {
+        if (!canPlaceDecor(s, 'xmas', roomId, gx, gy)) continue;
+        at = { roomId, gx, gy };
+        break search;
+      }
+    }
+  }
+  s.decor.push({ id: nextId(s, 'd'), kind: 'xmas', ...at });
 }
 
 /** Saves from before buildings: from now on the building is a fact, not a guess. */
@@ -1373,6 +1397,14 @@ function nextEvent(s: FarmState): Event | null {
   }
   if (s.moving) consider(s.moving.to, moveIn);
   if (s.big && s.big.status !== 'done' && s.big.status !== 'lost') consider(bigEnd(s.big), endWaiting);
+  if (treeOf(s)) {
+    consider(NEW_YEAR.to, (x) => {
+      // Bank the mood it has brought first.
+      settleEnergy(x);
+      x.decor = x.decor.filter((d) => d.kind !== 'xmas');
+      note(x, 'treeGone');
+    });
+  }
   consider(s.candidatesAt, (x) => {
     x.candidates = makeCandidates(x);
     x.candidatesAt += CANDIDATES.every;
@@ -1453,6 +1485,7 @@ export type FarmAction =
   | { type: 'SET_LOOK'; style: OfficeStyle | null; merch: MerchColor | null; sign: string }
   /** `offset`: minutes between UTC and the player's clock. */
   | { type: 'CLAIM_DAY'; offset: number }
+  | { type: 'TAKE_TREE' }
   | { type: 'SEEN_NEWS' };
 
 /** Comfort, HR and the kitchen change the refill rates, so bank what everyone regained at the old ones first. */
@@ -1701,7 +1734,7 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'SELL_DECOR': {
       const d = s.decor.find((x) => x.id === a.id);
-      if (!d || isKitchen(d.kind)) return;
+      if (!d || isGiven(d.kind)) return;
       s.decor = s.decor.filter((x) => x !== d);
       s.money += decorRefund(d.kind);
       placeKitchen(s);
@@ -1754,6 +1787,9 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     case 'ANSWER_BIG':
       if (s.big?.id === a.id) answerBig(s, a.choice);
+      return;
+    case 'TAKE_TREE':
+      if (treeWaits(s, now)) placeTree(s);
       return;
     case 'SEEN_NEWS':
       s.news = { ...NO_NEWS };
