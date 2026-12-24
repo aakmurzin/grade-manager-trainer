@@ -1161,7 +1161,7 @@ export const giftPrice = (p: GiftProject) => Math.round(p.price * GIFT.share);
 export const treatsOf = (s: FarmState, now: number) => (s.treats?.day === dayOf(now) ? s.treats : { day: dayOf(now), sent: [], got: 0 });
 export const canTreat = (s: FarmState, to: string, treat: Treat, now: number) => {
   const { sent } = treatsOf(s, now);
-  return sent.length < TREAT.perDay && !sent.some((x) => x.to === to) && s.money >= TREATS[treat].cost;
+  return sent.length < TREAT.perDay && !sent.some((x) => x.to === to && x.treat === treat) && s.money >= TREATS[treat].cost;
 };
 export const canEnjoy = (s: FarmState, now: number) => treatsOf(s, now).got < TREAT.perDay;
 
