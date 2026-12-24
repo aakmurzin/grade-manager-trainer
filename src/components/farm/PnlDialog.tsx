@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GradeLink } from '@/components/GradeLink';
+import { BugReport } from '@/components/farm/BugReport';
 import { RatingReport } from '@/components/farm/RatingReport';
 import { money } from '@/components/play/format';
 import { BILLS, START_MONEY, type Bill } from '@/game/farm/catalog';
@@ -10,6 +11,7 @@ import {
   DIRECT,
   INCOME,
   OVERHEADS,
+  bugsIn,
   homeOf,
   profitOf,
   reportOf,
@@ -86,6 +88,7 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
   // The report grows with the company, up to the one in Grade.
   const home = homeOf(state);
   const period = picked === 'all' ? t('farm.pnl.allTime') : range(picked);
+  const bugs = bugsIn(picked === 'all' ? state.ledger : state.ledger.filter((w) => w.week === picked));
   const line = (k: Flow, n: number) => (
     <tr key={k}>
       <th scope="row">{t(`farm.pnl.${k}`)}</th>
@@ -159,6 +162,14 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
                   ]
             }
           />
+        )}
+        {bugs && (
+          <>
+            <h3>
+              {t('farm.bugs.title')} <small>{period}</small>
+            </h3>
+            <BugReport state={state} bugs={bugs} />
+          </>
         )}
         {home < 3 && (
           <p className="meta">{t('farm.pnl.nextView', { name: t(`farm.home.names.n${home + 1}`) })}</p>

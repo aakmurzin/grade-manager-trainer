@@ -235,6 +235,21 @@ export const INCOME = ['clients', 'orders', 'bonus'] as const;
 export const COSTS = ['team', 'hiring', 'training', 'office', 'rent', 'utilities', 'food', 'tools', 'tax', 'surprise'] as const;
 export type Flow = (typeof INCOME)[number] | (typeof COSTS)[number];
 export type Flows = Record<Flow, number>;
+/** What bugs cost: finished projects, those with bugs, how many bugs, what clients took off and the crews' time on fixes. */
+export interface BugWeek {
+  jobs: number;
+  dirty: number;
+  found: number;
+  cut: number;
+  time: number;
+  /** How much less would be lost on average if the crews were one grade higher, and if they were from the client's industry. */
+  trained: number;
+  matched: number;
+  /** The loss by person, by their share of the risk. Kept for two weeks. */
+  by: Record<string, number>;
+  /** Where people from the industry were missing: `industry:role`. */
+  gaps: Record<string, number>;
+}
 /** One week of the P&L; weeks without money moving are skipped. */
 export type LedgerWeek = Flows & {
   week: number;
@@ -244,6 +259,8 @@ export type LedgerWeek = Flows & {
   counted?: number;
   /** The payments counted on the latest day. */
   best?: { day: number; paid: number[] };
+  /** Missing until a project is finished that week, and in weeks from before bugs were counted. */
+  bugs?: BugWeek;
 };
 
 export interface Billing {
@@ -390,6 +407,8 @@ export interface FarmState {
   diplomas?: Partial<Record<Diploma, number[]>>;
   /** Badges and diplomas shown next to the name. Missing until the player picks: then the best ones are. */
   pins?: Pin[];
+  /** The latest week whose summary the player has closed. */
+  reportSeen?: number;
   /** What happened since the player last looked, and when that was. */
   news: News;
   seenAt: number;
@@ -720,10 +739,13 @@ export function handPicked(s: FarmState, project: Lead, ids: string[], now: numb
   return !project.need || crew.some((p) => fits(p, project.need!)) ? { crew, missing: [] } : { crew, missing: ['dev'] };
 }
 
+const atHome = (project: Lead, p: Person) => p.domain === project.domain || p.domain === project.also;
+const riskOf = (tier: SkillTier, home: boolean) => TIER[tier].bugs * (home ? MATCH_BUGS_FACTOR : 1);
+
 /** The chance that the client finds bugs after this crew. */
 export function bugChance(s: FarmState, project: Lead, crew: Staff[]): number {
   if (s.stats.released < LUCKY_START) return 0;
-  const risk = mean(crew.map((x) => TIER[x.tier].bugs * (x.domain === project.domain || x.domain === project.also ? MATCH_BUGS_FACTOR : 1)));
+  const risk = mean(crew.map((x) => riskOf(x.tier, atHome(project, x))));
   return Math.min(1, risk * (ownField(s, project)?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa')));
 }
 
@@ -921,6 +943,80 @@ function thisWeek(s: FarmState): LedgerWeek {
   const entry: LedgerWeek = { ...NO_FLOWS, week, level: levelOf(s), counted: 0 };
   s.ledger.push(entry);
   return entry;
+}
+
+function bugWeek(s: FarmState): BugWeek {
+  const week = thisWeek(s);
+  if (!week.bugs) {
+    week.bugs = { jobs: 0, dirty: 0, found: 0, cut: 0, time: 0, trained: 0, matched: 0, by: {}, gaps: {} };
+    // Names matter only while the week is fresh; the save must not grow for ever.
+    for (const w of s.ledger) if (w.bugs && w.week < week.week - 1) w.bugs.by = {};
+  }
+  return week.bugs;
+}
+
+/** Writes down what the bugs of a project cost and what would have made them less likely. */
+function countBugs(s: FarmState, project: Project, crew: Staff[]) {
+  const w = bugWeek(s);
+  w.dirty += 1;
+  w.found += project.bugs;
+  const cut = project.cut ?? 0;
+  w.cut += cut;
+  const risks = crew.map((p) => riskOf(p.tier, atHome(project, p)));
+  const total = risks.reduce((n, r) => n + r, 0);
+  crew.forEach((p, i) => {
+    const home = atHome(project, p);
+    const part = (risk: number) => Math.round((cut * risk) / total);
+    w.by[p.id] = (w.by[p.id] ?? 0) + part(risks[i]!);
+    w.trained += part(risks[i]! - riskOf(TRAINING[p.tier]?.to ?? p.tier, home));
+    if (home) return;
+    const less = part(risks[i]! - riskOf(p.tier, true));
+    w.matched += less;
+    const key = `${project.domain}:${p.role}`;
+    w.gaps[key] = (w.gaps[key] ?? 0) + less;
+  });
+}
+
+const more = (a: Record<string, number>, b: Record<string, number>) => {
+  const sum = { ...a };
+  for (const [k, n] of Object.entries(b)) sum[k] = (sum[k] ?? 0) + n;
+  return sum;
+};
+/** Bugs of several weeks together; null when no project was finished. */
+export const bugsIn = (weeks: LedgerWeek[]) =>
+  weeks.reduce<BugWeek | null>(
+    (a, { bugs: b }) =>
+      a && b
+        ? {
+            jobs: a.jobs + b.jobs,
+            dirty: a.dirty + b.dirty,
+            found: a.found + b.found,
+            cut: a.cut + b.cut,
+            time: a.time + b.time,
+            trained: a.trained + b.trained,
+            matched: a.matched + b.matched,
+            by: more(a.by, b.by),
+            gaps: more(a.gaps, b.gaps),
+          }
+        : (a ?? b ?? null),
+    null,
+  );
+
+const top = (list: Record<string, number>) => Object.entries(list).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+
+/** Who to train first, and which industry lacks people for its projects. Judged by the team as it is now. */
+export function bugTips(s: FarmState, w: BugWeek): { train: Staff | null; gap: { field: FarmField; role: FarmRole; own: Staff[] } | null } {
+  const train = top(w.by).flatMap(([id, n]) => s.staff.filter((p) => p.id === id && n > 0 && TRAINING[p.tier] && p.task?.kind !== 'training'))[0] ?? null;
+  const [key, lost] = top(w.gaps)[0] ?? [];
+  if (!key || !lost) return { train, gap: null };
+  const [field, role] = key.split(':') as [FarmField, FarmRole];
+  return { train, gap: { field, role, own: s.staff.filter((p) => p.role === role && p.domain === field) } };
+}
+
+/** The last finished week, until the player has seen its summary. */
+export function weekToShow(s: FarmState, now: number): LedgerWeek | null {
+  const last = s.ledger.filter((w) => w.week < weekOf(now)).at(-1);
+  return last?.bugs && last.week > (s.reportSeen ?? 0) ? last : null;
 }
 
 function book(s: FarmState, flow: Flow, amount: number) {
@@ -1175,10 +1271,12 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     s.news.done += 1;
     const crew = s.staff.filter((x) => project.crew.includes(x.id));
     const own = ownField(s, project);
+    bugWeek(s).jobs += 1;
     if (s.stats.released >= LUCKY_START && rngFloat(s) < bugChance(s, project, crew)) {
       project.bugs = rngInt(s, 1, 3);
       project.cut = Math.round(project.price * (FIX.cut + (own?.fine ?? 0)) * project.bugs);
       project.price -= project.cut;
+      countBugs(s, project, crew);
     }
     return;
   }
@@ -1871,7 +1969,8 @@ export type FarmAction =
   | { type: 'CLAIM_DAY'; offset: number }
   | { type: 'TAKE_TREE' }
   | { type: 'SEEN_NEWS' }
-  | { type: 'SEEN_HOME' };
+  | { type: 'SEEN_HOME' }
+  | { type: 'SEEN_WEEK'; week: number };
 
 /** Comfort, HR and the kitchen change the refill rates, so bank what everyone regained at the old ones first. */
 function settleEnergy(s: FarmState) {
@@ -1905,7 +2004,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS', 'SEEN_WEEK']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -2044,6 +2143,7 @@ function apply(s: FarmState, a: FarmAction): void {
       const to = now + fixMs(s, project, crew, now);
       project.status = 'doing';
       project.fixing = true;
+      bugWeek(s).time += (to - now) * crew.length;
       for (const p of crew) occupy(s, p, { kind: 'project', projectId: project.id, from: now, to }, 0);
       return;
     }
@@ -2274,6 +2374,9 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     case 'SEEN_HOME':
       delete s.newHome;
+      return;
+    case 'SEEN_WEEK':
+      if (a.week < weekOf(now)) s.reportSeen = Math.max(s.reportSeen ?? 0, a.week);
       return;
     case 'SEEN_NEWS':
       s.news = { ...NO_NEWS };
