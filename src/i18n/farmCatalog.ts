@@ -946,7 +946,6 @@ export const FARM_EN = {
   },
   needs: { one: 'one of them' },
   fund: {
-    due: 'Deadline: {time}.',
     rule: 'Done in time: +1. Late: −1 and {pct}% off the pay. The more trust, the more the fund pays.',
     annoyed: 'The partner is annoyed: trust −1.',
     closed: 'The fund does not want to meet you for now. Come back in {n} days.',
@@ -956,7 +955,7 @@ export const FARM_EN = {
     from: 'From the venture fund',
     patience: 'Patience',
     intro: 'The fund is looking for a team for one of its start-ups. Agree on the price with a partner, and the project is yours.',
-    how1: 'Listen to what worries them. A question helps to find out more.',
+    how1: 'Listen to what worries them and ask about the work. They will not tell you about the team and the deadline themselves.',
     how2: 'Promise what matters to them, and they will be ready to pay more.',
     how3: 'Name your price. If it is too high, they lose patience, and at zero they leave.',
     work: 'The work today:',
@@ -994,8 +993,15 @@ export const FARM_EN = {
       argue: 'The right promise is free, a wrong one takes 2.',
       price: 'A bit too much takes 1 patience, far too much takes 2.',
     },
+    unasked: 'You did not ask: {what}. Look for the answers in your list of projects.',
+    fact: {
+      team: 'It takes: {crew}.',
+      due: 'We expect it in {time}. Late work costs less.',
+    },
     ask: {
-      time: 'When do you need it?',
+      team: 'Who is needed for the work?',
+      due: 'When is it due?',
+      time: 'How urgent is it?',
       money: 'How is the budget?',
       trust: 'How was the last team?',
       growth: 'What comes next?',
@@ -1032,6 +1038,9 @@ export const FARM_EN = {
   release: {
     title: 'What’s new',
     items: {
+      tryOn: { title: 'Try furniture before you buy', text: 'A piece now stands in the office right away. Tap the floor to move it, turn it, and pay only when you like it.' },
+      inOrder: { title: 'Projects in a handy order', text: 'Money, bugs and releases come first, then the projects your free people can take. Work in progress is at the bottom.' },
+      askFirst: { title: 'Ask before you agree', text: 'In the venture fund the partner no longer tells you whom the work takes and when it is due. Ask, or find out after the deal.' },
       desksMove: { title: 'Move the desks', text: 'Tap a desk to move it to any free place or to turn it.' },
       turn: { title: 'Furniture turns', text: 'Sofa, kitchen, shelves and more can stand along either wall. Tap an item and choose “Turn”.' },
       fairGifts: { title: 'Fair projects from friends', text: 'A project goes only to a friend whose level is high enough, and pays no more than their own clients would. Up to 3 a day.' },
@@ -2160,7 +2169,6 @@ export const FARM_RU: Same<typeof FARM_EN> = {
   },
   needs: { one: 'из них один' },
   fund: {
-    due: 'Срок: {time}.',
     rule: 'Сдать вовремя: +1. Опоздать: −1 и минус {pct}% оплаты. Чем больше доверия, тем больше платит фонд.',
     annoyed: 'Партнёр раздражён: доверие −1.',
     closed: 'Фонд пока не хочет встречаться. Приходи через {n} дн.',
@@ -2170,7 +2178,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     from: 'От венчурного фонда',
     patience: 'Терпение',
     intro: 'Фонд ищет команду для одного из своих стартапов. Договорись с партнёром о цене, и проект твой.',
-    how1: 'Слушай, что его беспокоит. Вопрос поможет узнать больше.',
+    how1: 'Слушай, что их беспокоит, и расспрашивай о работе. Про команду и срок партнёр сам не скажет.',
     how2: 'Пообещай то, что ему важно, и он будет готов заплатить больше.',
     how3: 'Назови цену. Если она слишком высокая, терпение тает, а на нуле партнёр уходит.',
     work: 'Работа на сегодня:',
@@ -2208,8 +2216,15 @@ export const FARM_RU: Same<typeof FARM_EN> = {
       argue: 'Верное обещание ничего не стоит, лишнее забирает 2.',
       price: 'Чуть дороже, чем могут: минус 1. Намного дороже: минус 2.',
     },
+    unasked: 'Осталось без ответа: {what}. Теперь смотри в списке проектов.',
+    fact: {
+      team: 'Для работы нужны: {crew}.',
+      due: 'Ждём работу через {time}. За опоздание платим меньше.',
+    },
     ask: {
-      time: 'Когда это нужно?',
+      team: 'Кто нужен для работы?',
+      due: 'Какой срок сдачи?',
+      time: 'Насколько это срочно?',
       money: 'Как с бюджетом?',
       trust: 'Как было с прошлой командой?',
       growth: 'Какие планы дальше?',
@@ -2246,6 +2261,9 @@ export const FARM_RU: Same<typeof FARM_EN> = {
   release: {
     title: 'Что нового',
     items: {
+      tryOn: { title: 'Мебель можно примерить', text: 'Предмет сразу стоит в офисе. Нажимай на пол, чтобы двигать его, поворачивай и плати, только когда всё нравится.' },
+      inOrder: { title: 'Проекты по порядку', text: 'Сверху деньги, баги и сдача, сразу под ними проекты, на которые есть свободные люди. То, что в работе, внизу.' },
+      askFirst: { title: 'Уточняй до сделки', text: 'В венчурном фонде партнёр больше не говорит сам, кто нужен для работы и к какому сроку. Спроси или узнаешь после сделки.' },
       desksMove: { title: 'Столы можно переставлять', text: 'Нажми на стол, чтобы перенести его на любое свободное место или развернуть.' },
       turn: { title: 'Мебель поворачивается', text: 'Диван, кухню, шкаф и другое можно поставить вдоль любой из двух стен. Нажми на предмет и выбери «Повернуть».' },
       fairGifts: { title: 'Честные проекты от друзей', text: 'Проект можно передать только другу подходящего уровня. Платят за него не больше, чем платили бы его собственные клиенты. В день можно взять до 3.' },
@@ -3374,7 +3392,6 @@ export const FARM_UA: Same<typeof FARM_EN> = {
   },
   needs: { one: 'з них один' },
   fund: {
-    due: 'Термін: {time}.',
     rule: 'Здати вчасно: +1. Запізнитися: −1 і мінус {pct}% оплати. Що більше довіри, то більше платить фонд.',
     annoyed: 'Партнер роздратований: довіра −1.',
     closed: 'Фонд поки не хоче зустрічатися. Приходь через {n} дн.',
@@ -3384,7 +3401,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     from: 'Від венчурного фонду',
     patience: 'Терпіння',
     intro: 'Фонд шукає команду для одного зі своїх стартапів. Домовся з партнером про ціну, і проєкт твій.',
-    how1: 'Слухай, що його турбує. Запитання допоможе дізнатися більше.',
+    how1: 'Слухай, що їх турбує, і розпитуй про роботу. Про команду і термін партнер сам не скаже.',
     how2: 'Пообіцяй те, що йому важливо, і він буде готовий заплатити більше.',
     how3: 'Назви ціну. Якщо вона зависока, терпіння тане, а на нулі партнер іде.',
     work: 'Робота на сьогодні:',
@@ -3422,8 +3439,15 @@ export const FARM_UA: Same<typeof FARM_EN> = {
       argue: 'Влучна обіцянка нічого не коштує, зайва забирає 2.',
       price: 'Трохи дорожче, ніж можуть: мінус 1. Набагато дорожче: мінус 2.',
     },
+    unasked: 'Залишилося без відповіді: {what}. Тепер дивись у списку проєктів.',
+    fact: {
+      team: 'Для роботи потрібні: {crew}.',
+      due: 'Чекаємо на роботу через {time}. За запізнення платимо менше.',
+    },
     ask: {
-      time: 'Коли це потрібно?',
+      team: 'Хто потрібен для роботи?',
+      due: 'Який термін здачі?',
+      time: 'Наскільки це терміново?',
       money: 'Як із бюджетом?',
       trust: 'Як було з минулою командою?',
       growth: 'Які плани далі?',
@@ -3460,6 +3484,9 @@ export const FARM_UA: Same<typeof FARM_EN> = {
   release: {
     title: 'Що нового',
     items: {
+      tryOn: { title: 'Меблі можна приміряти', text: 'Предмет одразу стоїть в офісі. Натискай на підлогу, щоб рухати його, повертай і плати, лише коли все подобається.' },
+      inOrder: { title: 'Проєкти за порядком', text: 'Зверху гроші, баги і здача, одразу під ними проєкти, на які є вільні люди. Те, що в роботі, внизу.' },
+      askFirst: { title: 'Уточнюй до угоди', text: 'У венчурному фонді партнер більше не каже сам, хто потрібен для роботи і на коли. Спитай або дізнаєшся після угоди.' },
       desksMove: { title: 'Столи можна переставляти', text: 'Натисни на стіл, щоб перенести його на будь-яке вільне місце або розвернути.' },
       turn: { title: 'Меблі повертаються', text: 'Диван, кухню, шафу та інше можна поставити вздовж будь-якої з двох стін. Натисни на предмет і вибери «Повернути».' },
       fairGifts: { title: 'Чесні проєкти від друзів', text: 'Проєкт можна передати лише другові відповідного рівня. Платять за нього не більше, ніж платили б його власні клієнти. На день можна взяти до 3.' },

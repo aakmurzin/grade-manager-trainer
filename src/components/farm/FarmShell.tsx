@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
+import { coverage, GHOST, heldSize, moveTo, placeAction, preview, settle, type Held } from '@/components/farm/placing';
 import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
 import {
   DeskPayback,
@@ -55,7 +56,6 @@ import {
 import {
   canEnjoy,
   canPlaceDecor,
-  canPlaceDesk,
   deskSpots,
   nextSpots,
   type DecorItem,
@@ -95,8 +95,6 @@ import type { Earned } from '@/render/scene';
 
 const TABS = ['leads', 'projects', 'orders', 'team', 'office'] as const;
 type Tab = (typeof TABS)[number];
-/** What the player is finding a place for. */
-type Held = { turn?: boolean } & ({ kind: DecorKind; movingId?: string } | { desk: { roomId: string; n: number } });
 const TAB_ICON: Record<Tab, string> = {
   leads: 'nav_sales',
   projects: 'nav_tasks',
@@ -231,6 +229,14 @@ export function FarmShell({
   const [spot, setSpot] = useState(false);
   const [earned, setEarned] = useState<Earned | null>(null);
   const { topRef, topInset } = useTopInset();
+  /** What the buttons for placing cover, so the office moves up and all of its floor can be tapped. */
+  const [bottomInset, setBottomInset] = useState(0);
+  const placingRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBottomInset(el.offsetHeight + 10));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [focusRoom, setFocusRoom] = useFocusRoom(state.rooms.length);
 
   const level = levelOf(state);
@@ -330,25 +336,18 @@ export function FarmShell({
     const invoice = state.invoices.find((i) => i.staffId === id && i.dueAt <= now);
     if (invoice) collect(invoice.id);
   };
-  const mayPlace = (x: Held, roomId: string, gx: number, gy: number) =>
-    'desk' in x ? roomId === x.desk.roomId && canPlaceDesk(state, roomId, x.desk.n, gx, gy) : canPlaceDecor(state, x.kind, roomId, gx, gy, x.movingId, x.turn);
-  const placeAt = (roomId: string, gx: number, gy: number) => {
-    if (!placing || !mayPlace(placing, roomId, gx, gy)) return;
-    const { turn } = placing;
-    if ('desk' in placing) {
-      act({ type: 'MOVE_DESK', roomId, desk: placing.desk.n, gx, gy, turn });
-      setPlacing(null);
-      return;
-    }
-    if (placing.movingId) {
-      act({ type: 'MOVE_DECOR', id: placing.movingId, roomId, gx, gy, turn });
-      setPlacing(null);
-      return;
-    }
-    act({ type: 'PLACE_DECOR', kind: placing.kind, roomId, gx, gy, turn });
-    // Stay in placement mode while the player can afford another one.
-    if (state.money < DECOR[placing.kind].cost * 2) setPlacing(null);
+  /** The room on the screen, for a piece that is not in any yet. */
+  const inRoom = state.rooms[focusRoom ?? 0]?.id ?? state.rooms[0]!.id;
+  /** Starts trying a place. Nothing is bought or moved before the player confirms. */
+  const tryPlace = (x: Held) => setPlacing(settle(state, x, x.at?.roomId ?? inRoom));
+  const place = () => {
+    const action = placing && placeAction(placing);
+    if (action) act(action);
+    setPlacing(null);
+    // The office is worth a look with the new piece in it.
+    setOpen(false);
   };
+  const price = placing && !('desk' in placing) && !placing.movingId ? DECOR[placing.kind].cost : 0;
 
   const floor = xpFor(level);
   const next = xpFor(level + 1);
@@ -363,7 +362,7 @@ export function FarmShell({
       act({ type: 'MOVE_DECOR', id: d.id, roomId: d.roomId, gx: d.gx, gy: d.gy, turn: !d.turn });
       return;
     }
-    setPlacing({ kind: d.kind, movingId: d.id, turn: !d.turn });
+    tryPlace({ kind: d.kind, movingId: d.id, turn: !d.turn, at: { roomId: d.roomId, gx: d.gx, gy: d.gy } });
     setSelectedId(null);
   };
   const buying = spot && !!roomy && !moving && !placing && !selected;
@@ -440,21 +439,23 @@ export function FarmShell({
           </div>
         ) : (
           <OfficeCanvas
-            scene={farmScene(state, now)}
+            scene={farmScene(placing ? preview(state, placing) : state, now)}
             focusRoom={state.rooms.length > 1 ? focusRoom : null}
             tier={look}
             style={state.look?.style}
             wear={wearOf(state.look)}
             placing={
               placing && {
-                ...('desk' in placing ? { desk: placing.desk } : { movingId: placing.movingId }),
+                ...('desk' in placing ? { desk: placing.desk } : { movingId: placing.movingId ?? GHOST }),
                 turn: placing.turn,
-                allowed: (roomId, gx, gy) => mayPlace(placing, roomId, gx, gy),
+                area: placing.at && { ...placing.at, ...heldSize(placing) },
+                allowed: coverage(state, placing),
               }
             }
             topInset={topInset}
+            bottomInset={placing ? bottomInset : 0}
             earned={earned}
-            onTile={placeAt}
+            onTile={(roomId, gx, gy) => placing && setPlacing(moveTo(state, placing, roomId, gx, gy))}
             spots={roomy ? { roomId: roomy.id, at: nextSpots(state, roomy) } : null}
             onSpot={() => setSpot(true)}
             onDecor={(id) => {
@@ -560,7 +561,12 @@ export function FarmShell({
               )}
             </div>
           )}
-          <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
+          <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={(n) => {
+            setFocusRoom(n);
+            // The piece goes along to the room on the screen; a desk stays in its own.
+            const room = n != null && state.rooms[n];
+            if (room && placing && !('desk' in placing) && placing.at?.roomId !== room.id) setPlacing(settle(state, placing, room.id));
+          }} />
         </div>
         {!placing && !selected && !buying && !deskOf && (
           <button type="button" className="chip city-open" onClick={() => setCity(true)}>
@@ -580,15 +586,18 @@ export function FarmShell({
         )}
         <div className="scene-bottom">
           {placing ? (
-            <div className="popup">
-              <span>{t('build.place', { name: 'desk' in placing ? t('build.oneDesk') : decorName(placing.kind) })}</span>
+            <div className="popup is-placing" ref={placingRef}>
+              <span>{t(placing.at ? 'build.place' : 'build.noPlace', { name: 'desk' in placing ? t('build.oneDesk') : decorName(placing.kind) })}</span>
               {('desk' in placing || canTurn(placing.kind)) && (
-                <button type="button" className="btn-ghost" onClick={() => setPlacing({ ...placing, turn: !placing.turn })}>
+                <button type="button" className="btn-ghost" onClick={() => setPlacing(settle(state, { ...placing, turn: !placing.turn }, placing.at?.roomId ?? inRoom))}>
                   {t('build.turn')}
                 </button>
               )}
-              <button type="button" className="btn" onClick={() => setPlacing(null)}>
-                {t('build.done')}
+              <button type="button" className="btn-ghost" onClick={() => setPlacing(null)}>
+                {t('build.cancel')}
+              </button>
+              <button type="button" className="btn" disabled={!placing.at || state.money < price} onClick={place}>
+                {price ? t('build.buy', { amount: fmt(price) }) : t('build.put')}
               </button>
             </div>
           ) : buying ? (
@@ -614,7 +623,7 @@ export function FarmShell({
                 type="button"
                 className="btn"
                 onClick={() => {
-                  setPlacing({ desk: deskAt!, turn: deskOf.turn });
+                  tryPlace({ desk: deskAt!, turn: deskOf.turn, at: { roomId: deskAt!.roomId, gx: deskOf.gx, gy: deskOf.gy } });
                   setDeskAt(null);
                 }}
               >
@@ -635,7 +644,7 @@ export function FarmShell({
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setPlacing({ kind: selected.kind, movingId: selected.id, turn: selected.turn });
+                    tryPlace({ kind: selected.kind, movingId: selected.id, turn: selected.turn, at: { roomId: selected.roomId, gx: selected.gx, gy: selected.gy } });
                     setSelectedId(null);
                   }}
                 >
@@ -715,7 +724,7 @@ export function FarmShell({
               onCity={() => setCity(true)}
               onPickDecor={(kind) => {
                 setSelectedId(null);
-                setPlacing({ kind });
+                tryPlace({ kind });
               }}
             />
           )}

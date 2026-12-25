@@ -6,6 +6,7 @@ import { ProductCard } from '@/components/farm/ProductDialog';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { Stars } from '@/components/farm/FieldDialog';
 import { duration, wearOf } from '@/components/farm/farmUi';
+import { projectRows, type Row } from '@/components/farm/projectList';
 import { Face, TierTag } from '@/components/play/Face';
 import { money, roleLabel } from '@/components/play/format';
 import {
@@ -321,8 +322,6 @@ export function LeadsPanel({
   );
 }
 
-const ORDER = { done: 0, ready: 1, doing: 2 };
-
 export function ProjectsPanel({
   state,
   now,
@@ -346,131 +345,135 @@ export function ProjectsPanel({
 }) {
   const { t, fmt, time } = useFarmText();
   const clock = workClock(state, now);
-  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big || !!b.coop || !!b.fund) - Number(!!a.big || !!a.coop || !!a.fund) || Number(!!b.need) - Number(!!a.need));
+  const { active, doing } = projectRows(state, now);
+  const invoices = [...state.invoices].sort((a, b) => a.dueAt - b.dueAt);
   const saved = savedForBig(state, now).length > 0;
   const late = (p: Project) => now > ((p.big ? state.big?.dueAt : p.coop ? state.joint?.dueAt : p.dueAt) ?? Infinity);
-  if (!projects.length && !state.invoices.length && !state.big && !state.product && !canStartProduct(state)) {
+  if (!state.projects.length && !state.invoices.length && !state.big && !state.product && !canStartProduct(state)) {
     return <p className="empty">{t('farm.work.empty')}</p>;
   }
+  const invoice = (i: (typeof invoices)[number]) => (
+    <div key={i.id} className="card">
+      <div className="card-head">
+        <img className="px project-icon" src={pxUrl(`ui/project_${i.kind}`)} alt="" />
+        <div>
+          <strong>{t(`farm.projects.${i.kind}`)}</strong>
+          {i.big && <span className="fit">{t('farm.big.title')}</span>}
+          {i.coop && <span className="fit">{t('farm.coop.title')}</span>}
+          {i.gift && <span className="fit">{t('farm.coop.fromFriend')}</span>}
+          {i.luck && <span className={`fit ${i.luck}`}>{t(`farm.work.${i.luck}`)}</span>}
+          <span className="meta">
+            {i.dueAt <= now
+              ? t('farm.work.paid')
+              : t('farm.work.paying', { time: time(i.dueAt - now) })}
+          </span>
+        </div>
+        {i.dueAt <= now ? (
+          <button type="button" className="btn btn-reward" onClick={() => onCollect(i.id)}>
+            +{fmt(i.amount)}
+          </button>
+        ) : (
+          <span className="money">{fmt(i.amount)}</span>
+        )}
+      </div>
+      {i.price != null && <PayLine price={i.price} amount={i.amount} />}
+    </div>
+  );
+  const card = ({ p, plan }: Row) => {
+    const team = state.staff.filter((x) => p.crew.includes(x.id));
+    const task = team[0]?.task;
+    return (
+      <div key={p.id} className="card">
+        <Head lead={p} value={fmt(p.price)} own={!!ownField(state, p)} />
+        {p.dueAt != null && (
+          <span className={late(p) ? 'need' : 'meta'}>
+            {late(p)
+              ? t('farm.big.late', { time: time(p.dueAt + FUND.grace - now), pct: Math.round((1 - BIG.late) * 100) })
+              : t('farm.big.left', { time: time(p.dueAt - now) })}
+          </span>
+        )}
+        {!!p.cut && <span className="meta burnt">{t('farm.work.cut', { amount: fmt(p.cut) })}</span>}
+        {p.status === 'doing' && task && (
+          <>
+            <span className="meta">
+              {p.fixing && `${t('farm.work.fixing')} · `}
+              {team.map((x) => x.name).join(', ')} · {time(task.to - clock)}
+            </span>
+            <Bar {...task} now={clock} kind="project" />
+          </>
+        )}
+        {p.status === 'done' &&
+          (p.bugs > 0 ? (
+            <button
+              type="button"
+              className="btn block bug"
+              onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
+            >
+              {t('farm.work.fix', { n: p.bugs, time: time(fixMs(state, p, team, now)) })}
+            </button>
+          ) : (
+            <>
+              <GoodsLine goods={givesOf(p)} />
+              <PayLine {...payoutOf(state, late(p) ? { ...p, price: p.price * BIG.late } : p)} />
+              <button
+                type="button"
+                className="btn block"
+                onClick={() => act({ type: 'RELEASE', projectId: p.id })}
+              >
+                {t('farm.work.release')}
+              </button>
+            </>
+          ))}
+        {plan && !p.load && !plan.missing.length && (
+          <span className="meta">
+            {t('farm.pick.clean', { pct: Math.round((1 - bugChance(state, p, plan.crew)) * 100) })}
+          </span>
+        )}
+        {plan && (
+          <div className="row tight">
+          <button
+            type="button"
+            className="btn grow"
+            disabled={plan.missing.length > 0}
+            onClick={() => (p.load ? onCrew(p.id) : act({ type: 'START', projectId: p.id }))}
+          >
+            {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
+              ? t('farm.big.saved')
+              : plan.missing.length
+              ? t('farm.work.missing', { crew: needLines(t, plan.missing).join(', ') })
+              : p.load
+              ? t('farm.crew.pick')
+              : t('farm.work.start', {
+                  names: plan.crew.map((x) => x.name).join(', '),
+                  time: time(projectMs(state, p, plan.crew, now)),
+                })}
+          </button>
+            {!p.load && !plan.missing.length && makersFor(state, p, now).length > plan.crew.length && (
+              <Swap label={t('farm.pick.maker')} onClick={() => onPick(p.id)} />
+            )}
+          </div>
+        )}
+        {plan && plan.missing.length > 0 && partnerTakes(state, p, now) && (
+          <button type="button" className="btn-ghost block" onClick={() => (onGive ? onGive(p.id) : act({ type: 'PARTNER', projectId: p.id }))}>
+            {onGive ? t('farm.coop.giveOpen', { sum: fmt(partnerPays(p)) }) : t(ownField(state, p) ? 'farm.partner.fame' : 'farm.partner.give', { sum: fmt(partnerPays(p)) })}
+            <span className="meta">{t('farm.partner.left', { n: partnerLeft(state, now) })}</span>
+          </button>
+        )}
+      </div>
+    );
+  };
   return (
     <div className="cards">
       <BigCard state={state} now={now} onOpen={onBig} />
       <ProductCard state={state} now={now} act={act} onOpen={onProduct} />
-      {[...state.invoices]
-        .sort((a, b) => a.dueAt - b.dueAt)
-        .map((i) => (
-          <div key={i.id} className="card">
-            <div className="card-head">
-              <img className="px project-icon" src={pxUrl(`ui/project_${i.kind}`)} alt="" />
-              <div>
-                <strong>{t(`farm.projects.${i.kind}`)}</strong>
-                {i.big && <span className="fit">{t('farm.big.title')}</span>}
-                {i.coop && <span className="fit">{t('farm.coop.title')}</span>}
-                {i.gift && <span className="fit">{t('farm.coop.fromFriend')}</span>}
-                {i.luck && <span className={`fit ${i.luck}`}>{t(`farm.work.${i.luck}`)}</span>}
-                <span className="meta">
-                  {i.dueAt <= now
-                    ? t('farm.work.paid')
-                    : t('farm.work.paying', { time: time(i.dueAt - now) })}
-                </span>
-              </div>
-              {i.dueAt <= now ? (
-                <button type="button" className="btn btn-reward" onClick={() => onCollect(i.id)}>
-                  +{fmt(i.amount)}
-                </button>
-              ) : (
-                <span className="money">{fmt(i.amount)}</span>
-              )}
-            </div>
-            {i.price != null && <PayLine price={i.price} amount={i.amount} />}
-          </div>
-        ))}
-      <fieldset className="hold" disabled={!!state.moving}>
-        {projects.map((p) => {
-          const team = state.staff.filter((x) => p.crew.includes(x.id));
-          const task = team[0]?.task;
-          const plan = p.status === 'ready' ? crewFor(state, p, now) : null;
-          return (
-            <div key={p.id} className="card">
-              <Head lead={p} value={fmt(p.price)} own={!!ownField(state, p)} />
-              {p.dueAt != null && (
-                <span className={late(p) ? 'need' : 'meta'}>
-                  {late(p)
-                    ? t('farm.big.late', { time: time(p.dueAt + FUND.grace - now), pct: Math.round((1 - BIG.late) * 100) })
-                    : t('farm.big.left', { time: time(p.dueAt - now) })}
-                </span>
-              )}
-              {!!p.cut && <span className="meta burnt">{t('farm.work.cut', { amount: fmt(p.cut) })}</span>}
-              {p.status === 'doing' && task && (
-                <>
-                  <span className="meta">
-                    {p.fixing && `${t('farm.work.fixing')} · `}
-                    {team.map((x) => x.name).join(', ')} · {time(task.to - clock)}
-                  </span>
-                  <Bar {...task} now={clock} kind="project" />
-                </>
-              )}
-              {p.status === 'done' &&
-                (p.bugs > 0 ? (
-                  <button
-                    type="button"
-                    className="btn block bug"
-                    onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
-                  >
-                    {t('farm.work.fix', { n: p.bugs, time: time(fixMs(state, p, team, now)) })}
-                  </button>
-                ) : (
-                  <>
-                    <GoodsLine goods={givesOf(p)} />
-                    <PayLine {...payoutOf(state, late(p) ? { ...p, price: p.price * BIG.late } : p)} />
-                    <button
-                      type="button"
-                      className="btn block"
-                      onClick={() => act({ type: 'RELEASE', projectId: p.id })}
-                    >
-                      {t('farm.work.release')}
-                    </button>
-                  </>
-                ))}
-              {plan && !p.load && !plan.missing.length && (
-                <span className="meta">
-                  {t('farm.pick.clean', { pct: Math.round((1 - bugChance(state, p, plan.crew)) * 100) })}
-                </span>
-              )}
-              {plan && (
-                <div className="row tight">
-                <button
-                  type="button"
-                  className="btn grow"
-                  disabled={plan.missing.length > 0}
-                  onClick={() => (p.load ? onCrew(p.id) : act({ type: 'START', projectId: p.id }))}
-                >
-                  {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
-                    ? t('farm.big.saved')
-                    : plan.missing.length
-                    ? t('farm.work.missing', { crew: needLines(t, plan.missing).join(', ') })
-                    : p.load
-                    ? t('farm.crew.pick')
-                    : t('farm.work.start', {
-                        names: plan.crew.map((x) => x.name).join(', '),
-                        time: time(projectMs(state, p, plan.crew, now)),
-                      })}
-                </button>
-                  {!p.load && !plan.missing.length && makersFor(state, p, now).length > plan.crew.length && (
-                    <Swap label={t('farm.pick.maker')} onClick={() => onPick(p.id)} />
-                  )}
-                </div>
-              )}
-              {plan && plan.missing.length > 0 && partnerTakes(state, p, now) && (
-                <button type="button" className="btn-ghost block" onClick={() => (onGive ? onGive(p.id) : act({ type: 'PARTNER', projectId: p.id }))}>
-                  {onGive ? t('farm.coop.giveOpen', { sum: fmt(partnerPays(p)) }) : t(ownField(state, p) ? 'farm.partner.fame' : 'farm.partner.give', { sum: fmt(partnerPays(p)) })}
-                  <span className="meta">{t('farm.partner.left', { n: partnerLeft(state, now) })}</span>
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </fieldset>
+      {invoices.filter((i) => i.dueAt <= now).map(invoice)}
+      {active.length > 0 && (
+        <fieldset className="hold" disabled={!!state.moving}>
+          {active.map(card)}
+        </fieldset>
+      )}
+      {invoices.filter((i) => i.dueAt > now).map(invoice)}
+      {doing.map(card)}
     </div>
   );
 }
