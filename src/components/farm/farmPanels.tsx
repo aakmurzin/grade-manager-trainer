@@ -53,6 +53,7 @@ import {
   deskCount,
   deskOffer,
   deskPayback,
+  canCoffee,
   energyOf,
   freeDesk,
   heldBy,
@@ -735,6 +736,9 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
         </div>
         <b>{energy}</b>
       </div>
+      {(task?.kind === 'project' || task?.kind === 'deal') && energy < 100 && (
+        <span className="meta">{t('farm.team.energyAfter', { n: COFFEE.energy })}</span>
+      )}
       <div className="energy">
         <span className="meta">{t('farm.team.mood')}</span>
         <div className={`work-progress energy-bar${mood < MOOD.burnt ? ' low' : ''}`} aria-hidden>
@@ -779,7 +783,7 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
         <button
           type="button"
           className="btn-ghost grow"
-          disabled={!!task || coffeeWait > 0 || energy >= 100 || state.money < COFFEE.cost}
+          disabled={!canCoffee(state, p, now)}
           onClick={() => act({ type: 'COFFEE', id: p.id })}
         >
           {coffeeWait > 0
