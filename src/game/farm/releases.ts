@@ -1,0 +1,24 @@
+/**
+ * What changed in the game, the newest first. Players who already have a company see each release once.
+ * Add an entry with every update players will notice: three to five short items, texts in `farm.release.items`.
+ */
+export type Release = {
+  /** The day it came out, which is also the order; a second one that day gets a letter: 2026-12-25b. */
+  id: string;
+  items: { key: string; icon: string; /** Where to try it. */ go?: 'city' }[];
+};
+
+export const RELEASES: Release[] = [
+  {
+    id: '2026-12-25',
+    items: [
+      { key: 'cafe', icon: 'ui/treat_coffee', go: 'city' },
+      { key: 'joint', icon: 'ui/nav_team' },
+      { key: 'phone', icon: 'ui/project_app' },
+      { key: 'pnl', icon: 'ui/bubble_money' },
+    ],
+  },
+];
+
+/** Releases since `seen`. Without it only the last one: the rest is old news for everybody. */
+export const releasesAfter = (seen: string | null, all = RELEASES) => (seen ? all.filter((r) => r.id > seen).slice(0, 3) : all.slice(0, 1));

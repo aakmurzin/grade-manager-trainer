@@ -3371,3 +3371,34 @@ button.field-card:focus-visible {
     animation: none;
   }
 }
+
+/* ---------- What's new ---------- */
+.release ul {
+  display: grid;
+  gap: 16px;
+  margin: 12px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.release li {
+  display: flex;
+  gap: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.release li img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.release li p {
+  margin: 2px 0 0;
+}
+
+.release li .btn-ghost {
+  margin: 10px 3px 4px;
+}

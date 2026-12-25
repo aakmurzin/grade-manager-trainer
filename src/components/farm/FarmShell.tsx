@@ -74,6 +74,8 @@ import {
   type FarmState,
   type JointOffer,
 } from '@/game/farm/engine';
+import { ReleaseDialog, useNewReleases } from '@/components/farm/ReleaseDialog';
+import { RELEASES } from '@/game/farm/releases';
 import { GradeLink } from '@/components/GradeLink';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
@@ -166,6 +168,9 @@ export function FarmShell({
   const [hoodies, setHoodies] = useState(false);
   const [awards, setAwards] = useState(false);
   const [diplomas, closeDiplomas] = useNewDiplomas(state);
+  const [releases, closeReleases] = useNewReleases(!state.field);
+  /** The list of updates opened from the help. */
+  const [updates, setUpdates] = useState(false);
   /** The address to ask about marketing emails for; null when there is nothing to ask. */
   /** An account made with Google has no company name yet, and without it the company is not in the city or the rating. */
   const [nameless, setNameless] = useState(false);
@@ -780,6 +785,19 @@ export function FarmShell({
         <PnlDialog state={state} now={now} onClose={() => setPnl(false)} />
       ) : hoodies ? (
         <HoodiesDialog state={state} onClose={() => setHoodies(false)} />
+      ) : updates || (releases.length && !placing) ? (
+        <ReleaseDialog
+          releases={updates ? RELEASES : releases}
+          onCity={() => {
+            closeReleases();
+            setUpdates(false);
+            setCity(true);
+          }}
+          onClose={() => {
+            closeReleases();
+            setUpdates(false);
+          }}
+        />
       ) : !placing && lastWeek ? (
         <WeekDialog
           state={state}
@@ -821,6 +839,17 @@ export function FarmShell({
                   {t('farm.account.save')}
                 </Link>
               )}
+              <button
+                type="button"
+                className="btn-ghost block"
+                style={{ marginTop: 14 }}
+                onClick={() => {
+                  setHelp(false);
+                  setUpdates(true);
+                }}
+              >
+                {t('farm.release.title')}
+              </button>
               <GradeLink game="free-play" place="help" compact />
               <button
                 type="button"

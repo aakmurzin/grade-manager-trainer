@@ -888,6 +888,15 @@ export const FARM_EN = {
       refused: 'This company could not be moved to the account. It stays in this browser.',
     },
   },
+  release: {
+    title: 'What’s new',
+    items: {
+      cafe: { title: 'Café in the city', text: 'Work a short shift as a barista. Once a day it lifts the mood of the whole team.' },
+      joint: { title: 'Joint projects are clearer', text: 'Choose a project first, then a partner. You both see who does what and how much it pays.' },
+      phone: { title: 'Easier on the phone', text: 'Clients, projects and the team now open on the whole screen.' },
+      pnl: { title: 'P&L is fixed', text: 'The report did not open in some companies. Now it opens in all of them.' },
+    },
+  },
   barista: {
     title: 'Barista',
     open: 'Work a shift at the counter',
@@ -1932,6 +1941,15 @@ export const FARM_RU: Same<typeof FARM_EN> = {
       refused: 'Перенести эту компанию в аккаунт не получилось. Она осталась в этом браузере.',
     },
   },
+  release: {
+    title: 'Что нового',
+    items: {
+      cafe: { title: 'Кафе в городе', text: 'Отстой короткую смену баристой. Раз в день это поднимает настроение всей команде.' },
+      joint: { title: 'Совместные проекты стали понятнее', text: 'Сначала выбираешь проект, потом партнёра. Оба видите, кто что делает и сколько за это платят.' },
+      phone: { title: 'На телефоне удобнее', text: 'Лиды, проекты и команда теперь открываются на весь экран.' },
+      pnl: { title: 'P&L исправлен', text: 'У части компаний отчёт не открывался. Теперь он открывается у всех.' },
+    },
+  },
   barista: {
     title: 'Бариста',
     open: 'Встать за стойку',
@@ -2974,6 +2992,15 @@ export const FARM_UA: Same<typeof FARM_EN> = {
       offline: 'Немає зв’язку. Грай далі: прогрес надішлеться, коли він повернеться.',
       elsewhere: 'Гру продовжено на іншому пристрої. Завантажено останнє збереження.',
       refused: 'Перенести цю компанію в акаунт не вдалося. Вона залишилася в цьому браузері.',
+    },
+  },
+  release: {
+    title: 'Що нового',
+    items: {
+      cafe: { title: 'Кафе в місті', text: 'Відстій коротку зміну баристою. Раз на день це піднімає настрій усій команді.' },
+      joint: { title: 'Спільні проєкти стали зрозумілішими', text: 'Спершу обираєш проєкт, потім партнера. Обоє бачите, хто що робить і скільки за це платять.' },
+      phone: { title: 'На телефоні зручніше', text: 'Ліди, проєкти й команда тепер відкриваються на весь екран.' },
+      pnl: { title: 'P&L виправлено', text: 'У частини компаній звіт не відкривався. Тепер він відкривається в усіх.' },
     },
   },
   barista: {
