@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
+import { IdleReport } from '@/components/farm/IdleReport';
 import { roleLabel } from '@/components/play/format';
 import type { AimKind } from '@/game/farm/catalog';
 import { aimResult, aimsAfter, jamOf, leakOf, profitOf, runwayOf, weekStart, type FarmState, type LedgerWeek } from '@/game/farm/engine';
@@ -91,6 +92,7 @@ export function WeekDialog({
         ) : (
           <p className="bug-clean">{say('clean')}</p>
         )}
+        <IdleReport state={state} weeks={[week]} now={now} />
         {jam && (
           <>
             <h3>{say('jam', { most: roleLabel(t, jam.most) })}</h3>

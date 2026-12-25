@@ -237,6 +237,10 @@ function Create({ state, now, act }: Props) {
           <dt>{say('plans.missed')}</dt>
           <dd>{fmt(0 - plan.missed)}</dd>
         </div>
+        <div>
+          <dt>{say('plans.wages')}</dt>
+          <dd>{fmt(0 - plan.wages)}</dd>
+        </div>
         {Number.isFinite(plan.build) && (
           <div>
             <dt>{say('plans.build')}</dt>

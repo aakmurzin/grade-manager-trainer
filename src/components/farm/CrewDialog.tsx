@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { wearOf } from '@/components/farm/farmUi';
+import { LeaveSoon } from '@/components/farm/LeaveDialog';
 import { Needs } from '@/components/farm/Needs';
 import { Face, TierTag } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
@@ -104,6 +105,7 @@ export function CrewDialog({
                         ? say('busy', { time: time(p.task.to - (p.task.kind === 'away' ? now : workClock(state, now))) })
                         : t('farm.team.holding')}
                   </span>
+                  <LeaveSoon p={p} now={now} />
                 </span>
               </label>
             );
