@@ -163,6 +163,7 @@ export const UI_ES: UiMessages = {
       practice: 'Práctica para {tier}: {have} de {need} tareas',
       coffee: 'Café · {amount}',
       coffeeWait: 'Café en {time}',
+      energyAfter: 'Esta energía le quedará al terminar la tarea. La tarea no se retrasa por eso, y un café suma {n}.',
       train: 'A {tier} · {amount} · {time}',
       view: 'Vista del equipo',
       tiles: 'Cuadrícula',
@@ -1077,6 +1078,7 @@ export const UI_ES: UiMessages = {
     release: {
       title: 'Novedades',
       items: {
+        coffeeAtWork: { title: 'Café en pleno trabajo', text: 'Invita un café a quien está en una tarea larga, para que empiece la siguiente con energía. La ficha muestra cuánta le quedará.' },
         firstSteps: { title: 'Un comienzo claro para nuevos jugadores', text: 'El juego muestra paso a paso qué tocar, del primer cliente al primer programador. El sector se elige tras el primer cobro.' },
         tryOn: { title: 'Prueba los muebles antes de comprar', text: 'El mueble aparece enseguida en la oficina. Toca el suelo para moverlo, gíralo y paga solo cuando te guste.' },
         inOrder: { title: 'Proyectos en buen orden', text: 'Primero el dinero, los errores y las entregas; luego los proyectos que tu gente libre puede tomar. Lo que está en marcha va abajo.' },

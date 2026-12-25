@@ -162,6 +162,7 @@ export const FARM_EN = {
     practice: 'Practice for {tier}: {have} of {need} tasks',
     coffee: 'Coffee · {amount}',
     coffeeWait: 'Coffee in {time}',
+    energyAfter: 'This much is left after the task. It does not slow the task down, and coffee adds {n}.',
     train: 'To {tier} · {amount} · {time}',
     view: 'Team view',
     tiles: 'Tiles',
@@ -1076,6 +1077,7 @@ export const FARM_EN = {
   release: {
     title: 'What’s new',
     items: {
+      coffeeAtWork: { title: 'Coffee at work', text: 'Bring coffee to people in the middle of a long task, so that they start the next one with energy. The card says how much is left after the task.' },
       firstSteps: { title: 'A clear start for new players', text: 'The game now shows step by step what to press, from the first client to the first developer. The industry is chosen after the first money.' },
       tryOn: { title: 'Try furniture before you buy', text: 'A piece now stands in the office right away. Tap the floor to move it, turn it, and pay only when you like it.' },
       inOrder: { title: 'Projects in a handy order', text: 'Money, bugs and releases come first, then the projects your free people can take. Work in progress is at the bottom.' },
@@ -1424,6 +1426,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
     practice: 'Опыт до {tier}: {have} из {need} задач',
     coffee: 'Кофе · {amount}',
     coffeeWait: 'Кофе через {time}',
+    energyAfter: 'Столько сил останется после задачи. Саму задачу это не замедляет, а кофе добавит {n}.',
     train: 'До {tier} · {amount} · {time}',
     view: 'Вид команды',
     tiles: 'Плитка',
@@ -2338,6 +2341,7 @@ export const FARM_RU: Same<typeof FARM_EN> = {
   release: {
     title: 'Что нового',
     items: {
+      coffeeAtWork: { title: 'Кофе прямо за работой', text: 'Угощай людей кофе посреди длинной задачи, чтобы следующую они начали с силами. В карточке видно, сколько сил останется.' },
       firstSteps: { title: 'Понятный старт для новичков', text: 'Игра по шагам показывает, что нажать: от первого клиента до первого разработчика. Отрасль теперь выбирают после первых денег.' },
       tryOn: { title: 'Мебель можно примерить', text: 'Предмет сразу стоит в офисе. Нажимай на пол, чтобы двигать его, поворачивай и плати, только когда всё нравится.' },
       inOrder: { title: 'Проекты по порядку', text: 'Сверху деньги, баги и сдача, сразу под ними проекты, на которые есть свободные люди. То, что в работе, внизу.' },
@@ -2686,6 +2690,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
     practice: 'Досвід до {tier}: {have} з {need} задач',
     coffee: 'Кава · {amount}',
     coffeeWait: 'Кава через {time}',
+    energyAfter: 'Стільки сил залишиться після задачі. Саму задачу це не сповільнює, а кава додасть {n}.',
     train: 'До {tier} · {amount} · {time}',
     view: 'Вигляд команди',
     tiles: 'Плитка',
@@ -3600,6 +3605,7 @@ export const FARM_UA: Same<typeof FARM_EN> = {
   release: {
     title: 'Що нового',
     items: {
+      coffeeAtWork: { title: 'Кава просто за роботою', text: 'Пригощай людей кавою посеред довгої задачі, щоб наступну вони почали із силами. У картці видно, скільки сил залишиться.' },
       firstSteps: { title: 'Зрозумілий старт для новачків', text: 'Гра крок за кроком показує, що натиснути: від першого клієнта до першого розробника. Галузь тепер обирають після перших грошей.' },
       tryOn: { title: 'Меблі можна приміряти', text: 'Предмет одразу стоїть в офісі. Натискай на підлогу, щоб рухати його, повертай і плати, лише коли все подобається.' },
       inOrder: { title: 'Проєкти за порядком', text: 'Зверху гроші, баги і здача, одразу під ними проєкти, на які є вільні люди. Те, що в роботі, внизу.' },

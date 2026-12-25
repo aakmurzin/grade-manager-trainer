@@ -725,6 +725,10 @@ export const energyRate = (s: FarmState) =>
 export const energyOf = (s: FarmState, p: Staff, now: number) =>
   clamp(p.energy + (Math.max(0, now - p.energyAt) / HOUR) * energyRate(s), 0, 100);
 
+/** Somebody at work gets it too: the energy stays with them for after the task. Only those out of the office do not. */
+export const canCoffee = (s: FarmState, p: Staff, now: number) =>
+  p.task?.kind !== 'away' && now >= p.coffeeAt && energyOf(s, p, now) < 100 && s.money >= COFFEE.cost;
+
 export const isTired = (s: FarmState, p: Staff, now: number) => energyOf(s, p, now) < ENERGY.tiredBelow;
 
 const treeOf = (s: FarmState) => s.decor.find((d) => d.kind === 'xmas');
@@ -3316,9 +3320,10 @@ function apply(s: FarmState, a: FarmAction): void {
     }
     case 'COFFEE': {
       const p = s.staff.find((x) => x.id === a.id);
-      if (!p || p.task || now < p.coffeeAt || energyOf(s, p, now) >= 100 || !pay(s, 'training', COFFEE.cost)) return;
+      if (!p || !canCoffee(s, p, now) || !pay(s, 'training', COFFEE.cost)) return;
       p.energy = Math.min(100, energyOf(s, p, now) + COFFEE.energy);
-      p.energyAt = now;
+      // At work `energyAt` is the end of the task.
+      p.energyAt = Math.max(p.energyAt, now);
       p.coffeeAt = now + COFFEE.every;
       return;
     }
