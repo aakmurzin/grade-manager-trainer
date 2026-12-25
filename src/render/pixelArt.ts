@@ -5,7 +5,7 @@ import atlas from './pixelAtlas.json';
 import { fitText, pixelText } from './pixelFont';
 
 /** Bump after `npm run assets:pixel` so browsers drop the old sprites. */
-export const PX_V = '4';
+export const PX_V = '5';
 export const pxUrl = (key: string) => `/assets/px/${key}.png?v=${PX_V}`;
 
 const { cell, frames, names } = atlas;
@@ -15,7 +15,8 @@ export type PersonFrame =
   | 'idle' | 'blink' | 'tired'
   | 'walk0' | 'walk1' | 'walk2' | 'walk3'
   | 'back0' | 'back1' | 'back2' | 'back3'
-  | 'sit0' | 'sit1' | 'sitTired0' | 'sitTired1';
+  | 'sit0' | 'sit1' | 'sitTired0' | 'sitTired1'
+  | 'call0' | 'call1';
 
 /** Sprite origin (back corner of its tile) and size, px. */
 export function spriteBox(key: string): { ox: number; oy: number; w: number; h: number } {

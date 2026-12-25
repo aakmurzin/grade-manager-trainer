@@ -43,7 +43,9 @@ export function plateAt(lot: Lot) {
 export const MINE: Lot = { i: 2, j: 2 };
 export const GRADE: Lot = { i: 1, j: 0 };
 export const PARK: Lot = { i: 1, j: 2 };
-const taken = [MINE, GRADE, PARK];
+/** Always next door: people play there. */
+export const CAFE: Lot = { i: 3, j: 2 };
+const taken = [MINE, GRADE, PARK, CAFE];
 /** The rest, the nearest to the player first. */
 export const LOTS: Lot[] = Array.from({ length: cols * rows }, (_, n) => ({ i: n % cols, j: Math.floor(n / cols) }))
   .filter((l) => !taken.some((t) => t.i === l.i && t.j === l.j))

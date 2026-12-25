@@ -1,7 +1,9 @@
 import type { DomainId, SkillTier } from '@/game/decisionLog/types';
+import { starsFor } from '@/game/farm/barista';
 import { rngFloat, rngInt, rngPick, initRngState } from '@/game/engine/rng';
 import { isDeskTile, officeGrid, teamSlots } from '@/game/layout';
 import {
+  BARISTA,
   BILLS,
   BILL_LEVEL,
   BILL_PAUSE,
@@ -38,6 +40,7 @@ import {
   type Comfort,
   AWARDS,
   COOP,
+  COOP_SIZES,
   GIFT,
   TREAT,
   TREATS,
@@ -424,6 +427,8 @@ export interface FarmState {
   sent?: { id: string; to: string; project: GiftProject }[];
   /** Presents sent today, by company name, and how many were enjoyed today. */
   treats?: { day: number; sent: { to: string; treat: Treat }[]; got: number };
+  /** The best shift in the café today, in stars. */
+  barista?: { day: number; stars: number };
   /** The last projects and presents taken from others, so that none comes twice. */
   gifts?: string[];
   /** Experience from projects in this field, see STARS. */
@@ -1045,7 +1050,8 @@ export function recentWeeks(s: FarmState, now: number, count: number): LedgerWee
   const first = Math.max(last - count + 1, Math.min(last, s.ledger[0]?.week ?? last));
   return Array.from({ length: last - first + 1 }, (_, i) => {
     const week = first + i;
-    return s.ledger.find((w) => w.week === week) ?? { ...NO_FLOWS, week };
+    // Weeks written before a new kind of income or cost do not have it.
+    return { ...NO_FLOWS, week, ...s.ledger.find((w) => w.week === week) };
   });
 }
 
@@ -1330,7 +1336,28 @@ function priceOf(s: FarmState, kind: ProjectKind, domain: DomainId, roll: number
 /** The player's half of a contract for two at the prices of this company. */
 export const jointPrice = (s: FarmState, x: Pick<JointTerms, 'kind' | 'domain' | 'load'>) =>
   Math.round((priceOf(s, x.kind, x.domain, 100) * x.load * COOP.pay) / 10) * 10;
-export const jointBonus = (j: Joint) => Math.round(j.price * COOP.bonus);
+/** What two companies are going to do: the size of the contract and the industry of the half of whoever invites. */
+export type JointOffer = { size: number; field: FarmField };
+/** The biggest contract for two a company of this level can take: an index in COOP_SIZES. */
+export const jointSize = (level: number) => COOP_SIZES.filter((x) => x.level <= level).length - 1;
+/** The industry of the partner's half: their own, if it is not the one already taken. */
+export const otherHalf = (partner: Fielded, taken: FarmField): FarmField =>
+  fieldsOf(partner).find((f) => f !== taken) ?? FARM_DOMAINS[(FARM_DOMAINS.indexOf(taken) + 1) % FARM_DOMAINS.length]!;
+/** Contracts for two to choose from, the best paid first; `partnerLevel` when it is known who joins. */
+export function jointOffers(s: FarmState, partnerLevel = Infinity) {
+  const size = jointSize(Math.min(levelOf(s), partnerLevel));
+  return COOP_SIZES.slice(0, size + 1)
+    .flatMap(({ kind, load }, i) => fieldsOf(s).map((field) => ({ size: i, field, kind, price: jointPrice(s, { kind, load, domain: field }) })))
+    .sort((a, b) => b.price - a.price)
+    .slice(0, 3);
+}
+/** The same contract from the side of the company that is invited. */
+export function invitedHalf(s: FarmState, offer: JointOffer) {
+  const { kind, load } = COOP_SIZES[Math.max(0, Math.min(offer.size, jointSize(levelOf(s))))]!;
+  const field = otherHalf(s, offer.field);
+  return { kind, field, price: jointPrice(s, { kind, load, domain: field }) };
+}
+export const jointBonus = (j: Pick<Joint, 'price'>) => Math.round(j.price * COOP.bonus);
 export const giftPrice = (p: GiftProject) => Math.round(p.price * GIFT.share);
 
 /** Today's presents; yesterday's are forgotten. */
@@ -1339,6 +1366,8 @@ export const canTreat = (s: FarmState, to: string, treat: Treat, now: number) =>
   const { sent } = treatsOf(s, now);
   return sent.length < TREAT.perDay && !sent.some((x) => x.to === to && x.treat === treat) && s.money >= TREATS[treat].cost;
 };
+/** Stars earned in the café today. */
+export const baristaToday = (s: FarmState, now: number) => (s.barista?.day === dayOf(now) ? s.barista.stars : 0);
 export const canEnjoy = (s: FarmState, now: number) => treatsOf(s, now).got < TREAT.perDay;
 
 /** The partner studio takes over the player's half. */
@@ -2406,6 +2435,8 @@ export type FarmAction =
   | { type: 'TAKE_TREAT'; id: string; treat: Present }
   /** `to`: the name of a company in the city. */
   | { type: 'SEND_TREAT'; to: string; treat: Treat }
+  /** `served`: guests of the café who got their drink in one shift. */
+  | { type: 'BARISTA'; served: number }
   | { type: 'SELL'; leadId: string; by?: string }
   | { type: 'DECLINE_LEAD'; leadId: string }
   /** `crew`: whom the player has picked for a stage of the big contract. */
@@ -2490,7 +2521,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'COLLECT_PRODUCT', 'RESTORE_PRODUCT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS', 'SEEN_WEEK']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'COLLECT_PRODUCT', 'RESTORE_PRODUCT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS', 'SEEN_WEEK', 'BARISTA']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -2589,6 +2620,18 @@ function apply(s: FarmState, a: FarmAction): void {
         p.mood = Math.min(100, moodOf(s, p, now) + mood);
         p.moodAt = now;
       }
+      // Moves the counter, so that the server and the browser notice when they disagree.
+      nextId(s, 'g');
+      return;
+    }
+    case 'BARISTA': {
+      const stars = starsFor(a.served);
+      const before = baristaToday(s, now);
+      if (stars <= before) return;
+      // A better shift the same day adds only the difference.
+      const mood = BARISTA.mood[stars]! - BARISTA.mood[before]!;
+      s.barista = { day: dayOf(now), stars };
+      cheer(s, () => mood);
       // Moves the counter, so that the server and the browser notice when they disagree.
       nextId(s, 'g');
       return;

@@ -1,5 +1,5 @@
 import type { FarmField, Present } from '@/game/farm/catalog';
-import type { GiftProject, JointTerms } from '@/game/farm/engine';
+import type { GiftProject, JointOffer, JointTerms } from '@/game/farm/engine';
 
 /** What the player sees of joint work with others. Nobody's email or id is here. */
 export type Coop = {
@@ -8,8 +8,9 @@ export type Coop = {
   /** When the next contract may begin; null: now. */
   freeAt: number | null;
   /** The own invitation nobody has answered yet: to a company, or to whoever opens the link. */
-  invite: { id: string; to: string | null; code: string | null } | null;
-  incoming: { id: string; from: string; level: number; field: FarmField | null }[];
+  invite: { id: string; to: string | null; code: string | null; offer: JointOffer | null } | null;
+  /** `offer` is null in invitations from before the project was chosen first. */
+  incoming: { id: string; from: string; level: number; field: FarmField | null; offer: JointOffer | null }[];
   /** The latest contract, until both know how it ended. */
   joint: {
     terms: JointTerms;
@@ -29,10 +30,10 @@ export type Coop = {
 };
 
 /** What an invite link shows before it is accepted. */
-export type CoopInvite = { kind: 'joint' | 'friend'; id: string; from: string; level: number; field: FarmField | null };
+export type CoopInvite = { kind: 'joint' | 'friend'; id: string; from: string; level: number; field: FarmField | null; offer: JointOffer | null };
 
 export type CoopRequest =
-  | { do: 'invite'; name?: string; friend?: string }
+  | { do: 'invite'; name?: string; friend?: string; offer?: JointOffer }
   | { do: 'link' }
   | { do: 'accept' | 'decline' | 'cancel'; id: string };
 /** Reasons an answer is no; the texts are in `farm.coop.errors`. */

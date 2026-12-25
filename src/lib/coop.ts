@@ -4,7 +4,7 @@ import { getDb } from '@/db/client';
 import { farmCoop, farmSaves, trainerUsers } from '@/db/schema';
 import { COOP, COOP_SIZES, FARM_DOMAINS, GIFT, PROJECTS, TREAT, WELCOME, type FarmField } from '@/game/farm/catalog';
 import type { Coop, CoopError, CoopInvite } from '@/game/farm/coop';
-import { fieldsOf, levelOf, type FarmState, type JointTerms } from '@/game/farm/engine';
+import { fieldsOf, jointSize, levelOf, otherHalf, type FarmState, type JointOffer, type JointTerms } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
 import type { TimedAction } from '@/game/farm/sync';
 
@@ -46,6 +46,9 @@ const waitOf = (r: Row) => (r.kind === 'friend' ? Infinity : r.treat === 'welcom
 const isOpen = (r: Row, now: number) => !r.acceptedAt && !r.declinedAt && r.createdAt.getTime() > now - waitOf(r);
 /** Rows that make two players friends: one came by the link of the other, or they have shared a contract. */
 const isFriendly = (r: Row) => (r.kind === 'joint' || r.kind === 'friend') && !!r.acceptedAt;
+
+/** What the one who invites has chosen; the partner's half is known only once somebody accepts. */
+const offerOf = (r: Row): JointOffer | null => (r.size != null && r.hostField ? { size: r.size, field: r.hostField } : null);
 
 function sidesOf(r: Named, me: string) {
   const isHost = r.hostId === me;
@@ -207,10 +210,10 @@ export async function coopOf(me: string): Promise<Coop | null> {
   return {
     named: !!self.name,
     freeAt: free === Infinity ? null : free,
-    invite: invited ? { id: invited.id, to: invited.guestId && other(invited, me).name, code: invited.code } : null,
+    invite: invited ? { id: invited.id, to: invited.guestId && other(invited, me).name, code: invited.code, offer: offerOf(invited) } : null,
     incoming: incoming.map((r) => {
       const state = senders.find((x) => x.id === r.hostId)?.state ?? null;
-      return { id: r.id, from: nameOf(r.hostName), level: levelIn({ state }), field: state?.field ?? null };
+      return { id: r.id, from: nameOf(r.hostName), level: levelIn({ state }), field: state?.field ?? null, offer: offerOf(r) };
     }),
     joint: sides
       ? { terms: sides.terms, theirs: sides.theirs, mineDone: sides.mineAt != null, theirsDone: sides.theirsAt != null, both: resultOf(sides, now) }
@@ -233,7 +236,7 @@ export async function inviteBy(code: string): Promise<CoopInvite | null> {
   const [r] = flat(await select().where(eq(farmCoop.code, code)).limit(1));
   if (!r?.hostId || !isOpen(r, Date.now())) return null;
   const from = await byId(r.hostId);
-  return from?.state ? { kind: r.kind === 'friend' ? 'friend' : 'joint', id: r.id, from: nameOf(from.name), level: levelIn(from), field: from.state.field ?? null } : null;
+  return from?.state ? { kind: r.kind === 'friend' ? 'friend' : 'joint', id: r.id, from: nameOf(from.name), level: levelIn(from), field: from.state.field ?? null, offer: offerOf(r) } : null;
 }
 
 /** Takes back whatever this player has sent and nobody has accepted. */
@@ -245,7 +248,7 @@ const withdraw = (me: string) =>
 const codeOf = () => Buffer.from(crypto.getRandomValues(new Uint8Array(9))).toString('base64url');
 
 /** Invites a company from the city, a friend by an earlier contract, or whoever gets the link. */
-export async function invite(me: string, to: { name?: string; friend?: string }): Promise<CoopError | null> {
+export async function invite(me: string, to: { name?: string; friend?: string; offer?: JointOffer }): Promise<CoopError | null> {
   const self = await byId(me);
   if (!self?.state) return 'failed';
   if (!self.name) return 'name';
@@ -253,6 +256,7 @@ export async function invite(me: string, to: { name?: string; friend?: string })
   const rows = await rowsOf(me);
   if (freeAt(self, rows, Date.now()) != null) return 'busy';
   let guestId: string | null = null;
+  let level = levelIn(self);
   if (to.name != null || to.friend != null) {
     const known = rows.find((r) => r.id === to.friend && isFriendly(r));
     const friendId = known && other(known, me).id;
@@ -264,9 +268,17 @@ export async function invite(me: string, to: { name?: string; friend?: string })
     const refused = rows.some((r) => r.hostId === me && r.guestId === them.id && r.declinedAt && r.declinedAt.getTime() > Date.now() - COOP.inviteDays * 24 * HOUR);
     if (refused) return 'theyBusy';
     guestId = them.id;
+    level = Math.min(level, levelIn(them));
   }
   await withdraw(me);
-  await getDb().insert(farmCoop).values({ kind: 'joint', hostId: me, guestId, code: guestId ? null : codeOf() });
+  await getDb().insert(farmCoop).values({
+    kind: 'joint',
+    hostId: me,
+    guestId,
+    code: guestId ? null : codeOf(),
+    // Only a contract this company can take, in its own industry.
+    ...(to.offer && fieldsOf(self.state).includes(to.offer.field) && { size: Math.min(to.offer.size, jointSize(level)), hostField: to.offer.field }),
+  });
   return null;
 }
 
@@ -308,7 +320,7 @@ export async function friendsOf(me: string): Promise<string[]> {
   return [...new Set(rows.filter(isFriendly).flatMap((r) => other(r, me).id ?? []))].slice(0, MAX_FRIENDS);
 }
 
-/** Different industries where the two companies allow it. */
+/** Different industries where the two companies allow it, for invitations without a chosen project. */
 function halves(a: Outside, b: Outside): [FarmField, FarmField] {
   for (const x of fieldsOf(a)) for (const y of fieldsOf(b)) if (x !== y) return [x, y];
   const same = a.field ?? 'ecommerce';
@@ -330,14 +342,14 @@ export async function accept(me: string, id: string): Promise<CoopError | null> 
   if (freeAt(self, own, now) != null) return 'busy';
   if (freeAt(them, theirs, now) != null) return 'theyBusy';
   const level = Math.min(levelIn(self), levelIn(them));
-  const [hostField, guestField] = halves(them.state, self.state);
+  const [hostField, guestField] = r.hostField ? [r.hostField, otherHalf(self.state, r.hostField)] : halves(them.state, self.state);
   const [taken] = await getDb()
     .update(farmCoop)
     .set({
       guestId: me,
       acceptedAt: new Date(now),
       dueAt: new Date(now + COOP.days * 24 * HOUR),
-      size: COOP_SIZES.filter((x) => x.level <= level).length - 1,
+      size: Math.min(r.size ?? Infinity, jointSize(level)),
       hostField,
       guestField,
     })

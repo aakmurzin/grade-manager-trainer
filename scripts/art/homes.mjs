@@ -156,6 +156,36 @@ const headquarters = () => make(58, 52, 330, (s) => { const N = 14, F = 13, BASE
   const [x, y] = s.P(29, 26, top + 3); s.group(); for (const o of [-26, 24]) for (let j = -16; j < 2; j++) for (let i = 0; i < 3; i++) s.put(x + o + i, y + j, hex('#4a5c88'), 1e4); logoBoard(s, x - 40, y - 112, 2e4);
   door(s, 18, 52, 20, 16, '#0070f2'); awning(s, 18, 52, 20, 17, '#0070f2');
   tree(s, 67, 6); tree(s, 67, 24); tree(s, 67, 42); tree(s, -4, 61); bush(s, 8, 60, 5); bush(s, 50, 60, 5); lamp(s, 70, 62); });
+/** A cup facing the viewer, so that it reads from any distance. x, y: the middle of its bottom. */
+const bigCup = (s, x, y, d) => { const H = 28, C = hex('#fffaf0'), R = hex('#e8453c'), W = (j) => 13 + Math.round(j * 8 / H);
+  s.group(); for (let j = -9; j <= 9; j++) for (let i = 0; i <= 11; i++) { const q = (i / 10.5) ** 2 + (j / 9) ** 2; if (q <= 1 && q > .34) s.put(x + 16 + i, y - 16 + j, j > 3 ? dark(C, .16) : C, d); }
+  s.group(); for (let i = -24; i <= 24; i++) for (let j = -4; j <= 4; j++) if ((i / 24) ** 2 + (j / 4) ** 2 <= 1) s.put(x + i, y + j, j > 1 ? dark(C, .2) : lite(C, .2), d + .1);
+  s.group(); for (let j = 0; j <= H; j++) { const w = W(j); for (let i = -w; i <= w; i++) { const dip = Math.round(4 * Math.sqrt(1 - (i / (w + .5)) ** 2)), band = j > 8 && j < 20, heart = [' ## ## ', '#######', '#######', ' ##### ', '  ###  ', '   #   '][17 - j]?.[i + 3] === '#'; const c = band ? (heart ? C : R) : C; s.put(x + i, y - j + dip - 2, i > w * .55 ? dark(c, .2) : i < -w * .7 ? lite(c, .3) : c, d + .2); } }
+  s.group(); for (let i = -21; i <= 21; i++) for (let j = -5; j <= 5; j++) { const q = (i / 21.4) ** 2 + (j / 5.3) ** 2; if (q <= 1) s.put(x + i, y - H - 2 + j, q > .66 ? C : hex(j < -1 ? '#6b3f2a' : (i + 4) ** 2 / 40 + (j - 1) ** 2 / 3 < 1 ? '#e8c08a' : '#9a5f3a'), d + .3); }
+  s.group(false); for (const [o, n] of [[-8, 14], [1, 19], [10, 13]]) for (let k = 0; k < n; k++) for (let i = 0; i < 3; i++) s.put(x + o + i + Math.round(Math.sin(k / 2.6 + o) * 2), y - H - 9 - k, hex(i === 2 ? '#dfe9fb' : '#ffffff'), d + .4); };
+/** A round table with two stools under an umbrella, drawn to face the viewer like the cup. */
+const parasol = (s, a, b, c) => { const [x, y] = s.P(a, b), d = (k) => a + b + k, disc = (cx, cy, rx, ry, col, k) => { for (let j = -ry; j <= ry; j++) for (let i = -rx; i <= rx; i++) if ((i / (rx + .3)) ** 2 + (j / (ry + .3)) ** 2 <= 1) s.put(cx + i, cy + j, col, k); }, C = hex(c), W = hex('#fff8ea');
+  for (const o of [-12, 12]) { s.group(); for (let j = 0; j < 5; j++) for (let i = -2; i <= 2; i++) s.put(x + o + i, y + j - 2, hex('#a86a42'), d(3)); disc(x + o, y - 4, 4, 2, hex('#d99a5b'), d(4)); }
+  s.group(); for (let j = 0; j < 9; j++) for (let i = -1; i <= 1; i++) s.put(x + i, y - j + 2, hex('#8f86ad'), d(8)); s.group(); disc(x, y - 7, 9, 3, W, d(10));
+  s.group(); for (let j = 0; j < 15; j++) s.put(x, y - 8 - j, hex('#c9b99a'), d(12));
+  s.group(); for (let j = 0; j <= 11; j++) { const w = Math.round(17 * Math.sqrt(1 - ((11 - j) / 12) ** 2)); for (let i = -w; i <= w; i++) { const k = Math.floor((i / (w + .5) + 1) * 3.5); if (j === 11 && (i + 40) % 5 === 0) continue; const col = k % 2 ? W : C; s.put(x + i, y - 31 + j, i > w * .5 ? dark(col, .16) : i < -w * .5 ? lite(col, .16) : col, d(20)); } } s.put(x, y - 32, W, d(20)); };
+/** The café: people know it by the cup on the roof, so it needs no words. */
+const cafe = () => make(40, 34, 90, (s) => { const wall = '#3fa79b', red = '#e8453c', cream = '#fff8ea';
+  s.group(); s.box(0, 0, 0, 40, 34, 30, wall, (f, u, v) => (f === 't' ? undefined : v < 4 ? (f === 'l' ? '#8a5a44' : '#6d4540') : v % 5 === 0 ? dark(hex(wall), f === 'l' ? .12 : .36) : undefined));
+  // Cakes on the shelf and warm light behind the glass.
+  const show = (u, v, w, h) => (u === 0 || u === w - 1 || v === 0 || v === h - 1 || u % 9 === 0 ? cream : v < 4 ? ['#e8a02e', '#f3c07a', '#d9704a', '#8a4b3c'][(u >> 1) % 4] : v === 4 ? '#c98f63' : (u + v) % 11 < 2 ? '#fff8d8' : '#ffdf86');
+  s.group(); s.box(2, 34, 6, 21, 35, 22, cream, (f, u, v) => (f === 'l' ? show(u, v, 19, 16) : undefined));
+  s.group(); s.box(40, 3, 6, 41, 31, 22, cream, (f, u, v) => (f === 'r' ? show(u, v, 28, 16) : undefined));
+  door(s, 26, 34, 10, 20, '#c8453c');
+  const stripe = (k) => ((k >> 2) % 2 ? cream : undefined);
+  s.group(); for (let k = 0; k < 3; k++) s.box(0, 34, 26 - k * 1.5, 40, 36 + k * 1.5, 28 - k * 1.5, red, (f, u) => (f !== 'r' ? stripe(u) : undefined));
+  s.group(); for (let k = 0; k < 3; k++) s.box(40, 0, 26 - k * 1.5, 42 + k * 1.5, 34, 28 - k * 1.5, red, (f, u, v) => (f !== 'l' ? stripe(f === 't' ? v : u) : undefined));
+  cap(s, 0, 0, 30, 40, 34, cream, '#b98a68');
+  s.group(); s.box(2, 35, 2, 21, 37, 5, '#9a5f3a'); for (let i = 0; i < 5; i++) { s.group(); s.blob(4 + i * 4, 37, 5, 0, -2, 3, 3, i % 2 ? '#ff8fa3' : '#58c070', 4); }
+  const [x, y] = s.P(20, 18, 34); bigCup(s, x, y, 1e4);
+  parasol(s, 52, 6, red); parasol(s, 52, 27, '#ffc83d');
+  s.group(); s.box(22, 44, 0, 29, 46, 11, '#8a5a44', (f, u, v) => (f === 'l' && u > 0 && u < 6 && v > 1 && v < 10 ? (v === 7 || v === 5 && u < 5 || v === 3 && u > 1 ? cream : '#3a3f4e') : undefined));
+  tree(s, -4, 42); bush(s, 43, 45, 4); lamp(s, 12, 46); });
 /** Business centre during the fit-out: scaffolding, nets, a crane and materials */
 const works = () => make(46, 38, 90, (s) => {
   tower(s, 0, 0, 0, 46, 38, 1, 19, { wall: '#b9a08c', pitch: 11, gap: 2, sill: 4, top: 4, lit: 0 });
@@ -173,4 +203,4 @@ const boxes = () => { const s = new Scene(160, 140, 80, 70), b = (a, c, z, w, h,
 
 /** Truck and boxes in front of the new building. */
 const moving = (home) => { const layers = [[home, 44, 0], [boxes(), 0, home.h - 48], [truck(), 84, home.h - 40]], w = home.w + 44, h = home.h + 64, c = new Array(w * h).fill(null); for (const [s, x0, y0] of layers) for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const k = s.c[y * s.w + x], X = x + x0, Y = y + y0; if (k && X >= 0 && Y >= 0 && X < w && Y < h && !(k[3] && c[Y * w + X])) c[Y * w + X] = k; } return { w, h, c, ox: 0, oy: 0, signs: layers.flatMap(([s, x, y]) => (s.signs ?? []).map((o) => ({ ...o, x: o.x + x, y: o.y + y }))) }; };
-export const HOME_ART = {}; [garage, business, floor_, own, sky].forEach((f, i) => { const s = f(); HOME_ART[`home${i}`] = s; if (i) HOME_ART[`move${i}`] = moving(s); }); HOME_ART.works = works(); HOME_ART.grade = headquarters();
+export const HOME_ART = {}; [garage, business, floor_, own, sky].forEach((f, i) => { const s = f(); HOME_ART[`home${i}`] = s; if (i) HOME_ART[`move${i}`] = moving(s); }); HOME_ART.works = works(); HOME_ART.grade = headquarters(); HOME_ART.cafe = cafe();

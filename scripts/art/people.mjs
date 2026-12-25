@@ -178,6 +178,28 @@ const SIT = [`
 ...DDDDSSTTuddd...
 ....DDDuTTTSSd....
 .....TTTTTTTSS....`];
+/** On the phone: one hand holds it at the ear, the other types or helps to explain. */
+const CALL = [`
+.....TTTTTTTTT....
+DDuAATTTTTTTTaaa..
+DDDAATTTTTTTTTaaa.
+DDDAAuTTTTTTTuaaa.
+.DDAAuTTTTTTTuaaa.
+..AAAuTTTTTTTuddd.
+...AuTTTTTTTuddd..
+.....TTTTTTuddd...
+.....TTTTTTSSd....
+.....TTTTTTTtt....`, `
+.....TTTTTTTTT....
+DDuAATTTTTTTTaa.SS
+DDDAATTTTTTTTTaaSS
+DDDAAuTTTTTTTuaadd
+.DDAAuTTTTTTTuaadd
+..AAAuTTTTTTTuaad.
+...AuTTTTTTTTuaa..
+.....TTTTTTTTt....
+.....TTTTTTTtt....
+.....TTTTTTTtt....`];
 const LEGS = {
   stand: `
 .....pPPPPPPpp....
@@ -280,7 +302,7 @@ const PROP = { w: '#ffffff', x: '#d63a45', y: '#ffd24a', n: '#3a2c55', b: '#9a5f
 const TIE = { sales: '#e0404a', designer: '#e0404a', hr: '#ff5d73', team_lead: '#0351ff', accountant: '#2f9e6a', qa: '#3fae7a', support: '#ff5d73', devops: '#f0803a' };
 
 export const CELL = { w: 26, h: 48 };
-export const FRAMES = ['idle', 'blink', 'tired', 'walk0', 'walk1', 'walk2', 'walk3', 'back0', 'back1', 'back2', 'back3', 'sit0', 'sit1', 'sitTired0', 'sitTired1'];
+export const FRAMES = ['idle', 'blink', 'tired', 'walk0', 'walk1', 'walk2', 'walk3', 'back0', 'back1', 'back2', 'back3', 'sit0', 'sit1', 'sitTired0', 'sitTired1', 'call0', 'call1'];
 
 /** Team merch is drawn once in key colours; the game swaps them for the picked colour and puts the company's letter in. */
 const KEY = '#fe10ee', LETTER = '#10fe30';
@@ -292,7 +314,7 @@ export function personFrame(role, name, frame, merch) {
   const o = { ...NAMES[name], ...ROLES[role], ...NAMES[name].own?.[role], ...(merch && { top: KEY, cap: KEY, sleeves: undefined, short: 0 }) }, H = hex(o.hair), S = hex(o.skin), T = hex(o.top), P = hex(o.pants), F = hex(o.shoes), Q = hex(o.cap ?? '#e8453c'), A = o.sleeves ? hex(o.sleeves) : T;
   const D = o.short ? S : A;
   const pal = { ...PROP, x: TIE[role] ?? PROP.x, n: role === 'designer' ? '#3a2c55' : '#8f86ad', H, h: lite(H, .2), S, l: lite(S, .3), s: dark(S, .2), B: dark(H, .1), K: '#241a38', W: '#ffffff', C: hex('#ff8d7d').map((v, i) => Math.round(v * .45 + S[i] * .55)), M: dark(S, .5), e: dark(S, .36), T, t: dark(T, .22), u: dark(T, .4), A, a: dark(A, .22), D, d: dark(D, .22), P, p: dark(P, .24), o: dark(P, .5), F, f: dark(F, .25), G: dark(F, .5), Q, q: lite(Q, .22), R: o.style === 'pony' ? hex('#ff5d73') : dark(Q, .35), J: '#2b2340', Z: '#8fd8ff', I: '#6c7488' };
-  const back = frame.startsWith('back'), sitting = frame.startsWith('sit'), tired = /tired/i.test(frame), step = /\d$/.test(frame) && !sitting ? +frame.at(-1) : -1;
+  const back = frame.startsWith('back'), call = frame.startsWith('call'), sitting = call || frame.startsWith('sit'), tired = /tired/i.test(frame), step = /\d$/.test(frame) && !sitting ? +frame.at(-1) : -1;
   const head = rows(HEAD[o.style]), n = head.length, eye = head.findIndex((r) => r.includes('K'));
   if (o.beard) for (let y = n - 5; y < n - 1; y++) head[y] = head[y].map((c, x) => ('SsC'.includes(c) && (y > n - 4 || x < 5 || (y > n - 5 && x > 13)) ? 'H' : c));
   // A beard down to the chest, and a sign on the cap.
@@ -305,7 +327,7 @@ export function personFrame(role, name, frame, merch) {
   if (back && o.style === 'cap') for (let y = 6; y < 8; y++) head[y] = head[y].map((c, x) => (c === '.' || x > 15 ? '.' : y === 6 ? 'R' : 'H'));
   if (role === 'support') { stamp(head, eye - 1, 1, 'xx', 'xx', 'xx', 'xx'); if (!back) stamp(head, eye + 3, 2, 'J.......', '.JJJJ...', ''); for (const [x, y] of [[1, eye - 2], [1, eye - 3], [2, eye - 5], [1, eye - 4]]) head[y][x] = 'J'; }
   if (role === 'lead_gen') { stamp(head, eye - 1, 1, 'JJ', 'JJ', 'JJ', 'JJ'); if (!back) stamp(head, eye + 3, 2, 'J.......', '.JJJJ...', ''); for (const [x, y] of [[1, eye - 2], [1, eye - 3], [2, eye - 5], [1, eye - 4]]) head[y][x] = 'J'; }
-  const torso = sitting ? rows(SIT[+frame.at(-1)]) : rows(TORSO);
+  const torso = sitting ? rows((call ? CALL : SIT)[+frame.at(-1)]) : rows(TORSO);
   if (merch) { pal['1'] = hex(LETTER); pal['2'] = hex(ROLES[role].top); stamp(torso, 0, 6, 'uuuuuuu'); if (!back) stamp(torso, 2, 6, '11111.ww', '11111.22', '11111.22', '11111', '11111'); }
   else if (!back) (o.own?.[role] ? OWN_DRESS[name](torso) : dress(role, torso, sitting));
   if (o.beard > 1 && !back) stamp(torso, 0, 7, 'HHHHHHH', '.HHHHH.', '..HHH..');
@@ -313,6 +335,11 @@ export function personFrame(role, name, frame, merch) {
   if (step === 0 || step === 2) { const d = step === 0 ? 1 : -1; for (let y = 6; y < 11; y++) { const r = torso[y], L = r.slice(2, 5), X = r.slice(14, 17); if (d > 0) { r.splice(1, 3, ...L); r[4] = 'T'; r[5] = 'T'; } else { r.splice(15, 3, ...X); r[14] = 't'; } } }
   let legs = [];
   if (!sitting) { legs = rows(LEGS[step < 0 ? 'stand' : step % 2 ? 'pass' : 'stride']); if (step >= 2) legs = legs.map((r) => r.map((c) => ({ P: 'p', p: 'P', F: 'f', f: 'F' })[c] ?? c)); }
+  if (call) {
+    stamp(head, eye - 3, 0, '.JJJJ', 'JWWWWJ', 'JWWWWJ', 'JWnJJ', 'SSSSJ', 'SSsSJ', 'SSSSJ', 'JWnJJJ', 'JWWWWJ', '.JJJJ');
+    // Talking: the mouth opens every other frame.
+    if (frame === 'call1') { const m = head.findIndex((r) => r.includes('M')); if (m > 0) for (let x = 8; x < 12; x++) head[m + 1][x] = 'M'; }
+  }
   const drop = tired ? (sitting ? 2 : 1) : 0;
   const s = new Scene(CELL.w, CELL.h, 13, CELL.h - 1), all = [...torso, ...legs];
   s.group(); s.sprite(all.map((r) => r.join('')), pal, 0, 0);

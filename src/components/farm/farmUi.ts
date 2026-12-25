@@ -86,6 +86,7 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
         name: p.name,
         busy: !!p.task || !!held || !!p.joinedAt,
         tired: isTired(s, p, now) || isBurnt(s, p, now),
+        call: p.task?.kind === 'deal',
         progress: p.task,
         bubble:
           held?.crew[0] === p.id ? (held.bugs > 0 ? 'bug' : 'release') : owed ? 'money' : null,

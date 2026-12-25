@@ -18,7 +18,9 @@
   "sit0",
   "sit1",
   "sitTired0",
-  "sitTired1"
+  "sitTired1",
+  "call0",
+  "call1"
  ],
  "names": [
   "Alex",
@@ -1081,6 +1083,12 @@
    267,
    316,
    411
+  ],
+  "homes/cafe": [
+   116,
+   51,
+   244,
+   159
   ],
   "city/streets": [
    916,

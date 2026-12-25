@@ -126,6 +126,8 @@ export type Present = Treat | 'welcome';
 export const TREAT_KINDS = Object.keys(TREATS) as Treat[];
 /** How many a player can send and enjoy in a day (to the same company, each kind once a day), and how long one waits. */
 export const TREAT = { perDay: 3, wait: 3 * DAY };
+/** The café in the city: guests of one shift, how many to serve for each star, and the mood each result gives the team once a day. */
+export const BARISTA = { guests: 10, stars: [5, 7, 9], mood: [0, 3, 6, 10] };
 /** A project from a friend: their share of the price, and how long it can be taken. */
 export const GIFT = { share: 0.7, wait: DAY };
 /** The most a project can cost compared with PROJECTS, before a marketer or a hit. */

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { hasDatabase } from '@/db/client';
+import { COOP_SIZES, FARM_DOMAINS } from '@/game/farm/catalog';
 import { cleanName } from '@/game/farm/rating';
 import { auth } from '@/lib/auth';
 import { accept, cancel, coopOf, decline, invite, inviteBy, link } from '@/lib/coop';
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
 }
 
 const request = z.discriminatedUnion('do', [
-  z.object({ do: z.literal('invite'), name: z.string().max(60).transform(cleanName).optional(), friend: z.uuid().optional() }),
+  z.object({ do: z.literal('invite'), name: z.string().max(60).transform(cleanName).optional(), friend: z.uuid().optional(), offer: z.object({ size: z.number().int().min(0).max(COOP_SIZES.length - 1), field: z.enum(FARM_DOMAINS) }).optional() }),
   z.object({ do: z.literal('link') }),
   z.object({ do: z.literal('accept'), id: z.uuid() }),
   z.object({ do: z.literal('decline'), id: z.uuid() }),
