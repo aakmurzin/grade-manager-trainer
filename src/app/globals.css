@@ -394,6 +394,24 @@ button {
   z-index: 2;
 }
 
+/* Two fingers look closer at the office instead of zooming the page. */
+.scene-canvas.can-zoom {
+  touch-action: none;
+}
+
+.whole-office {
+  position: absolute;
+  z-index: 3;
+  left: 12px;
+  bottom: 12px;
+  min-height: 44px;
+}
+
+/* What is said about a picked thing needs the place more. */
+.scene:has(.scene-bottom > *) .whole-office {
+  display: none;
+}
+
 .scene-canvas canvas {
   display: block;
 }

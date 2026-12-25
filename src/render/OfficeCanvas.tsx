@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 /** Static browser env — avoids Pixi dynamic `import('./browserAll')` which breaks under Next webpack (`.split` on undefined chunk id). */
 import 'pixi.js/browser';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import { DECOR, frameOf, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
 import { deskSlot, roomGridSize } from '@/game/layout';
 import type { Earned, OfficeScene, OfficeTier, ScenePerson } from '@/render/scene';
+import { useLocale } from '@/i18n/LocaleProvider';
 import { findPath, isoToScreen, screenToIso, tileCorner, type Point } from '@/render/iso';
 import { PixelTextures, decorKey, spriteBox, type PersonFrame, type Wear } from '@/render/pixelArt';
 
@@ -16,6 +17,12 @@ const CHAIR_LOOKS = 3;
 /** Where diplomas hang on the west wall, in drawing units: from the left end of the sign, and the step between them. */
 const WALL_FROM = 64;
 const WALL_STEP = 14;
+/** The closest look: screen pixels per drawn one. On a phone a person is then about a third of the screen high. */
+const CLOSEST = 3.5;
+/** How far past the edge of the office fingers can pull it. */
+const EDGE = 40;
+/** A finger that moved less than this still taps. */
+const TAP_SLACK = 8;
 
 /** Furniture being placed: where it may go, and the item being moved, if any. */
 export type Placing = {
@@ -31,6 +38,9 @@ const OWN_ONLY = { removeView: true, releaseGlobalResources: false };
 
 /** Where desks can still go: marked on the floor from desk `from` up to `to`. */
 export type Spots = { roomId: string; from: number; to: number };
+
+/** The player's own look at the office: times closer than when it fits, and the drawn point in the middle. */
+type Look = { zoom: number; x: number; y: number };
 
 type View = {
   scene: OfficeScene;
@@ -78,6 +88,7 @@ export function OfficeCanvas({
   onPerson,
   onWall,
   onSpot,
+  still = false,
 }: {
   scene: OfficeScene;
   focusRoom: number | null;
@@ -98,12 +109,29 @@ export function OfficeCanvas({
   onWall?: () => void;
   /** Tapped a free place for a desk. */
   onSpot?: () => void;
+  /** Only a picture: fingers scroll the page instead of looking closer. */
+  still?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const floatsRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<Container | null>(null);
+  const { t } = useLocale();
+  const lookRef = useRef<Look | null>(null);
+  const [closer, setCloser] = useState(false);
+  const fingers = useRef(new Map<number, Point>());
+  /** The fingers have moved the office, so lifting them is not a tap. */
+  const moved = useRef(false);
   const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, spots, topInset });
   viewRef.current = { scene, focusRoom, tier, style, wear, placing, spots, topInset };
+
+  const lookFrom = (look: Look | null) => {
+    lookRef.current = look;
+    setCloser(!!look);
+    if (worldRef.current) aim(worldRef.current, look);
+  };
+
+  // Another room or building is shown whole first.
+  useEffect(() => lookFrom(null), [focusRoom, scene.home, scene.rooms.length]);
 
   useEffect(() => {
     let destroyed = false;
@@ -155,6 +183,7 @@ export function OfficeCanvas({
         if (nextKey !== key) {
           key = nextKey;
           build(world, textures, v, width, height, app.renderer.resolution);
+          aim(world, lookRef.current);
         }
         animate(world, textures, v.scene.people, v.wear, ticker.deltaMS || 16);
       });
@@ -183,7 +212,53 @@ export function OfficeCanvas({
     layer.appendChild(el);
   }, [earned]);
 
+  const onFinger = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.isPrimary) {
+      fingers.current.clear();
+      moved.current = false;
+    }
+    if (still || e.pointerType === 'mouse') return;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+
+  const onDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const down = fingers.current;
+    const from = down.get(e.pointerId);
+    const world = worldRef.current;
+    const fit = world && scenes.get(world)?.fit;
+    if (!from || !world || !fit) return;
+    const to = { x: e.clientX, y: e.clientY };
+    const other = [...down].find(([id]) => id !== e.pointerId)?.[1];
+    if (!other) {
+      // One finger moves the office only when it does not fit.
+      if (!lookRef.current || (!moved.current && Math.hypot(to.x - from.x, to.y - from.y) < TAP_SLACK)) return;
+    }
+    moved.current = true;
+    down.set(e.pointerId, to);
+    const box = e.currentTarget.getBoundingClientRect();
+    const mid = (p: Point) => (other ? { x: (p.x + other.x) / 2 - box.left, y: (p.y + other.y) / 2 - box.top } : { x: p.x - box.left, y: p.y - box.top });
+    const was = mid(from);
+    const now = mid(to);
+    const spread = other ? Math.hypot(to.x - other.x, to.y - other.y) / Math.max(1, Math.hypot(from.x - other.x, from.y - other.y)) : 1;
+    const before = world.scale.x;
+    const scale = Math.max(fit.scale, Math.min(Math.max(CLOSEST, fit.scale), before * spread));
+    // What was between the fingers stays between them.
+    const x = (was.x - world.x) / before + (fit.midX - now.x) / scale;
+    const y = (was.y - world.y) / before + (fit.midY - now.y) / scale;
+    lookFrom(scale > fit.scale * 1.001 ? { zoom: scale / fit.scale, x, y } : null);
+  };
+
+  const onLift = (e: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId);
+    // Almost the whole office: the player meant all of it.
+    if (!fingers.current.size && lookRef.current && lookRef.current.zoom < 1.08) lookFrom(null);
+  };
+
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (moved.current) {
+      moved.current = false;
+      return;
+    }
     const world = worldRef.current;
     const built = world && scenes.get(world);
     if (!world || !built || (!onTile && !onDecor && !onPerson && !onWall)) return;
@@ -230,10 +305,24 @@ export function OfficeCanvas({
   };
 
   return (
-    <div className="scene-canvas" onClick={onTap}>
-      <div ref={hostRef} className="scene-canvas-host" />
-      <div ref={floatsRef} className="scene-floats" aria-hidden />
-    </div>
+    <>
+      <div
+        className={`scene-canvas${still ? '' : ' can-zoom'}`}
+        onClick={onTap}
+        onPointerDown={onFinger}
+        onPointerMove={onDrag}
+        onPointerUp={onLift}
+        onPointerCancel={onLift}
+      >
+        <div ref={hostRef} className="scene-canvas-host" />
+        <div ref={floatsRef} className="scene-floats" aria-hidden />
+      </div>
+      {closer && (
+        <button type="button" className="chip whole-office" onClick={() => lookFrom(null)}>
+          {t('office.whole')}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -274,6 +363,9 @@ type Scene = {
   decor: { id: string; sprite: Sprite; box: { x: number; y: number; w: number; h: number } }[];
   wall: { x: number; y: number; w: number; h: number }[];
   rooms: { id: string; ox: number; grid: number }[];
+  shells: { x: number; y: number; w: number; h: number }[];
+  /** How the office fits: its edges, the scale, the middle and the size of the free part of the screen. */
+  fit?: { x0: number; y0: number; x1: number; y1: number; scale: number; midX: number; midY: number; w: number; h: number; resolution: number };
 };
 
 const scenes = new WeakMap<Container, Scene>();
@@ -317,7 +409,7 @@ function build(
   things.sortableChildren = true;
   world.addChild(shells, highlights, things);
 
-  const scene: Scene = { chars: [], props: [], decor: [], wall: [], rooms: [] };
+  const scene: Scene = { chars: [], props: [], decor: [], wall: [], rooms: [], shells: [] };
   const now = performance.now();
   const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
 
@@ -347,6 +439,7 @@ function build(
     // On the farm the windows are holes, and the building decides what is behind them.
     if (home != null) prop(shells, `rooms/view${home}_${grid}`, ox, 0, 0);
     const { box } = prop(shells, `rooms/${home == null ? `t${v.tier}` : (v.style ?? `own${v.tier}`)}_${grid}`, ox, 0, 0);
+    scene.shells.push(box);
     bounds.x0 = Math.min(bounds.x0, box.x);
     bounds.y0 = Math.min(bounds.y0, box.y);
     bounds.x1 = Math.max(bounds.x1, box.x + box.w);
@@ -464,12 +557,32 @@ function build(
   const fit = Math.min(3, (viewW - 8) / w, (room - 12) / h) * resolution;
   const whole = Math.floor(fit);
   const scale = Math.max(0.05, whole >= 1 && whole / fit > 0.93 ? whole : fit) / resolution;
-  const snap = (n: number) => Math.round(n * resolution) / resolution;
+  scene.fit = { ...bounds, scale, midX: viewW / 2, midY: v.topInset + room / 2, w: viewW, h: room, resolution };
+}
+
+/** Points the camera: the whole office without `look`. Never lets the office leave the screen. */
+function aim(world: Container, look: Look | null) {
+  const built = scenes.get(world);
+  const fit = built?.fit;
+  if (!fit) return;
+  const scale = look ? Math.max(fit.scale, Math.min(fit.scale * look.zoom, Math.max(CLOSEST, fit.scale))) : fit.scale;
+  const keep = (at: number, from: number, to: number, size: number) => {
+    const slack = (to - from) / 2 - (size / 2 - EDGE) / scale;
+    const middle = (from + to) / 2;
+    return slack > 0 ? Math.max(middle - slack, Math.min(middle + slack, at)) : middle;
+  };
+  const x = keep(look?.x ?? (fit.x0 + fit.x1) / 2, fit.x0, fit.x1, fit.w);
+  let y = keep(look?.y ?? (fit.y0 + fit.y1) / 2, fit.y0, fit.y1, fit.h);
+  // Rooms are diamonds, two across for one down: the middle of the screen stays over one, not over the sky at a corner.
+  const near = built.shells.filter((b) => x >= b.x && x <= b.x + b.w);
+  if (look && near.length) {
+    const cut = (b: { x: number; w: number }) => Math.abs(x - b.x - b.w / 2) / 2;
+    y = Math.max(Math.min(...near.map((b) => b.y + cut(b))), Math.min(Math.max(...near.map((b) => b.y + b.h - cut(b))), y));
+  }
+  if (look) Object.assign(look, { x, y });
+  const snap = (n: number) => Math.round(n * fit.resolution) / fit.resolution;
   world.scale.set(scale);
-  world.position.set(
-    snap(viewW / 2 - (bounds.x0 + w / 2) * scale),
-    snap(v.topInset + room / 2 - (bounds.y0 + h / 2) * scale),
-  );
+  world.position.set(snap(fit.midX - x * scale), snap(fit.midY - y * scale));
 }
 
 function percent(p: ScenePerson['progress']): number {

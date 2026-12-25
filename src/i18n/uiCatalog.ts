@@ -159,6 +159,7 @@ const UI_EN = {
     pause: 'PAUSE',
   },
   office: {
+    whole: 'Whole office',
     title: 'OFFICE',
     desk: '{room} DESK ${cost}',
     openRoom: 'OPEN ROOM ${cost}',
@@ -518,6 +519,7 @@ const UI_RU: UiMessages = {
     pause: 'ПАУЗА',
   },
   office: {
+    whole: 'Весь офис',
     title: 'ОФИС',
     desk: '{room} СТОЛ ${cost}',
     openRoom: 'НОВАЯ КОМНАТА ${cost}',
@@ -878,6 +880,7 @@ const UI_UA: UiMessages = {
     pause: 'ПАУЗА',
   },
   office: {
+    whole: 'Увесь офіс',
     title: 'ОФІС',
     desk: '{room} СТІЛ ${cost}',
     openRoom: 'НОВА КІМНАТА ${cost}',

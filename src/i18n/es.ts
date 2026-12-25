@@ -983,6 +983,7 @@ export const UI_ES: UiMessages = {
         needs: { title: 'Requisitos del equipo en una lista', text: 'Cada proyecto muestra ahora por roles a quién necesita. Los clientes piden cosas distintas: uno fuerte cualquiera, un rol concreto o todos.' },
         cafe: { title: 'Un café en la ciudad', text: 'Haz un turno corto de barista. Una vez al día mejora el ánimo de todo el equipo.' },
         joint: { title: 'Proyectos conjuntos más claros', text: 'Primero eliges el proyecto y luego al socio. Los dos ven quién hace qué y cuánto se paga.' },
+        zoom: { title: 'Mira la oficina de cerca', text: 'En el móvil, separa dos dedos sobre la oficina para ver de cerca a las personas y los detalles.' },
         phone: { title: 'Más cómodo en el móvil', text: 'Los clientes, los proyectos y el equipo ahora se abren a pantalla completa.' },
         pnl: { title: 'P&L corregido', text: 'En algunas empresas el informe no se abría. Ahora se abre en todas.' },
       },
@@ -1269,6 +1270,7 @@ export const UI_ES: UiMessages = {
     pause: 'PAUSA',
   },
   office: {
+    whole: 'Toda la oficina',
     title: 'OFICINA',
     desk: '{room} ESCRITORIO ${cost}',
     openRoom: 'ABRIR SALA ${cost}',
