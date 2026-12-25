@@ -30,19 +30,24 @@ type Fact = { key: string; good: boolean; params?: Record<string, number> };
 const pct = (share: number) => Math.round(Math.abs(share) * 100);
 
 /** What sets an industry apart, straight from its numbers, so the text never lags behind the rules. */
-function factsOf(f: FarmField): Fact[] {
+export function factsOf(f: FarmField): Fact[] {
   const x = FIELDS[f];
   const pay = INVOICE.max / MIN;
   const all: (Fact | false | undefined)[] = [
     x.leads < 1 && { key: 'leads', good: true, params: { min: Math.round((LEADS.every * x.leads) / MIN), usual: LEADS.every / MIN } },
     x.back > 0 && { key: 'back', good: true, params: { pct: pct(x.back) } },
     x.hit && { key: 'hit', good: true, params: { pct: pct(x.hit.chance), n: x.hit.price } },
-    { key: 'price', good: true, params: { pct: pct(x.price - 1) } },
+    x.price > 1 && { key: 'price', good: true, params: { pct: pct(x.price - 1) } },
     x.size > 0 && { key: 'big', good: true },
+    x.queue > 1 && { key: 'many', good: true, params: { pct: pct(x.queue - 1) } },
     x.time < 1 && { key: 'faster', good: true, params: { pct: pct(1 - x.time) } },
     x.close > 0 && { key: 'easier', good: true, params: { pct: pct(x.close) } },
+    x.bugs < 1 && { key: 'clean', good: true, params: { pct: pct(1 - x.bugs) } },
     x.pay < 1 && { key: 'quick', good: true, params: { min: Math.round(pay * x.pay), usual: pay } },
     x.flop && { key: 'flop', good: false, params: { pct: pct(x.flop.chance), left: pct(x.flop.price) } },
+    x.leads > 1 && { key: 'rare', good: false, params: { min: Math.round((LEADS.every * x.leads) / MIN), usual: LEADS.every / MIN } },
+    x.queue < 1 && { key: 'few', good: false, params: { pct: pct(1 - x.queue) } },
+    x.price < 1 && { key: 'cheap', good: false, params: { pct: pct(1 - x.price) } },
     x.close < 0 && { key: 'harder', good: false, params: { pct: pct(x.close) } },
     x.fine > 0 && { key: 'fine', good: false, params: { pct: pct(FIX.cut + x.fine), usual: pct(FIX.cut) } },
     x.bugs > 1 && { key: 'bugs', good: false, params: { pct: pct(x.bugs - 1) } },
@@ -152,7 +157,7 @@ export function FieldDialog({
         <span className="meta field-tip">
           <b>{t('farm.field.how')}</b> {t(`farm.field.tips.${f}`)}
         </span>
-        {!field && <span className="fit">{t(`farm.field.fits.${f}`)}</span>}
+        <span className="fit">{t(`farm.field.fits.${f}`)}</span>
       </span>
     </>
   );
