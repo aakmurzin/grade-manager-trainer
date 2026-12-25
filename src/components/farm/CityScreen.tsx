@@ -6,6 +6,7 @@ import { AccountChoice } from '@/components/AccountChoice';
 import { Stars } from '@/components/farm/FieldDialog';
 import { DiplomaPicture } from '@/components/farm/AwardsDialog';
 import { BaristaDialog } from '@/components/farm/BaristaDialog';
+import { FundDialog } from '@/components/farm/FundDialog';
 import { BadgeRow, PinRow } from '@/components/farm/Badges';
 import { HomePicture } from '@/components/farm/HomeDialog';
 import { NameForm } from '@/components/farm/RatingReport';
@@ -17,13 +18,14 @@ import { FriendDialog, effectOf } from '@/components/farm/CoopDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
 import type { CoopDesk } from '@/components/farm/useCoop';
 import { CITY_FIND, type City, type CityCompany, type CityOffice } from '@/game/farm/city';
-import { awardsOf, baristaToday, canTreat, homeOf, levelOf, secondOf, signsOf, starsOf, treatsOf, wallOf, type FarmAction, type FarmState } from '@/game/farm/engine';
+import { awardsOf, baristaToday, canTreat, fundOpen, homeOf, levelOf, secondOf, signsOf, starsOf, treatsOf, wallOf, type FarmAction, type FarmState } from '@/game/farm/engine';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
 import {
   CITY_SIZE,
   GRADE,
   CAFE,
+  FUND_LOT,
   GRADE_HOME,
   GROUND_TOP,
   LOTS,
@@ -43,12 +45,15 @@ import { GRADE_MARK, initialOf } from '@/render/pixelFont';
 /* eslint-disable @next/next/no-img-element -- pixel sprites, no optimizer needed */
 
 /** The clients of spare work live here too, while there are few players around. */
-const CLIENT_HOME: Record<ClientId, number> = { cafe: 0, studio: 1, hosting: 2, university: 3, fund: 3 };
+const CLIENT_HOME: Record<ClientId, number> = { cafe: 0, studio: 1, hosting: 2, university: 3, fund: 1 };
+
+/** Clients with a building of their own and a game inside. */
+type Play = 'cafe' | 'fund';
 
 type House =
   | { kind: 'mine'; lot: Lot; home: number; name: string; pins?: string[] }
   | { kind: 'grade'; lot: Lot; home: number; name: string }
-  | { kind: 'client'; lot: Lot; home: number; name: string; cafe?: boolean }
+  | { kind: 'client'; lot: Lot; home: number; name: string; play?: Play }
   | { kind: 'company'; lot: Lot; home: number; name: string; company: CityCompany };
 
 /** The city around the office: real companies next door, to look at from the street and from inside. */
@@ -80,8 +85,8 @@ export function CityScreen({
   const [picked, setPicked] = useState<House | null>(null);
   const [visiting, setVisiting] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
-  const [serving, setServing] = useState(false);
-  const closeCafe = useCallback(() => setServing(false), []);
+  const [playing, setPlaying] = useState<Play | null>(null);
+  const stopPlaying = useCallback(() => setPlaying(null), []);
   const [finding, setFinding] = useState(search);
   const [inviting, setInviting] = useState(false);
 
@@ -99,7 +104,7 @@ export function CityScreen({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (serving) setServing(false);
+      if (playing) setPlaying(null);
       else if (visiting) setVisiting(null);
       else if (picked) setPicked(null);
       else if (inviting) setInviting(false);
@@ -108,7 +113,7 @@ export function CityScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [serving, visiting, picked, inviting, finding, onClose]);
+  }, [playing, visiting, picked, inviting, finding, onClose]);
 
   const me = account ? city?.me : null;
   const home = homeOf(state);
@@ -118,12 +123,13 @@ export function CityScreen({
   const houses = useMemo<House[]>(() => {
     const companies = (city?.companies ?? []).slice(0, LOTS.length);
     // Clients take what players leave, so nobody but them moves in before the players are known.
-    const clients = city || failed ? CLIENTS.filter((c) => c !== 'cafe').slice(0, LOTS.length - companies.length) : [];
+    const clients = city || failed ? CLIENTS.filter((c) => c !== 'cafe' && c !== 'fund').slice(0, LOTS.length - companies.length) : [];
     const lots = settle([...companies.map((c) => c.home), ...clients.map((c) => CLIENT_HOME[c])]);
     return [
       { kind: 'mine', lot: MINE, home, name: myName, pins: signs ? signs.split(',') : [] },
       { kind: 'grade', lot: GRADE, home: 4, name: 'Grade' },
-      { kind: 'client', lot: CAFE, home: CLIENT_HOME.cafe, name: t('farm.clients.cafe'), cafe: true },
+      { kind: 'client', lot: CAFE, home: CLIENT_HOME.cafe, name: t('farm.clients.cafe'), play: 'cafe' },
+      { kind: 'client', lot: FUND_LOT, home: CLIENT_HOME.fund, name: t('farm.clients.fund'), play: 'fund' },
       ...companies.map((company, i) => ({
         kind: 'company' as const,
         lot: lots[i]!,
@@ -153,7 +159,7 @@ export function CityScreen({
           {t(whole ? 'farm.city.closer' : 'farm.city.whole')}
         </button>
       </header>
-      <CityMap houses={houses} whole={whole} coffee={baristaToday(state, now) < BARISTA.stars.length} onPick={setPicked} />
+      <CityMap houses={houses} whole={whole} coffee={baristaToday(state, now) < BARISTA.stars.length} talks={fundOpen(state, now)} onPick={setPicked} />
       <footer className="city-bottom">
         {failed ? (
           <div className="popup">
@@ -249,16 +255,16 @@ export function CityScreen({
               </>
             )}
             {picked.kind === 'client' && <p>{t('farm.city.client')}</p>}
-            {isCafe(picked) && (
+            {playOf(picked) && (
               <button
                 type="button"
                 className="btn block"
                 onClick={() => {
                   setPicked(null);
-                  setServing(true);
+                  setPlaying(playOf(picked)!);
                 }}
               >
-                {t('farm.barista.open')}
+                {t(playOf(picked) === 'cafe' ? 'farm.barista.open' : 'farm.fund.open')}
               </button>
             )}
             {picked.kind === 'grade' && (
@@ -275,7 +281,8 @@ export function CityScreen({
           </div>
         </div>
       )}
-      {serving && <BaristaDialog state={state} now={now} act={act} onClose={closeCafe} />}
+      {playing === 'cafe' && <BaristaDialog state={state} now={now} act={act} onClose={stopPlaying} />}
+      {playing === 'fund' && <FundDialog state={state} now={now} act={act} onClose={stopPlaying} />}
       {/* Over the map, which stays where it was. */}
       {visiting && <Visit name={visiting} onClose={() => setVisiting(null)} />}
     </div>
@@ -468,10 +475,10 @@ function Facts({ company }: { company: Omit<CityCompany, 'name'> }) {
   );
 }
 
-/** The café has a building of its own with a cup on the roof instead of a name. */
-const isCafe = (house: House) => house.kind === 'client' && !!house.cafe;
-const signOf = (house: House) => (house.kind === 'grade' || isCafe(house) ? '' : house.name);
-const pictureOf = (house: House) => (house.kind === 'grade' ? GRADE_HOME : isCafe(house) ? 'cafe' : `home${house.home}`);
+/** The café and the fund are known by what stands on the roof, a cup and a rocket, and need no name there. */
+const playOf = (house: House) => (house.kind === 'client' ? house.play : undefined);
+const signOf = (house: House) => (house.kind === 'grade' || playOf(house) ? '' : house.name);
+const pictureOf = (house: House) => (house.kind === 'grade' ? GRADE_HOME : (playOf(house) ?? `home${house.home}`));
 const sameLot = (x: Lot, y: Lot) => x.i === y.i && x.j === y.j;
 
 /** Drawn far to near, row by row, so whatever is closer covers what is behind it. */
@@ -479,12 +486,14 @@ const CityMap = memo(function CityMap({
   houses,
   whole,
   coffee,
+  talks,
   onPick,
 }: {
   houses: House[];
   whole: boolean;
   /** The café still has something for the team today. */
   coffee: boolean;
+  talks: boolean;
   onPick: (house: House) => void;
 }) {
   const { t } = useLocale();
@@ -583,13 +592,14 @@ const CityMap = memo(function CityMap({
           return (
             <span
               key={`${h.lot.i}-${h.lot.j}`}
-              className={`city-plate is-${h.kind === 'company' && h.company.friend ? 'friend' : h.kind} ${isCafe(h) ? 'is-cafe' : ''}`}
+              className={`city-plate is-${h.kind === 'company' && h.company.friend ? 'friend' : h.kind} ${playOf(h) ? 'is-cafe' : ''}`}
               style={{ left: p.x * zoom, top: (p.y - 18) * zoom }}
               aria-hidden
             >
               {h.kind === 'mine' ? t('farm.city.mine') : h.name}
               {!whole && (h.kind === 'mine' || h.kind === 'company') && <PinRow tiny pins={h.kind === 'mine' ? h.pins : h.company.pins} />}
-              {coffee && !whole && isCafe(h) && <small>{t('farm.barista.plate')}</small>}
+              {coffee && !whole && playOf(h) === 'cafe' && <small>{t('farm.barista.plate')}</small>}
+              {talks && !whole && playOf(h) === 'fund' && <small>{t('farm.fund.plate')}</small>}
               {h.kind === 'company' && !whole && <small>{t('farm.rating.levels', { levels: h.company.level })}</small>}
             </span>
           );

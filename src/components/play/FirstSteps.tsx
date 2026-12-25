@@ -46,9 +46,8 @@ export function nextStep(state: GameState): Step | null {
   return { done, text: 'waitProject', tab: null, role: maker };
 }
 
-/** Shown until the first project is under way; never again after that, or once it is closed. */
-export function FirstSteps({ state, onOpen }: { state: GameState; onOpen: (tab: StepTab) => void }) {
-  const { t } = useLocale();
+/** The next step until the first project is under way; never again after that, or once it is closed. */
+export function useFirstSteps(state: GameState): { step: Step | null; close: () => void } {
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
     try {
@@ -70,7 +69,12 @@ export function FirstSteps({ state, onOpen }: { state: GameState; onOpen: (tab: 
   useEffect(() => {
     if (finished) close();
   }, [finished]);
-  if (hidden || !step) return null;
+  return { step: hidden ? null : step, close };
+}
+
+export function FirstSteps({ steps: { step, close }, onOpen }: { steps: ReturnType<typeof useFirstSteps>; onOpen: (tab: StepTab) => void }) {
+  const { t } = useLocale();
+  if (!step) return null;
   const { tab } = step;
   const text = (
     <>

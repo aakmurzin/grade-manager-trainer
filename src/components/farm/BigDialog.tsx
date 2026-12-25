@@ -2,6 +2,7 @@
 
 import { BadgeRow } from '@/components/farm/Badges';
 import { useFarmText } from '@/components/farm/farmPanels';
+import { needLines, Needs } from '@/components/farm/Needs';
 import { Face } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
 import { BIG, BIG_SIZES, PROJECTS, TIER, TWISTS, type FarmField, type FarmRole, type TwistOption } from '@/game/farm/catalog';
@@ -105,13 +106,6 @@ export function BigDialog({
   onClose: () => void;
 }) {
   const { t, fmt, time } = useFarmText();
-  const crew = (roles: FarmRole[]) =>
-    [...new Set(roles)]
-      .map((r) => {
-        const n = roles.filter((x) => x === r).length;
-        return n > 1 ? `${n} × ${roleLabel(t, r)}` : roleLabel(t, r);
-      })
-      .join(' + ');
   const { kind, load, days } = BIG_SIZES[deal.size]!;
   const twist = twistOf(deal);
   const name = deal.who;
@@ -160,7 +154,7 @@ export function BigDialog({
   );
 
   if (deal.status === 'offer') {
-    const { need, missing } = bigTeam(state, deal);
+    const { stage, missing } = bigTeam(state, deal);
     const regular = state.regulars?.[deal.client] ?? 0;
     return frame(
       say('title'),
@@ -173,7 +167,11 @@ export function BigDialog({
               {say('terms.fields', { a: t(`farm.field.names.${deal.client}`), b: t(`farm.field.names.${deal.also}`) })}
             </li>
           )}
-          <li>{say('terms.team', { crew: crew(need), max: BIG.crew })}</li>
+          <li>
+            {say('terms.team')}
+            <Needs project={stage} />
+            <span className="meta">{say('terms.help', { max: BIG.crew })}</span>
+          </li>
           <li>{say('terms.time', { time: time(PROJECTS[kind].ms * load * TIER.middle.time) })}</li>
           <li>{say('terms.days', { days })}</li>
           <li>
@@ -181,7 +179,7 @@ export function BigDialog({
             {regular > 0 && ` · ${say('regular', { pct: Math.round(regular * BIG.regular * 100) })}`}
           </li>
         </ul>
-        {missing.length > 0 && <p className="need">{say('short', { crew: crew(missing) })}</p>}
+        {missing.length > 0 && <p className="need">{say('short', { crew: needLines(t, missing).join(', ') })}</p>}
         {option(0, say('accept'), say('mood3'))}
         {option(1, say('haggle'), say('haggleHint', { pct, more: Math.round((BIG.haggle - 1) * 100) }))}
         {option(2, say('decline'), say('declineHint'))}

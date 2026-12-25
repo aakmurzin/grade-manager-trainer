@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   OFFICE_TIER_DESKS,
   WEEKS_PER_QUARTER,
@@ -11,7 +11,8 @@ import {
 } from '@/game';
 import { OnboardingModal } from '@/components/OnboardingGuide';
 import { PLTable } from '@/components/PLTable';
-import { FirstSteps } from '@/components/play/FirstSteps';
+import { FirstSteps, useFirstSteps, type StepTab } from '@/components/play/FirstSteps';
+import { isPhone } from '@/components/play/isPhone';
 import { money } from '@/components/play/format';
 import {
   BuildPanel,
@@ -49,8 +50,14 @@ export function OfficeShell({
   const { locale, t } = useLocale();
   const fmt = (n: number) => money(n, locale);
   const [tab, setTab] = useState<Tab>('recruit');
-  /** Phone only: whether the action sheet is open. The desktop sidebar ignores it. */
+  /** Phone only: whether the list covers the office. The desktop sidebar ignores it. */
   const [open, setOpen] = useState(true);
+  useEffect(() => setOpen(!isPhone()), []);
+  const steps = useFirstSteps(state);
+  const openTab = (id: StepTab) => {
+    setTab(id);
+    setOpen(true);
+  };
   const [showHelp, setShowHelp] = useState(false);
   const roomCount = state.rooms.length;
   const [focusRoom, setFocusRoom] = useFocusRoom(roomCount);
@@ -153,13 +160,7 @@ export function OfficeShell({
           earned={earned}
         />
         <div className="scene-top">
-          <FirstSteps
-            state={state}
-            onOpen={(id) => {
-              setTab(id);
-              setOpen(true);
-            }}
-          />
+          <FirstSteps steps={steps} onOpen={openTab} />
           <RoomChips count={roomCount} value={focusRoom} onPick={setFocusRoom} />
         </div>
       </section>
@@ -173,8 +174,8 @@ export function OfficeShell({
               className={tab === id && open ? 'is-active' : undefined}
               aria-current={tab === id ? 'true' : undefined}
               onClick={() => {
-                // Second tap on the open tab folds the sheet and gives the office the screen.
-                setOpen(!(open && tab === id && window.matchMedia('(max-width: 860px)').matches));
+                // Second tap on the open tab goes back to the office.
+                setOpen(!(open && tab === id && isPhone()));
                 setTab(id);
               }}
             >
@@ -186,6 +187,16 @@ export function OfficeShell({
           ))}
         </nav>
         <div className="sheet" key={tab}>
+          <div className="sheet-top">
+            <strong>{t(`nav.${tab}`)}</strong>
+            <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              {t('farm.city.back')}
+            </button>
+          </div>
+          {/* The office with the same card is behind the list. */}
+          <div className="sheet-steps">
+            <FirstSteps steps={steps} onOpen={openTab} />
+          </div>
           {tab === 'recruit' && <RecruitPanel state={state} dispatch={dispatch} />}
           {tab === 'sales' && <SalesPanel state={state} dispatch={dispatch} />}
           {tab === 'tasks' && <TasksPanel state={state} dispatch={dispatch} />}

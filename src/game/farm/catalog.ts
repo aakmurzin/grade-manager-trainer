@@ -128,6 +128,14 @@ export const TREAT_KINDS = Object.keys(TREATS) as Treat[];
 export const TREAT = { perDay: 3, wait: 3 * DAY };
 /** The café in the city: guests of one shift, how many to serve for each star, and the mood each result gives the team once a day. */
 export const BARISTA = { guests: 10, stars: [5, 7, 9], mood: [0, 3, 6, 10] };
+/**
+ * Talks in the venture fund, once a day. Per cent of the usual price: what the fund offers first, the lowest
+ * limit it may have and how many `step`s above it there can be, and what the right promises add.
+ * Trust works as with a big client: every point away from `trust` moves the limit by a step, and at zero
+ * the fund meets nobody for `closed` days. A project is due in `time` and twice the work it takes; after
+ * `grace` more the fund gives it to somebody else.
+ */
+export const FUND = { offer: 85, limit: 95, steps: 5, step: 5, main: 15, second: 10, near: 10, patience: 5, lines: 2, top: 150, trust: 3, time: DAY, grace: DAY, closed: 3 };
 /** A project from a friend: their share of the price, and how long it can be taken. */
 export const GIFT = { share: 0.7, wait: DAY };
 /** The most a project can cost compared with PROJECTS, before a marketer or a hit. */
@@ -380,12 +388,24 @@ export const LEAD_GEN: { every: Record<SkillTier, number>; hot: Record<SkillTier
  * Some clients trust their project only to an experienced developer, and pay `price` times more for it.
  * `share` is of the projects in `kinds`; without such a person in the team they are rarer, only a hint to grow one.
  */
+export const TIER_NAMES: Record<SkillTier, string> = { junior: 'Junior', middle: 'Middle', senior: 'Senior' };
 export type NeedTier = Exclude<SkillTier, 'junior'>;
 export const DEMAND: Record<NeedTier, { level: number; share: number; price: number; kinds: ProjectKind[] }> = {
-  middle: { level: 5, share: 0.3, price: 1.2, kinds: ['bot', 'shop', 'app'] },
+  middle: { level: 5, share: 0.3, price: 1.2, kinds: ['bot', 'brand', 'shop', 'app'] },
   senior: { level: 10, share: 0.2, price: 1.45, kinds: ['shop', 'app'] },
 };
 export const DEMAND_HINT = 0.3;
+/** Who has to be that good: any one of the crew, everybody, or somebody of this very role. */
+export type Ask = 'any' | 'all' | 'dev' | 'designer';
+/** `bonus`: how much of the extra price in DEMAND such a client pays. `big`: the price of a big contract. */
+export const ASKS: Record<Ask, { bonus: number; big: number }> = {
+  any: { bonus: 0.75, big: 0.9 },
+  dev: { bonus: 1, big: 0.95 },
+  designer: { bonus: 1, big: 0.95 },
+  all: { bonus: 1.5, big: 1 },
+};
+export const ASK_KINDS = Object.keys(ASKS) as Ask[];
+export const demandPrice = (need: NeedTier, ask: Ask = 'dev') => 1 + (DEMAND[need].price - 1) * ASKS[ask].bonus;
 
 export const DESKS_PER_ROOM = 12;
 export const ROOM = {

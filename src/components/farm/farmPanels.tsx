@@ -27,11 +27,11 @@ import {
   MOOD,
   isKitchen,
   HOMES,
-  PROJECTS,
   ROLE_LEVEL,
   SUPPORT,
   TAX,
-  DEMAND,
+  demandPrice,
+  FUND,
   LEAD_GEN,
   TIER,
   TOOLS,
@@ -66,6 +66,7 @@ import {
   nextBill,
   bugChance,
   canTake,
+  growFor,
   makersFor,
   fixMs,
   givesOf,
@@ -90,6 +91,7 @@ import {
   type FarmAction,
   type FarmState,
   type Lead,
+  type Project,
   type Person,
   type Staff,
   canRest,
@@ -99,6 +101,7 @@ import {
   moodRate,
   supplyCost,
 } from '@/game/farm/engine';
+import { needLines, Needs } from '@/components/farm/Needs';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { decorKey, pxUrl } from '@/render/pixelArt';
 
@@ -116,7 +119,7 @@ export function useFarmText() {
 
 /* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
 function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean }) {
-  const { t, crew } = useFarmText();
+  const { t } = useFarmText();
   return (
     <div className="card-head">
       <img className="px project-icon" src={pxUrl(`ui/project_${lead.kind}`)} alt="" />
@@ -125,17 +128,19 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
         <span className="meta">
           {own && <span className="own">★ </span>}
           {t(`farm.field.names.${lead.domain}`)}
-          {lead.also && ` + ${t(`farm.field.names.${lead.also}`)}`} · {crew(PROJECTS[lead.kind].crew)}
+          {lead.also && ` + ${t(`farm.field.names.${lead.also}`)}`}
         </span>
+        <Needs project={lead} />
         {lead.back && <span className="fit">{t('farm.leads.back')}</span>}
         {lead.hot && <span className="fit">{t('farm.leads.hot', { n: Math.round((LEAD_GEN.price - 1) * 100) })}</span>}
         {lead.need && (
           <span className="fit">
-            {t(`farm.leads.need.${lead.need}`, { n: Math.round((DEMAND[lead.need].price - 1) * 100) })}
+            {t('farm.leads.need', { n: Math.round((demandPrice(lead.need, lead.ask) - 1) * 100) })}
           </span>
         )}
         {lead.big && <span className="fit">{t('farm.big.title')}</span>}
         {lead.coop && <span className="fit">{t('farm.coop.title')}</span>}
+        {lead.fund && <span className="fit">{t('farm.fund.from')}</span>}
         {lead.gift && <span className="fit">{t('farm.coop.fromFriend')}</span>}
       </div>
       <span className="money">{value}</span>
@@ -290,7 +295,7 @@ export function LeadsPanel({
                           pct: Math.round(closeChance(state, best, lead) * 100),
                           time: time(dealMs(state, best, lead, now)),
                         })
-                      : t(canTake(state, lead) ? 'farm.leads.busy' : `farm.leads.grow.${lead.need}`)}
+                      : t(canTake(state, lead) ? 'farm.leads.busy' : 'farm.leads.grow', { crew: needLines(t, growFor(state, lead)).join(', ') })}
                   </button>
                   {free.length > 1 && <Swap label={t('farm.pick.seller')} onClick={() => onPick(lead.id)} />}
                   <button
@@ -335,11 +340,11 @@ export function ProjectsPanel({
   /** Opens the choice of people for an ordinary project. */
   onPick: (projectId: string) => void;
 }) {
-  const { t, fmt, time, crew } = useFarmText();
+  const { t, fmt, time } = useFarmText();
   const clock = workClock(state, now);
-  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big || !!b.coop) - Number(!!a.big || !!a.coop) || Number(!!b.need) - Number(!!a.need));
+  const projects = [...state.projects].sort((a, b) => ORDER[a.status] - ORDER[b.status] || Number(!!b.big || !!b.coop || !!b.fund) - Number(!!a.big || !!a.coop || !!a.fund) || Number(!!b.need) - Number(!!a.need));
   const saved = savedForBig(state, now).length > 0;
-  const late = (p: Lead) => now > ((p.big ? state.big?.dueAt : p.coop ? state.joint?.dueAt : null) ?? Infinity);
+  const late = (p: Project) => now > ((p.big ? state.big?.dueAt : p.coop ? state.joint?.dueAt : p.dueAt) ?? Infinity);
   if (!projects.length && !state.invoices.length && !state.big && !state.product && !canStartProduct(state)) {
     return <p className="empty">{t('farm.work.empty')}</p>;
   }
@@ -384,6 +389,13 @@ export function ProjectsPanel({
           return (
             <div key={p.id} className="card">
               <Head lead={p} value={fmt(p.price)} own={!!ownField(state, p)} />
+              {p.dueAt != null && (
+                <span className={late(p) ? 'need' : 'meta'}>
+                  {late(p)
+                    ? t('farm.big.late', { time: time(p.dueAt + FUND.grace - now), pct: Math.round((1 - BIG.late) * 100) })
+                    : t('farm.big.left', { time: time(p.dueAt - now) })}
+                </span>
+              )}
               {!!p.cut && <span className="meta burnt">{t('farm.work.cut', { amount: fmt(p.cut) })}</span>}
               {p.status === 'doing' && task && (
                 <>
@@ -432,7 +444,7 @@ export function ProjectsPanel({
                   {plan.missing.length && !p.big && saved && crewFor(state, p, now, []).missing.length === 0
                     ? t('farm.big.saved')
                     : plan.missing.length
-                    ? t(p.big ? 'farm.big.missing' : p.need && plan.missing.includes('dev') ? `farm.work.need.${p.need}` : 'farm.work.missing', { crew: crew(plan.missing) })
+                    ? t('farm.work.missing', { crew: needLines(t, plan.missing).join(', ') })
                     : p.load
                     ? t('farm.crew.pick')
                     : t('farm.work.start', {

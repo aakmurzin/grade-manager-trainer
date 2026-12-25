@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { wearOf } from '@/components/farm/farmUi';
+import { needLines, Needs } from '@/components/farm/Needs';
 import { Face, TierTag } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
 import { PROJECTS } from '@/game/farm/catalog';
@@ -34,6 +35,7 @@ function Pick({
   hint,
   lines,
   onPick,
+  needs,
   go,
   onClose,
 }: Omit<Props, 'act'> & {
@@ -41,6 +43,7 @@ function Pick({
   hint: string;
   lines: Line[];
   onPick: (p: Staff) => void;
+  needs?: React.ReactNode;
   go: { label: string; run?: () => void };
 }) {
   const { t, time } = useFarmText();
@@ -78,6 +81,7 @@ function Pick({
           ))}
         </div>
         <div className="crew-go">
+          {needs}
           <button
             type="button"
             className="btn block"
@@ -156,13 +160,14 @@ export function MakerDialog({ state, project, now, act, onClose }: Props & { pro
         return { p, on: ids.includes(p.id), best: best.includes(p.id), chance: clean(crew), ms: projectMs(state, project, crew, now) };
       })}
       onPick={(p) => setChosen(withThem(p))}
+      needs={project.need && <Needs project={project} crew={crewOf(ids)} />}
       go={
         plan && !plan.missing.length
           ? {
               label: `${t('farm.pick.start')} · ${clean(plan.crew)} · ${time(projectMs(state, project, plan.crew, now))}`,
               run: () => act({ type: 'START', projectId: project.id, crew: ids }),
             }
-          : { label: t(project.need ? `farm.work.need.${project.need}` : 'farm.pick.start') }
+          : { label: t(project.need ? 'farm.work.missing' : 'farm.pick.start', { crew: needLines(t, plan?.missing ?? []).join(', ') }) }
       }
       onClose={onClose}
     />

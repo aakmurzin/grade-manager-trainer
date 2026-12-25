@@ -1,7 +1,7 @@
 import { hex, dark, lite, hash } from './lib.mjs'; import { draw } from './ui.mjs';
 // The café from inside, for the mini-game: flat, seen from behind the counter. Guests are the people of the office.
 const W = 240;
-const canvas = (w, h) => { const c = new Array(w * h).fill(null); return { w, h, c, px(x, y, col) { if (x >= 0 && y >= 0 && x < w && y < h) c[y * w + x] = Array.isArray(col) ? col : hex(col); }, box(x, y, bw, bh, col, line = true) { for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) this.px(x + i, y + j, line && (!i || !j || i === bw - 1 || j === bh - 1) ? '#2b2146' : typeof col === 'function' ? col(i, j) : col); } }; };
+export const canvas = (w, h) => { const c = new Array(w * h).fill(null); return { w, h, c, px(x, y, col) { if (x >= 0 && y >= 0 && x < w && y < h) c[y * w + x] = Array.isArray(col) ? col : hex(col); }, box(x, y, bw, bh, col, line = true) { for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) this.px(x + i, y + j, line && (!i || !j || i === bw - 1 || j === bh - 1) ? '#2b2146' : typeof col === 'function' ? col(i, j) : col); } }; };
 const room = () => { const H = 104, s = canvas(W, H), cream = '#fff3d9';
   s.box(0, 0, W, H, (x, y) => (y > 70 ? (y === 71 ? '#8a5a44' : x % 12 === 0 ? '#a86a42' : '#c98f63') : y % 24 === 0 || (x + (((y / 24) | 0) % 2) * 12) % 24 === 0 ? '#f3e2bd' : cream), false);
   // Street behind two windows.
