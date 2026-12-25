@@ -889,6 +889,15 @@ export const UI_ES: UiMessages = {
         refused: 'No pudimos pasar esta empresa a la cuenta. Sigue en este navegador.',
       },
     },
+    release: {
+      title: 'Novedades',
+      items: {
+        cafe: { title: 'Un café en la ciudad', text: 'Haz un turno corto de barista. Una vez al día mejora el ánimo de todo el equipo.' },
+        joint: { title: 'Proyectos conjuntos más claros', text: 'Primero eliges el proyecto y luego al socio. Los dos ven quién hace qué y cuánto se paga.' },
+        phone: { title: 'Más cómodo en el móvil', text: 'Los clientes, los proyectos y el equipo ahora se abren a pantalla completa.' },
+        pnl: { title: 'P&L corregido', text: 'En algunas empresas el informe no se abría. Ahora se abre en todas.' },
+      },
+    },
     barista: {
       title: 'Barista',
       open: 'Ponerse tras la barra',
