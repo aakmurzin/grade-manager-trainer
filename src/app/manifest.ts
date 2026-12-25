@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Grade Business Trainer',
     short_name: 'Grade Trainer',
     description: 'Run your own IT company: hire people, close deals, ship projects and read your P&L.',
-    // The start page sends the player on to the mode they played last, see StartLastMode.
+    // The start page sends free players on to their office, see StartLastMode.
     start_url: '/?app=1',
     scope: '/',
     display: 'standalone',

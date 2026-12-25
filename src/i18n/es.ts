@@ -990,6 +990,8 @@ export const UI_ES: UiMessages = {
         joint: { title: 'Proyectos conjuntos más claros', text: 'Primero eliges el proyecto y luego al socio. Los dos ven quién hace qué y cuánto se paga.' },
         fields: { title: 'Cada sector tiene su ritmo', text: 'Ahora cada uno tiene tres ventajas y tres desventajas. Tiendas pide visitas frecuentes, a Fintech le bastan una o dos al día, Salud pide tres o cuatro y a Juegos le va cualquier ritmo.' },
         appIcon: { title: 'Nuevo icono de la aplicación', text: 'El juego en tu pantalla de inicio ahora parece un juego. Si ya lo tienes en un iPhone, guarda tu empresa en una cuenta, quita el icono y añádelo de nuevo.' },
+        appStart: { title: 'La aplicación se abre donde debe', text: 'Desde la pantalla de inicio llegas a tu oficina o a la página inicial, y ya no a los ajustes del simulador.' },
+        invite: { title: 'Invita a un amigo desde la oficina', text: 'El botón está ahora justo debajo de tu oficina. Tu amigo llega por tu enlace y cada uno recibe 300 $.' },
         install: { title: 'El juego en tu teléfono', text: 'Pon el juego en tu pantalla de inicio: se abre con un toque y sin navegador. El botón está en la página de inicio y tras el signo de interrogación.' },
         icons: { title: 'Iconos más claros', text: 'El diseño, la imagen de marca, la gente cansada y la pestaña Oficina ahora tienen dibujos que se entienden a la primera.' },
         zoom: { title: 'Mira la oficina de cerca', text: 'En el móvil, separa dos dedos sobre la oficina para ver de cerca a las personas y los detalles.' },

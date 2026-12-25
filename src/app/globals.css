@@ -2785,6 +2785,26 @@ button.field-card:focus-visible {
   bottom: 12px;
 }
 
+.scene .friend-open {
+  right: auto;
+  left: 12px;
+  text-align: left;
+}
+
+.friend-open b {
+  margin-left: 6px;
+  color: #1c7a43;
+  white-space: nowrap;
+}
+
+/* Long words next to the city button on the narrowest phones. */
+@media (max-width: 359px) {
+  .friend-open b {
+    display: block;
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .city-car {
     animation: none;

@@ -14,6 +14,8 @@ export const RELEASES: Release[] = [
     items: [
       { key: 'fields', icon: 'ui/bubble_money' },
       { key: 'appIcon', icon: 'ui/project_app' },
+      { key: 'appStart', icon: 'ui/nav_office' },
+      { key: 'invite', icon: 'ui/nav_recruit' },
     ],
   },
   {
