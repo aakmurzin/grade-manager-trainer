@@ -26,6 +26,7 @@ import { TreeDialog } from '@/components/farm/TreeDialog';
 import { AwardsDialog, NewDiplomaDialog, useNewDiplomas } from '@/components/farm/AwardsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
+import { LeaveDialog } from '@/components/farm/LeaveDialog';
 import { WeekDialog } from '@/components/farm/WeekDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { ProductDialog } from '@/components/farm/ProductDialog';
@@ -70,6 +71,7 @@ import {
   treeWaits,
   trainingFor,
   weekToShow,
+  leaveAsks,
   type FarmAction,
   type FarmState,
   type JointOffer,
@@ -90,7 +92,7 @@ const TAB_ICON: Record<Tab, string> = {
   projects: 'nav_tasks',
   orders: 'nav_orders',
   team: 'nav_team',
-  office: 'nav_build',
+  office: 'nav_office',
 };
 /** Where the current goal gets done. */
 const GOAL_TAB: Record<GoalMetric, Tab> = {
@@ -142,6 +144,9 @@ export function FarmShell({
   const [pnl, setPnl] = useState(false);
   const [field, setField] = useState(false);
   const [surprise, setSurprise] = useState(false);
+  const [asker, setAsker] = useState<string | null>(null);
+  const asking = leaveAsks(state)[0];
+  const leaving = state.staff.find((p) => p.id === asker && p.leave && !p.leave.ok);
   const [home, setHome] = useState(false);
   const [big, setBig] = useState(false);
   // Opens by itself once for every question: a big client is worth a look at once.
@@ -454,6 +459,16 @@ export function FarmShell({
                 {t('farm.event.open')}
               </button>
             </div>
+          ) : !placing && asking ? (
+            <div className="goal is-surprise">
+              <button type="button" className="goal-text" onClick={() => setAsker(asking.id)}>
+                <small>{t('farm.leave.bar')}</small>
+                <b>{t('farm.leave.title', { name: asking.name })}</b>
+              </button>
+              <button type="button" className="btn" onClick={() => setAsker(asking.id)}>
+                {t('farm.leave.open')}
+              </button>
+            </div>
           ) : !placing && deal ? (
             <div className="goal is-surprise">
               <button type="button" className="goal-text" onClick={() => setBig(true)}>
@@ -735,7 +750,9 @@ export function FarmShell({
       ) : awards ? (
         <AwardsDialog state={state} act={act} onClose={() => setAwards(false)} />
       ) : surprise && state.event ? (
-        <SurpriseDialog state={state} event={state.event} act={act} onClose={() => setSurprise(false)} />
+        <SurpriseDialog state={state} event={state.event} now={now} act={act} onClose={() => setSurprise(false)} />
+      ) : leaving ? (
+        <LeaveDialog state={state} p={leaving} now={now} act={act} onClose={() => setAsker(null)} />
       ) : big && deal && !moving && !placing ? (
         <BigDialog state={state} deal={deal} now={now} act={act} onClose={() => setBig(false)} />
       ) : picking && !moving && !placing ? (
@@ -825,7 +842,7 @@ export function FarmShell({
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
               <ul className="plain">
-                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'product', 'awards', 'streak', 'pnl', 'week', 'energy', 'morale', 'kitchen', 'city', 'offline'].map((k) => (
+                {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'product', 'awards', 'streak', 'pnl', 'week', 'energy', 'morale', 'leave', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
                 ))}
                 <li>{t(account ? 'farm.account.savedHint' : 'farm.help.save')}</li>

@@ -624,6 +624,11 @@ button {
   background: #ffe59a;
 }
 
+.swap img {
+  display: block;
+  width: 28px;
+}
+
 .nav img {
   height: 24px;
   object-fit: none;
@@ -834,6 +839,24 @@ button {
   font-size: 13px;
   line-height: 1.45;
   background: #ffefbf;
+}
+
+.away-plan {
+  margin: 0 0 12px;
+}
+
+.away-plan .plain {
+  margin: 4px 0 0;
+}
+
+.away-plan li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.away-plan li span:last-child {
+  text-align: right;
 }
 
 .meta {

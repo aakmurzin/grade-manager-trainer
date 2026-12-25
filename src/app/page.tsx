@@ -11,8 +11,8 @@ import { pxUrl } from '@/render/pixelArt';
 const TitleOffice = dynamic(() => import('@/components/play/TitleOffice'), { ssr: false });
 
 const MODES = [
-  { id: 'trainer', href: '/play', icon: 'ui/nav_tasks' },
-  { id: 'free', href: '/play?mode=free', icon: 'ui/nav_build' },
+  { id: 'trainer', href: '/play', icon: 'ui/mode_trainer' },
+  { id: 'free', href: '/play?mode=free', icon: 'ui/mode_free' },
 ] as const;
 
 export default function HomePage() {

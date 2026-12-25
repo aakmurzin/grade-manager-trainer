@@ -4,9 +4,10 @@ import { useFarmText } from '@/components/farm/farmPanels';
 import { wearOf } from '@/components/farm/farmUi';
 import { Face } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
-import { EVENTS, SLOW, type Effect, type EventKind } from '@/game/farm/catalog';
+import { EVENTS, ILL, SLOW, type Effect, type EventKind } from '@/game/farm/catalog';
 import {
   gainOfEffect,
+  leaveCost,
   optionBlock,
   priceOfEffect,
   type FarmAction,
@@ -17,7 +18,7 @@ import { pxUrl } from '@/render/pixelArt';
 
 const HOUR = 3_600_000;
 const ICON: Partial<Record<EventKind, string>> = {
-  party: 'ui/heart_green',
+  party: 'ui/event_party',
   tip: 'ui/bubble_money',
   latePay: 'ui/bubble_money',
   audit: 'ui/bubble_money',
@@ -25,7 +26,7 @@ const ICON: Partial<Record<EventKind, string>> = {
   rework: 'ui/bubble_bug',
   reviews: 'ui/bubble_bug',
   leak: 'ui/bubble_bug',
-  press: 'ui/nav_sales',
+  press: 'ui/event_press',
   rush: 'ui/project_shop',
 };
 
@@ -34,11 +35,13 @@ const ICON: Partial<Record<EventKind, string>> = {
 export function SurpriseDialog({
   state,
   event,
+  now,
   act,
   onClose,
 }: {
   state: FarmState;
   event: Surprise;
+  now: number;
   act: (action: FarmAction) => void;
   onClose: () => void;
 }) {
@@ -61,6 +64,14 @@ export function SurpriseDialog({
       ...(x.team ? [say('team', { n: signed(x.team) })] : []),
       ...(x.energy != null ? [say('energy', { name, n: x.energy })] : []),
       ...(x.away ? [say('away', { name, time: time(x.away * HOUR) })] : []),
+      ...(x.paid && person ? [say('sickPay', { amount: fmt(leaveCost(person, now, (x.away ?? 0) * HOUR, x.paid)) })] : []),
+      ...(x.ill
+        ? [
+            say('ill', { name, pct: Math.round((ILL.time - 1) * 100), time: time(x.ill * HOUR) }),
+            say('worse', { pct: Math.round(ILL.worse * 100), time: time(ILL.worseHours * HOUR) }),
+            say('spread', { pct: Math.round(ILL.spread * 100) }),
+          ]
+        : []),
       ...(x.slow ? [say('slow', { pct: Math.round((SLOW - 1) * 100), time: time(x.slow * HOUR) })] : []),
       ...(x.cut ? [say('cut', { pct: Math.round(x.cut * 100) })] : []),
       ...(x.due === 0 ? [say('now')] : x.due ? [say('due', { time: time(x.due * HOUR) })] : []),
@@ -86,7 +97,7 @@ export function SurpriseDialog({
           {person ? (
             <Face role={person.role} name={person.name} wear={wearOf(state.look)} />
           ) : (
-            <img className="px" src={pxUrl(ICON[event.kind] ?? 'ui/nav_build')} alt="" />
+            <img className="px" src={pxUrl(ICON[event.kind] ?? 'ui/event_repair')} alt="" />
           )}
           <h2>{title}</h2>
         </div>

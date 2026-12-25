@@ -238,7 +238,7 @@ export const SUPPORT: Partial<Record<FarmRole, Record<SkillTier, number>>> = {
  */
 export const PRODUCT = {
   level: 10,
-  price: 25_000,
+  price: 22_000,
   /** Testing an idea first: the forecast gets closer to what will happen. */
   idea: { price: 3_000, ms: 12 * HOUR },
   team: 8,
@@ -357,6 +357,40 @@ export const WISH = {
   open: 2,
   every: 12 * HOUR,
 };
+
+/**
+ * Vacations and illness. Nobody is on a salary, so days off are paid by what the person has earned on an
+ * average day lately (`days`). Everyone asks about once in `every`; a refusal is forgiven once.
+ */
+export const LEAVE = {
+  level: 6,
+  every: 21 * DAY,
+  /** The company hears about it this long ahead, and a day off lasts this long. */
+  ahead: { min: 2 * DAY, max: 3 * DAY },
+  time: DAY,
+  /** Nobody asks again sooner than this; whoever was refused does after `again`. */
+  least: 14 * DAY,
+  again: 3 * DAY,
+  /** Put off once by this much. */
+  later: 5 * DAY,
+  /** One in so many may be away at the same time. */
+  share: 5,
+  days: 7,
+  /** Parts of the average day that are paid. */
+  paid: 1,
+  sick: 0.6,
+  /** What it does to the mood, and how many refusals in a row somebody takes. */
+  mood: { later: -6, no: -25 },
+  patience: 2,
+  /** Rested people work faster for a while. */
+  fresh: { ms: 7 * DAY, time: 0.93 },
+  /** How far ahead the plan of absences looks. */
+  plan: 7 * DAY,
+};
+/** Working while ill: slower and with more bugs. Then it either passes, gets worse or spreads to somebody in the room. */
+export const ILL = { time: 1.25, bugs: 1.5, worse: 0.4, worseHours: 16, spread: 0.35, spreadHours: 8, hr: 0.6 };
+/** Free time that could have been work: people need a part of it to rest. */
+export const IDLE_WORK = 0.8;
 
 /** The weekly goal the player picks in the report. */
 export const AIM = {
@@ -541,6 +575,10 @@ export interface Effect {
   sure?: number;
   fame?: number;
   quit?: true;
+  /** Hours at work while ill, see ILL. */
+  ill?: number;
+  /** The part of an average day's pay the person gets while away. */
+  paid?: number;
   /** With this chance something else happens too, now or as the next surprise. */
   risk?: { chance: number; then: Effect | EventKind };
 }
@@ -576,7 +614,7 @@ export const EVENTS: Record<EventKind, { weight: number; good?: true; field?: Fa
   airconBroken: { weight: 0, options: [{ cost: 0.1 }, { team: -40, slow: 8 }] },
   laptop: { weight: 2, options: [{ cost: 0.07 }, { cost: 0.03, away: 3 }, { away: 12 }] },
   pipe: { weight: 2, options: [{ cost: 0.05 }, { slow: 12 }] },
-  sick: { weight: 2, options: [{ needs: 'hr', away: 2 }, { away: 8 }, { energy: 0 }] },
+  sick: { weight: 2, options: [{ needs: 'hr', away: 2, paid: LEAVE.sick }, { away: 8, paid: LEAVE.sick }, { ill: 24 }] },
   raise: {
     weight: 2,
     options: [
