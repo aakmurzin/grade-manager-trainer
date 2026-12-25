@@ -840,6 +840,33 @@ button {
   background: var(--soft);
 }
 
+.needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+
+.needs > span {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  background: var(--soft);
+}
+
+.crew-go .needs {
+  margin: 0 0 14px;
+}
+
+.needs > .met {
+  color: var(--green-ink);
+}
+
+.needs > .unmet {
+  color: var(--red);
+}
+
 .tag.junior {
   background: #ffe3cc;
 }
@@ -3058,30 +3085,31 @@ button.field-card:focus-visible {
 }
 
 /* Only a phone needs a way back: elsewhere the office is next to the list. */
-.sheet-top {
+.sheet-top,
+.sheet-steps {
   display: none;
 }
 
 /* Phone: a list takes the whole screen between the numbers and the tabs. The office under it keeps its size. */
 @media (max-width: 860px) and (min-height: 501px), (max-width: 860px) and (orientation: portrait) {
-  .game.farm {
+  .game {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'hud' 'scene' 'nav';
   }
 
-  .farm .side {
+  .game .side {
     display: contents;
   }
 
-  .farm .nav {
+  .game .nav {
     grid-area: nav;
     margin: 0 -10px;
     background: var(--paper);
   }
 
-  .farm .sheet {
+  .game .sheet {
     grid-area: scene;
     z-index: 4;
     /* Up over the frame of the office. */
@@ -3091,7 +3119,7 @@ button.field-card:focus-visible {
     border-top: 3px solid var(--ink);
   }
 
-  .farm .sheet-top {
+  .game .sheet-top {
     position: sticky;
     z-index: 2;
     top: -12px;
@@ -3105,27 +3133,41 @@ button.field-card:focus-visible {
     border-bottom: 2px solid var(--soft);
   }
 
-  .farm .sheet-top strong {
+  .game .sheet-top strong {
     font-size: 17px;
   }
 
-  .farm .sheet-top .btn-ghost {
+  .game .sheet-top .btn-ghost {
     min-height: 40px;
     padding: 4px 12px;
     font-size: 13px;
   }
 
-  .farm .note {
+  .game .note {
     grid-area: scene;
     align-self: start;
     margin: 0 8px;
+  }
+
+  /* Here it goes away by itself; in the trainer it has a button. */
+  .farm .note {
     pointer-events: none;
   }
 
   /* Over an open list the news is at the bottom, clear of the way back. */
-  .farm:has(.side.is-open) .note {
+  .game:has(.side.is-open) .note {
     align-self: end;
     margin-bottom: 8px;
+  }
+
+  /* Room to scroll the last card out from under the news. */
+  .game:has(.note):has(.side.is-open) .sheet {
+    padding-bottom: 110px;
+  }
+
+  .sheet-steps:not(:empty) {
+    display: block;
+    margin: 3px 3px 15px;
   }
 }
 
@@ -3357,6 +3399,101 @@ button.field-card:focus-visible {
   margin-top: 14px;
 }
 
+.fund .cafe {
+  height: 160px;
+}
+
+.fund .cafe-counter {
+  bottom: -26px;
+}
+
+.fund .cafe-person {
+  bottom: 10px;
+  left: calc(50% - 32px);
+}
+
+.patience {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.patience i {
+  width: 12px;
+  height: 12px;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.patience i.on {
+  background: var(--yellow);
+}
+
+.dialog .fund-line {
+  min-height: 4.4em;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--soft);
+}
+
+.dialog .fund-offer {
+  margin: 12px 0;
+}
+
+.fund-offer .meta,
+.fund-price .meta {
+  display: inline;
+}
+
+.fund-moves {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fund-moves .btn-ghost {
+  padding-inline: 4px;
+}
+
+.fund-moves .is-active {
+  background: var(--yellow);
+}
+
+.fund-topics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fund-topics .btn-ghost {
+  min-height: 58px;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.fund-price {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  gap: 12px;
+  align-items: center;
+  text-align: center;
+}
+
+.fund-price b {
+  display: block;
+  font-size: 20px;
+}
+
+.fund-price .btn {
+  grid-column: 1 / -1;
+}
+
 .city-plate.is-cafe {
   max-width: 240px;
 }
@@ -3401,4 +3538,15 @@ button.field-card:focus-visible {
 
 .release li .btn-ghost {
   margin: 10px 3px 4px;
+}
+
+@media (max-width: 760px) {
+  .cents {
+    display: none;
+  }
+
+  .overlay table {
+    --pl-gap: 3px;
+    --pl-size: 12px;
+  }
 }

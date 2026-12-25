@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { wearOf } from '@/components/farm/farmUi';
+import { Needs } from '@/components/farm/Needs';
 import { Face, TierTag } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
 import { BIG } from '@/game/farm/catalog';
@@ -35,7 +36,7 @@ export function CrewDialog({
   act: (action: FarmAction) => void;
   onClose: () => void;
 }) {
-  const { t, time, crew: roles } = useFarmText();
+  const { t, time } = useFarmText();
   const least = crewFor(state, project, now).crew.map((p) => p.id);
   const [chosen, setChosen] = useState(least);
   const makers = state.staff.filter((p) => isMaker(p.role));
@@ -109,7 +110,7 @@ export function CrewDialog({
           })}
         </div>
         <div className="crew-go">
-          {!!plan?.missing.length && <p className="need">{t(project.coop ? 'farm.work.missing' : 'farm.big.missing', { crew: roles(plan.missing) })}</p>}
+          <Needs project={project} crew={plan?.crew ?? []} />
           {left > 0 && <p className="meta">{say(project.coop ? 'leftCoop' : 'left', { time: time(left) })}</p>}
           <button
             type="button"

@@ -186,6 +186,29 @@ const cafe = () => make(40, 34, 90, (s) => { const wall = '#3fa79b', red = '#e84
   parasol(s, 52, 6, red); parasol(s, 52, 27, '#ffc83d');
   s.group(); s.box(22, 44, 0, 29, 46, 11, '#8a5a44', (f, u, v) => (f === 'l' && u > 0 && u < 6 && v > 1 && v < 10 ? (v === 7 || v === 5 && u < 5 || v === 3 && u > 1 ? cream : '#3a3f4e') : undefined));
   tree(s, -4, 42); bush(s, 43, 45, 4); lamp(s, 12, 46); });
+/** A rocket on its pad, facing the viewer. x, y: the middle of its bottom. */
+const rocket = (s, x, y, d) => { const W = hex('#ffffff'), R = hex('#e8453c'), G = hex('#ffc83d'), H = 62, half = (j) => (j < 8 ? 7 + (j >> 2) : j < 38 ? 10 : Math.round(10 * Math.sqrt(Math.max(0, 1 - ((j - 38) / 25) ** 2))));
+  s.group(); for (const side of [-1, 1]) for (let j = 0; j < 24; j++) { const w = j < 6 ? 9 : Math.round(9 * (1 - (j - 6) / 18)); for (let i = 0; i <= w; i++) s.put(x + side * (8 + i), y - j + (i > 5 ? 2 : 0), side > 0 ? dark(R, .22) : R, d); }
+  s.group(); for (let j = -5; j < 1; j++) for (let i = -5; i <= 5; i++) s.put(x + i, y - j, hex(i > 2 ? '#5b5578' : '#8f86ad'), d + .1);
+  s.group(); for (let j = 0; j <= H; j++) { const w = half(j); for (let i = -w; i <= w; i++) { const c = j > 47 ? R : j > 43 && j < 47 ? G : j > 10 && j < 14 ? R : W; s.put(x + i, y - j, i > w * .45 ? dark(c, .2) : i < -w * .6 ? lite(c, .3) : c, d + .2); } }
+  s.group(); for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const q = i * i + j * j; if (q < 42) s.put(x + i, y - 31 + j, q > 22 ? G : hex(i + j < -3 ? '#eaf8ff' : '#6fb4e0'), d + .3); }
+  s.group(); for (let j = 0; j < 18; j++) for (let i = -1; i <= 1; i++) s.put(x + i, y - j + 1, i > 0 ? dark(R, .22) : R, d + .4); };
+/** The venture fund: a marble temple of money with a start-up ready to take off from its roof. */
+const fund = () => make(46, 38, 150, (s) => { const stone = '#f3ecdf', night = '#2f2a5c', gold = '#ffc83d';
+  for (let k = 0; k < 3; k++) { s.group(); s.box(-1 + k, -1 + k, k * 3, 50 - k * 2, 43 - k * 2, k * 3 + 3, '#e2d8ca'); }
+  s.group(); s.box(4, 4, 9, 40, 32, 39, night, (f, u, v) => (f === 't' ? undefined : u % 9 < 2 || v < 2 || v > 26 ? undefined : glass(u % 9, v - 2, 9, 25, ((u / 9) | 0) + (f === 'r' ? 30 : 0) + 4, .75)));
+  s.group(); s.box(18, 32, 9, 27, 33, 30, gold, (f, u, v) => (f === 'l' && u !== 0 && u !== 8 && u !== 4 && v < 19 ? '#5a3d2a' : undefined));
+  // Columns along both streets.
+  const post = (a, b) => { s.group(); s.box(a - .5, b - .5, 9, a + 4.5, b + 4.5, 12, '#ffffff'); s.group(); s.box(a, b, 12, a + 4, b + 4, 36, stone, (f, u) => (f !== 't' && u % 2 ? dark(hex(stone), f === 'l' ? .12 : .34) : undefined)); s.group(); s.box(a - .5, b - .5, 36, a + 4.5, b + 4.5, 39, gold); };
+  for (const b of [2, 13, 24]) post(41, b); for (const a of [1, 11, 31, 41]) post(a, 34);
+  s.group(); s.box(-1, -1, 39, 47, 40, 48, stone, (f, u, v) => (f === 't' ? undefined : v === 0 || v === 8 ? '#ffffff' : v > 2 && v < 6 && u % 6 > 1 && u % 6 < 5 ? gold : undefined));
+  cap(s, -1, -1, 48, 47, 40, '#ffffff', '#4a4486');
+  // The launch pad.
+  s.group(); s.box(11, 8, 51, 35, 30, 55, '#8f86ad', (f, u, v) => (f !== 't' ? ((u >> 2) % 2 ? gold : '#2b2146') : (u - 11.5) ** 2 + (v - 10.5) ** 2 < 85 && (u - 11.5) ** 2 + (v - 10.5) ** 2 > 60 ? '#ffffff' : undefined));
+  s.group(); s.box(13, 25, 55, 16, 28, 100, '#e8453c', (f, u, v) => (f === 't' ? undefined : v % 7 === 0 || u === v % 3 ? undefined : '#8f2438')); s.group(); s.box(16, 25, 88, 25, 27, 91, '#e8453c'); s.group(); s.box(16, 25, 72, 25, 27, 75, '#e8453c');
+  const [x, y] = s.P(24, 20, 60); rocket(s, x + 2, y + 2, 1e4);
+  s.group(false); for (const [i, j, r] of [[-15, 3, 5], [16, 4, 5], [-7, 6, 5], [8, 7, 5], [0, 8, 5]]) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (a * a + b * b * 1.6 <= r * r) s.put(x + 2 + i + a, y + 1 + j + b, hex(b > 1 ? '#d3def5' : '#ffffff'), 2e4);
+  bush(s, 53, 6, 4); bush(s, 53, 20, 4); bush(s, 4, 47, 4); bush(s, 40, 47, 4); lamp(s, 13, 48); lamp(s, 32, 48); });
 /** Business centre during the fit-out: scaffolding, nets, a crane and materials */
 const works = () => make(46, 38, 90, (s) => {
   tower(s, 0, 0, 0, 46, 38, 1, 19, { wall: '#b9a08c', pitch: 11, gap: 2, sill: 4, top: 4, lit: 0 });
@@ -203,4 +226,4 @@ const boxes = () => { const s = new Scene(160, 140, 80, 70), b = (a, c, z, w, h,
 
 /** Truck and boxes in front of the new building. */
 const moving = (home) => { const layers = [[home, 44, 0], [boxes(), 0, home.h - 48], [truck(), 84, home.h - 40]], w = home.w + 44, h = home.h + 64, c = new Array(w * h).fill(null); for (const [s, x0, y0] of layers) for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const k = s.c[y * s.w + x], X = x + x0, Y = y + y0; if (k && X >= 0 && Y >= 0 && X < w && Y < h && !(k[3] && c[Y * w + X])) c[Y * w + X] = k; } return { w, h, c, ox: 0, oy: 0, signs: layers.flatMap(([s, x, y]) => (s.signs ?? []).map((o) => ({ ...o, x: o.x + x, y: o.y + y }))) }; };
-export const HOME_ART = {}; [garage, business, floor_, own, sky].forEach((f, i) => { const s = f(); HOME_ART[`home${i}`] = s; if (i) HOME_ART[`move${i}`] = moving(s); }); HOME_ART.works = works(); HOME_ART.grade = headquarters(); HOME_ART.cafe = cafe();
+export const HOME_ART = {}; [garage, business, floor_, own, sky].forEach((f, i) => { const s = f(); HOME_ART[`home${i}`] = s; if (i) HOME_ART[`move${i}`] = moving(s); }); HOME_ART.works = works(); HOME_ART.grade = headquarters(); HOME_ART.cafe = cafe(); HOME_ART.fund = fund();

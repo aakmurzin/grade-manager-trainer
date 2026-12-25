@@ -12,7 +12,13 @@ function fmt(n: number | null | undefined, light: boolean | undefined, locale: s
     maximumFractionDigits: 2,
   });
   const color = n < 0 ? (light ? '#b91c1c' : 'var(--red)') : undefined;
-  return <span style={{ color }}>{s + body}</span>;
+  return (
+    <span style={{ color }}>
+      {s + body.slice(0, -3)}
+      {/* There is no room for cents on a phone. */}
+      <span className="cents">{body.slice(-3)}</span>
+    </span>
+  );
 }
 
 function pct(n: number | null | undefined, locale: string) {
@@ -70,16 +76,16 @@ export function PLTable({
 
   const thStyle: React.CSSProperties = {
     textAlign: 'right',
-    padding: '8px 10px',
+    padding: '8px var(--pl-gap, 10px)',
     borderBottom: light ? '1px solid #e5e7eb' : '1px solid var(--border)',
     fontSize: 12,
     color: light ? '#6b7280' : 'var(--muted)',
   };
   const tdStyle: React.CSSProperties = {
     textAlign: 'right',
-    padding: '8px 10px',
+    padding: '8px var(--pl-gap, 10px)',
     borderBottom: light ? '1px solid #f3f4f6' : '1px solid var(--border)',
-    fontSize: 13,
+    fontSize: 'var(--pl-size, 13px)',
     fontFamily: 'var(--font-ui)',
   };
   const labelStyle: React.CSSProperties = {

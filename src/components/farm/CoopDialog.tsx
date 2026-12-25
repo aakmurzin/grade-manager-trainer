@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { NameForm } from '@/components/farm/RatingReport';
+import { Needs } from '@/components/farm/Needs';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { fetchInvite } from '@/components/farm/remote';
 import type { CoopDesk } from '@/components/farm/useCoop';
@@ -357,7 +358,7 @@ export function CoopDialog({
   onClose: () => void;
 }) {
   const say = useSay();
-  const { t, fmt, crew } = useFarmText();
+  const { t, fmt } = useFarmText();
   const { ask, error, pending, clear } = useAsk(desk);
   const invite = desk.coop?.invite;
   const offers = jointOffers(state, to?.level);
@@ -394,8 +395,9 @@ export function CoopDialog({
                 <span>
                   <b>{t(`farm.projects.${o.kind}`)}</b>
                   <span className="meta">
-                    {say('yourHalf', { field: t(`farm.field.names.${o.field}`) })} · {crew(PROJECTS[o.kind].crew)}
+                    {say('yourHalf', { field: t(`farm.field.names.${o.field}`) })}
                   </span>
+<Needs project={o} />
                   <span className="fit">{say('pays', { sum: fmt(o.price), bonus: fmt(jointBonus(o)) })}</span>
                 </span>
               </button>
@@ -444,7 +446,7 @@ export function CoopDialog({
 /** What the project is and who does what. `from`: the company that invites; without it, the own invitation. */
 function OfferLines({ state, offer, from }: { state: FarmState; offer: JointOffer; from?: string }) {
   const say = useSay();
-  const { t, fmt, crew } = useFarmText();
+  const { t, fmt } = useFarmText();
   const { kind, load } = COOP_SIZES[offer.size]!;
   const half = from ? invitedHalf(state, offer) : { kind, field: offer.field, price: jointPrice(state, { kind, load, domain: offer.field }) };
   return (
@@ -453,8 +455,9 @@ function OfferLines({ state, offer, from }: { state: FarmState; offer: JointOffe
       <div>
         <strong>{t(`farm.projects.${half.kind}`)}</strong>
         <span className="meta">
-          {say('yourHalf', { field: t(`farm.field.names.${half.field}`) })} · {crew(PROJECTS[half.kind].crew)}
+          {say('yourHalf', { field: t(`farm.field.names.${half.field}`) })}
         </span>
+<Needs project={half} />
         <span className="meta">
           {from ? say('theirHalf', { name: from, field: t(`farm.field.names.${offer.field}`) }) : say('anyHalf')}
         </span>

@@ -76,6 +76,7 @@ import {
 } from '@/game/farm/engine';
 import { ReleaseDialog, useNewReleases } from '@/components/farm/ReleaseDialog';
 import { RELEASES } from '@/game/farm/releases';
+import { isPhone } from '@/components/play/isPhone';
 import { GradeLink } from '@/components/GradeLink';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { OfficeCanvas } from '@/render/OfficeCanvas';
@@ -108,8 +109,6 @@ const GOAL_TAB: Record<GoalMetric, Tab> = {
   rooms: 'office',
   home: 'office',
 };
-/** Room for one thing at a time; the same as in globals.css. A phone on its side shows two columns. */
-const isPhone = () => window.matchMedia('(max-width: 860px) and (min-height: 501px), (max-width: 860px) and (orientation: portrait)').matches;
 
 /* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
 export function FarmShell({
