@@ -291,6 +291,7 @@ export function LeadsPanel({
                   <button
                     type="button"
                     className="btn grow"
+                    data-do="sell"
                     disabled={!best}
                     onClick={() => act({ type: 'SELL', leadId: lead.id })}
                   >
@@ -369,7 +370,7 @@ export function ProjectsPanel({
           </span>
         </div>
         {i.dueAt <= now ? (
-          <button type="button" className="btn btn-reward" onClick={() => onCollect(i.id)}>
+          <button type="button" className="btn btn-reward" data-do="collect" onClick={() => onCollect(i.id)}>
             +{fmt(i.amount)}
           </button>
         ) : (
@@ -407,6 +408,7 @@ export function ProjectsPanel({
             <button
               type="button"
               className="btn block bug"
+                data-do="fix"
               onClick={() => act({ type: 'FIX_BUG', projectId: p.id })}
             >
               {t('farm.work.fix', { n: p.bugs, time: time(fixMs(state, p, team, now)) })}
@@ -418,6 +420,7 @@ export function ProjectsPanel({
               <button
                 type="button"
                 className="btn block"
+                data-do="release"
                 onClick={() => act({ type: 'RELEASE', projectId: p.id })}
               >
                 {t('farm.work.release')}
@@ -434,6 +437,7 @@ export function ProjectsPanel({
           <button
             type="button"
             className="btn grow"
+            data-do="start"
             disabled={plan.missing.length > 0}
             onClick={() => (p.load ? onCrew(p.id) : act({ type: 'START', projectId: p.id }))}
           >
@@ -848,6 +852,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
             type="button"
             className={`chip grow${view === v ? ' is-active' : ''}`}
             aria-pressed={view === v}
+            data-do={v === 'hire' && view !== v ? 'hire' : undefined}
             onClick={() => setView(v)}
           >
             {t(`farm.team.${v}`)} {v === 'staff' ? `${state.staff.length}/${deskCount(state)}` : ''}
@@ -891,6 +896,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
                   <button
                     type="button"
                     className="btn block"
+                    data-do={c.role === 'dev' ? 'hire' : undefined}
                     disabled={!seat || state.money < cost}
                     onClick={() => act({ type: 'HIRE', id: c.id })}
                   >
@@ -902,6 +908,7 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
             <button
               type="button"
               className="btn-ghost block"
+              data-do="refresh"
               disabled={state.money < refresh}
               onClick={() => act({ type: 'REFRESH_CANDIDATES' })}
             >

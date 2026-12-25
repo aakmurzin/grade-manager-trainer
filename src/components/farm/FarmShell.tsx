@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
+import { CoachBar, ThreeSteps, WelcomeDialog } from '@/components/farm/Coach';
+import { coachStep, isFirstRound, isUntouched } from '@/components/farm/coachStep';
 import { coverage, GHOST, heldSize, moveTo, placeAction, preview, settle, type Held } from '@/components/farm/placing';
 import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
 import {
@@ -102,6 +104,8 @@ const TAB_ICON: Record<Tab, string> = {
   team: 'nav_team',
   office: 'nav_office',
 };
+/** From this level on the goals speak for themselves. */
+const HINTS_UNTIL = 9;
 /** Where the current goal gets done. */
 const GOAL_TAB: Record<GoalMetric, Tab> = {
   won: 'leads',
@@ -151,6 +155,7 @@ export function FarmShell({
   const decorName = (kind: DecorKind) => t(isKitchen(kind) ? 'farm.kitchen.title' : `decor.${kind}`);
   const [pnl, setPnl] = useState(false);
   const [field, setField] = useState(false);
+  const [welcomed, setWelcomed] = useState(false);
   const [surprise, setSurprise] = useState(false);
   const [asker, setAsker] = useState<string | null>(null);
   const asking = leaveAsks(state)[0];
@@ -283,6 +288,20 @@ export function FarmShell({
   const outgrown =
     !works && !!bigger && !bigger.needLevel && state.money >= bigger.cost && deskCount(state) >= HOMES[homeOf(state)]!.desks * HOMES[homeOf(state)]!.rooms;
   const goal = currentGoal(state);
+  const coach = coachStep(state, now);
+  const firstRound = isFirstRound(state);
+  /** The same line over the office and on top of the lists. */
+  const coachBar = coach && (
+    <CoachBar
+      step={coach}
+      reward={fmt(goal?.reward ?? 0)}
+      onGo={() => {
+        if (coach.tab) setTab(coach.tab);
+        setOpen(true);
+      }}
+      onClaim={() => act({ type: 'CLAIM_GOAL' })}
+    />
+  );
   const selected = state.decor.find((d) => d.id === selectedId);
   // New desks go to the first room with space, so that is where the floor is marked.
   const roomy = state.rooms.find((r) => r.desks < HOMES[homeOf(state)]!.desks);
@@ -368,7 +387,7 @@ export function FarmShell({
   const buying = spot && !!roomy && !moving && !placing && !selected;
 
   return (
-    <div className="game farm">
+    <div className="game farm" data-coach={placing ? undefined : coach?.key}>
       <header className="hud">
         <div className="stat level">
           <small>{t('farm.hud.level')}</small>
@@ -526,6 +545,8 @@ export function FarmShell({
                 {t('farm.home.open')}
               </button>
             </div>
+          ) : !placing && coachBar ? (
+            coachBar
           ) : !placing && (
             <div className="goal">
               {goal ? (
@@ -679,7 +700,7 @@ export function FarmShell({
             <button
               key={id}
               type="button"
-              className={tab === id && open ? 'is-active' : undefined}
+              className={`${tab === id && open ? 'is-active' : ''}${coach?.tab === id ? (tab !== id ? ' is-next' : open ? '' : ' is-next-phone') : ''}` || undefined}
               aria-current={tab === id ? 'true' : undefined}
               onClick={() => {
                 // Second tap on the open tab goes back to the office.
@@ -701,7 +722,13 @@ export function FarmShell({
               {t('farm.city.back')}
             </button>
           </div>
+          {coachBar && <div className="coach-sheet">{coachBar}</div>}
           <PausedNote state={state} now={now} />
+          {!coach && goal && !goal.done && level < HINTS_UNTIL && GOAL_TAB[goal.metric] === tab && t(`farm.goal.how.${goal.metric}`) !== `farm.goal.how.${goal.metric}` && (
+            <p className="hint goal-how">
+              <b>{t(`farm.goal.${goal.metric}`, { target: goal.target })}.</b> {t(`farm.goal.how.${goal.metric}`)}
+            </p>
+          )}
           {tab === 'leads' && (
             <fieldset className="hold" disabled={!!moving}>
               <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
@@ -770,7 +797,9 @@ export function FarmShell({
         <HousewarmingDialog state={state} onClose={() => act({ type: 'SEEN_HOME' })} />
       ) : invited.code && !placing ? (
         <JoinDialog code={invited.code} state={state} account={account} desk={mates} onForget={invited.forget} onLater={invited.later} />
-      ) : field || !state.field ? (
+      ) : isUntouched(state) && !welcomed ? (
+        <WelcomeDialog onClose={() => setWelcomed(true)} />
+      ) : field || (!state.field && !firstRound) ? (
         <FieldDialog
           state={state}
           onPick={(f) => {
@@ -780,7 +809,7 @@ export function FarmShell({
           onSecond={(f) => act({ type: 'PICK_SECOND', field: f })}
           onClose={() => setField(false)}
         />
-      ) : nameless && !placing ? (
+      ) : nameless && !placing && !firstRound ? (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={t('farm.naming.title')}>
           <div className="dialog small">
             <h2>{t('farm.naming.title')}</h2>
@@ -799,7 +828,7 @@ export function FarmShell({
             </button>
           </div>
         </div>
-      ) : offer && !account && !placing ? (
+      ) : offer && !account && !placing && !coach ? (
         <div className="overlay" role="dialog" aria-modal="true">
           <div className="dialog small">
             <h2>{t('farm.account.released')}</h2>
@@ -895,7 +924,7 @@ export function FarmShell({
             setUpdates(false);
           }}
         />
-      ) : !placing && lastWeek ? (
+      ) : !placing && !firstRound && lastWeek ? (
         <WeekDialog
           state={state}
           week={lastWeek}
@@ -903,9 +932,9 @@ export function FarmShell({
           onPnl={() => setPnl(true)}
           onClose={(aim) => act({ type: 'SEEN_WEEK', week: lastWeek.week, ...(aim && { aim }) })}
         />
-      ) : !placing && treeWaits(state, now) ? (
+      ) : !placing && !coach && treeWaits(state, now) ? (
         <TreeDialog onTake={() => act({ type: 'TAKE_TREE' })} />
-      ) : !placing && streakOf(state, now, utcOffset()).ready ? (
+      ) : !placing && !coach && streakOf(state, now, utcOffset()).ready ? (
         <StreakDialog
           state={state}
           now={now}
@@ -915,13 +944,14 @@ export function FarmShell({
             act({ type: 'CLAIM_DAY', offset: utcOffset() });
           }}
         />
-      ) : askNews && !placing ? (
+      ) : askNews && !placing && !firstRound ? (
         <NewsDialog email={askNews} onClose={() => setAskNews(null)} />
       ) : (
         help && (
           <div className="overlay" role="dialog" aria-modal="true" onClick={() => setHelp(false)}>
             <div className="dialog small" onClick={(e) => e.stopPropagation()}>
               <h2>{t('common.howToPlay')}</h2>
+              <ThreeSteps />
               <ul className="plain">
                 {['deals', 'meetings', 'field', 'second', 'projects', 'demand', 'partner', 'coop', 'friends', 'treats', 'bugs', 'orders', 'pay', 'office', 'costs', 'taxes', 'events', 'big', 'product', 'awards', 'streak', 'pnl', 'week', 'energy', 'morale', 'leave', 'kitchen', 'city', 'offline'].map((k) => (
                   <li key={k}>{t(`farm.help.${k}`)}</li>
