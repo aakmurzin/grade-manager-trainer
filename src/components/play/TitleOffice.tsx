@@ -70,5 +70,5 @@ export default function TitleOffice() {
     return { id: job, by: PEOPLE[by]?.[1], amount: 600 + ((job * 370) % 1900) };
   }, [job]);
 
-  return <OfficeCanvas scene={scene} focusRoom={0} tier={3} earned={earned} />;
+  return <OfficeCanvas scene={scene} focusRoom={0} tier={3} earned={earned} still />;
 }
