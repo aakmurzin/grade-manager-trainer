@@ -30,6 +30,9 @@ export type Placing = {
   /** Or the desk being moved. */
   desk?: { roomId: string; n: number };
   turn?: boolean;
+  /** Where it stands for now. */
+  area?: { roomId: string; gx: number; gy: number; w: number; h: number };
+  /** Whether some part of it can stand on this tile. */
   allowed: (roomId: string, gx: number, gy: number) => boolean;
 };
 
@@ -58,6 +61,7 @@ type View = {
   spots: Spots | null;
   /** Pixels at the top covered by overlays (goal card, room switcher). */
   topInset: number;
+  bottomInset: number;
 };
 
 const spotKey = (d: DeskSpot) => `${d.gx},${d.gy}${d.turn ? 't' : ''}`;
@@ -75,7 +79,7 @@ function sceneKey(v: View, w: number, h: number): string {
   // Allowed tiles depend on the layout above and on which item is in hand.
   const placing = v.placing ? `${v.placing.movingId ?? (v.placing.desk ? `${v.placing.desk.roomId}/${v.placing.desk.n}` : 'new')}${v.placing.turn ? 't' : ''}` : '';
   const spots = v.spots ? `${v.spots.roomId}:${v.spots.at.map(spotKey)}` : '';
-  return [rooms, placing, spots, v.scene.home, v.focusRoom, v.style ?? v.tier, v.topInset, w, h].join('#');
+  return [rooms, placing, spots, v.scene.home, v.focusRoom, v.style ?? v.tier, v.topInset, v.bottomInset, w, h].join('#');
 }
 
 export function OfficeCanvas({
@@ -87,6 +91,7 @@ export function OfficeCanvas({
   placing = null,
   spots = null,
   topInset = 0,
+  bottomInset = 0,
   earned,
   onTile,
   onDecor,
@@ -104,6 +109,8 @@ export function OfficeCanvas({
   placing?: Placing | null;
   spots?: Spots | null;
   topInset?: number;
+  /** The same at the bottom. */
+  bottomInset?: number;
   /** Changes when money comes in; floats up from whoever earned it. */
   earned?: Earned | null;
   onTile?: (roomId: string, gx: number, gy: number) => void;
@@ -129,8 +136,8 @@ export function OfficeCanvas({
   const fingers = useRef(new Map<number, Point>());
   /** The fingers have moved the office, so lifting them is not a tap. */
   const moved = useRef(false);
-  const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, spots, topInset });
-  viewRef.current = { scene, focusRoom, tier, style, wear, placing, spots, topInset };
+  const viewRef = useRef<View>({ scene, focusRoom, tier, style, wear, placing, spots, topInset, bottomInset });
+  viewRef.current = { scene, focusRoom, tier, style, wear, placing, spots, topInset, bottomInset };
 
   const lookFrom = (look: Look | null) => {
     lookRef.current = look;
@@ -395,16 +402,18 @@ function randRange(a: number, b: number): number {
 function buildHighlights(v: View, room: { id: string; ox: number; grid: number }): Graphics {
   const g = new Graphics();
   if (!v.placing) return g;
+  const { area } = v.placing;
   for (let y = 0; y < room.grid; y++) {
     for (let x = 0; x < room.grid; x++) {
-      if (!v.placing.allowed(room.id, x, y)) continue;
+      const here = area?.roomId === room.id && x >= area.gx && x < area.gx + area.w && y >= area.gy && y < area.gy + area.h;
+      if (!here && !v.placing.allowed(room.id, x, y)) continue;
       const p = isoToScreen(room.ox + x, y);
       // Drawn in pixel rows, so the marker sits on the same grid as the floor.
       for (let r = -9; r < 9; r++) {
         const w = 2 * Math.min(r + 10, 9 - r);
         g.rect(p.x - w, p.y + r, w * 2, 1);
       }
-      g.fill({ color: 0x0351ff, alpha: 0.42 });
+      g.fill(here ? { color: 0xffc83d, alpha: 0.9 } : { color: 0x0351ff, alpha: 0.42 });
     }
   }
   return g;
@@ -483,7 +492,7 @@ function build(
     };
     for (const item of room.decor) {
       for (const placed of put(item.kind, item.gx, item.gy, item.turn, item.sprites)) {
-        if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.45;
+        if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.85;
         scene.decor.push({ id: item.id, ...placed });
       }
     }
@@ -512,7 +521,7 @@ function build(
         prop(things, `decor/chair${(di + index) % CHAIR_LOOKS}${side}`, ox + chair.gx, chair.gy, 14),
         prop(things, `decor/desk${(di * 5 + index) % DESK_LOOKS}${side}`, ox + desk.gx, desk.gy, 18),
       ];
-      if (held) for (const { sprite } of parts) sprite.alpha = 0.45;
+      if (held) for (const { sprite } of parts) sprite.alpha = 0.85;
     });
 
     seats.forEach(({ id, spot }) => {
@@ -579,7 +588,7 @@ function build(
   // per sprite pixel when that costs little size.
   const w = bounds.x1 - bounds.x0;
   const h = bounds.y1 - bounds.y0;
-  const room = viewH - v.topInset;
+  const room = Math.max(1, viewH - v.topInset - v.bottomInset);
   const fit = Math.min(3, (viewW - 8) / w, (room - 12) / h) * resolution;
   const whole = Math.floor(fit);
   const scale = Math.max(0.05, whole >= 1 && whole / fit > 0.93 ? whole : fit) / resolution;

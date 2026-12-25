@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { Trust } from '@/components/farm/BigDialog';
 import { useFarmText } from '@/components/farm/farmPanels';
+import { needLines } from '@/components/farm/Needs';
 import { BIG, FUND, type FarmRole } from '@/game/farm/catalog';
-import { fundOpen, fundPrice, fundTime, fundTrust, fundWait, fundWork, type FarmAction, type FarmState } from '@/game/farm/engine';
-import { argue, ask, bestOf, name as call, openTalk, TOPICS, type Talk } from '@/game/farm/fund';
+import { fundOpen, fundPrice, fundTime, fundTrust, fundWait, fundWork, needsOf, type FarmAction, type FarmState } from '@/game/farm/engine';
+import { argue, ask, bestOf, name as call, openTalk, FACTS, TOPICS, type Fact, type Talk } from '@/game/farm/fund';
 import { personStyle, pxUrl } from '@/render/pixelArt';
 
 const PARTNERS: [string, FarmRole][] = [['Nina', 'accountant'], ['Petr', 'sales'], ['Olga', 'hr'], ['Jakub', 'recruiter']];
@@ -27,7 +28,14 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
   const sum = (pct: number) => fmt(fundPrice(state, now, pct));
   const trust = fundTrust(state);
   const closed = !open && !trust;
-  const due = say('due', { time: time(fundTime(work.kind)) });
+  const facts: Record<Fact, string> = {
+    team: say('fact.team', { crew: needLines(t, needsOf(work)).join(', ') }),
+    due: say('fact.due', { time: time(fundTime(work.kind)) }),
+  };
+  const known = FACTS.filter((x) => talk?.asked.includes(x));
+  /** Without what the partner is saying right now. */
+  const noted = known.filter((x) => talk?.reply !== 'fact' || talk.topic !== x);
+  const unasked = FACTS.filter((x) => !talk?.asked.includes(x));
   const playing = talk?.status === 'talk';
 
   const go = (next: Talk) => {
@@ -43,7 +51,7 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
     setTalk(openTalk(Math.random, trust));
   };
 
-  const line = (x: Talk) => (x.reply === 'open' ? say(`opening.${x.main}${x.line + 1}`) : x.reply === 'yes' || x.reply === 'no' ? say(`${x.reply}.${x.topic}`) : say(x.reply));
+  const line = (x: Talk) => (x.reply === 'fact' ? facts[x.topic as Fact] : x.reply === 'open' ? say(`opening.${x.main}${x.line + 1}`) : x.reply === 'yes' || x.reply === 'no' ? say(`${x.reply}.${x.topic}`) : say(x.reply));
   const unsaid = talk ? [talk.main, talk.second].filter((x) => !talk.argued.includes(x)) : [];
   const more = (pct: number) => say(pct >= 100 ? 'above' : 'below', { n: Math.abs(pct - 100) });
 
@@ -73,6 +81,7 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
             <p className="fund-offer">
               {say('offer')} <b>{sum(talk.offer)}</b> <span className="meta">{more(talk.offer)}</span>
             </p>
+            {noted.length > 0 && <p className="meta">{noted.map((x) => facts[x]).join(' ')}</p>}
             <div className="fund-moves" role="group">
               {MOVES.map((m) => (
                 <button key={m} type="button" className={`btn-ghost${m === move ? ' is-active' : ''}`} aria-pressed={m === move} onClick={() => setMove(m)}>
@@ -98,13 +107,13 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
               </div>
             ) : (
               <div className="fund-topics">
-                {TOPICS.map((x) => (
+                {(move === 'ask' ? [...FACTS, ...TOPICS] : TOPICS).map((x) => (
                   <button
                     key={x}
                     type="button"
                     className="btn-ghost"
-                    disabled={talk[move === 'ask' ? 'asked' : 'argued'].includes(x)}
-                    onClick={() => go((move === 'ask' ? ask : argue)(talk, x))}
+                    disabled={(talk[move === 'ask' ? 'asked' : 'argued'] as string[]).includes(x)}
+                    onClick={() => go(move === 'ask' ? ask(talk, x) : argue(talk, x as (typeof TOPICS)[number]))}
                   >
                     {say(`${move}.${x}`)}
                   </button>
@@ -121,9 +130,10 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
             {talk.status === 'deal' && <p className={talk.offer >= 100 ? 'fit' : undefined}>{more(talk.offer)}</p>}
             <p>{say(talk.status === 'deal' && talk.offer === bestOf(talk) ? 'top' : 'could', { sum: sum(bestOf(talk)) })}</p>
             {unsaid.length > 0 && <p>{say('unsaid', { what: unsaid.map((x) => `«${say(`argue.${x}`)}»`).join(', ') })}</p>}
+            {real && talk.status === 'deal' && unasked.length > 0 && <p className="need">{say('unasked', { what: unasked.map((x) => `«${say(`ask.${x}`)}»`).join(', ') })}</p>}
             {real && (
               <p>
-                {talk.status === 'deal' ? due : say('annoyed')} {t('farm.big.trust')} <Trust mood={trust} />
+                {talk.status === 'deal' ? known.map((x) => facts[x]).join(' ') : say('annoyed')} {t('farm.big.trust')} <Trust mood={trust} />
               </p>
             )}
             <p className="meta">{say(!real ? 'practice' : talk.status === 'deal' ? 'added' : closed ? 'closed' : 'tomorrow', { n: fundWait(state, now) })}</p>
@@ -137,7 +147,7 @@ export function FundDialog({ state, now, act, onClose }: { state: FarmState; now
               ))}
             </ol>
             <p>
-              {say('work')} <b>{t(`farm.projects.${work.kind}`)}</b>, {t(`farm.field.names.${work.domain}`)}. {say('usual')} <b>{sum(100)}</b>. {due}
+              {say('work')} <b>{t(`farm.projects.${work.kind}`)}</b>, {t(`farm.field.names.${work.domain}`)}. {say('usual')} <b>{sum(100)}</b>.
             </p>
             <p>
               {t('farm.big.trust')} <Trust mood={trust} /> <span className="meta">{say('rule', { pct: Math.round((1 - BIG.late) * 100) })}</span>

@@ -543,6 +543,17 @@ button {
   text-align: center;
 }
 
+/* Low, so the floor stays in sight. */
+.popup.is-placing {
+  gap: 8px;
+  padding: 10px;
+}
+.popup.is-placing button {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 .goal {
   width: min(100%, 420px);
   display: flex;
@@ -3596,6 +3607,11 @@ button.field-card:focus-visible {
   background: var(--yellow);
 }
 
+.fund header {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 .fund-topics {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3603,7 +3619,7 @@ button.field-card:focus-visible {
 }
 
 .fund-topics .btn-ghost {
-  min-height: 58px;
+  min-height: 46px;
   padding: 6px 8px;
   font-size: 13px;
   line-height: 1.3;

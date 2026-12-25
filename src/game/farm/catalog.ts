@@ -139,7 +139,7 @@ export const BARISTA = { guests: 10, stars: [5, 7, 9], mood: [0, 3, 6, 10] };
  * the fund meets nobody for `closed` days. A project is due in `time` and twice the work it takes; after
  * `grace` more the fund gives it to somebody else.
  */
-export const FUND = { offer: 85, limit: 95, steps: 5, step: 5, main: 15, second: 10, near: 10, patience: 5, lines: 2, top: 150, trust: 3, time: DAY, grace: DAY, closed: 3 };
+export const FUND = { offer: 85, limit: 95, steps: 5, step: 5, main: 15, second: 10, near: 10, patience: 6, lines: 2, top: 150, trust: 3, time: DAY, grace: DAY, closed: 3 };
 /** A project from a friend: their share of the price, how long it can be taken, and how many a company takes in a day. */
 export const GIFT = { share: 0.7, wait: DAY, perDay: 3 };
 /** The level a company needs for a project: for its kind, and for the people the client asks for. */

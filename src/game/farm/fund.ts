@@ -3,12 +3,16 @@ import { FUND } from '@/game/farm/catalog';
 /**
  * A talk with a partner of the venture fund about work for one of their start-ups. The partner has two
  * worries, one stronger than the other, and a price they will not go above. The first line gives the
- * stronger one away, the other takes a question. All prices are per cent of the usual one.
+ * stronger one away, the other takes a question. Whom the work takes and when it is due nobody tells
+ * unasked: whoever forgets finds out after the deal. All prices are per cent of the usual one.
  */
 export const TOPICS = ['time', 'money', 'trust', 'growth'] as const;
 export type Topic = (typeof TOPICS)[number];
+/** What the partner tells about the work itself, only when asked. */
+export const FACTS = ['team', 'due'] as const;
+export type Fact = (typeof FACTS)[number];
 /** What the partner has just said; the screen has a line for each. */
-export type Reply = 'open' | 'yes' | 'no' | 'agree' | 'miss' | 'bit' | 'much';
+export type Reply = 'open' | 'yes' | 'no' | 'fact' | 'agree' | 'miss' | 'bit' | 'much';
 
 export type Talk = {
   main: Topic;
@@ -19,10 +23,10 @@ export type Talk = {
   /** What the fund offers now. */
   offer: number;
   patience: number;
-  asked: Topic[];
+  asked: (Topic | Fact)[];
   argued: Topic[];
   reply: Reply;
-  topic: Topic;
+  topic: Topic | Fact;
   status: 'talk' | 'deal' | 'left';
 };
 
@@ -40,12 +44,13 @@ const tire = (t: Talk, by: number): Talk => {
   const patience = Math.max(0, t.patience - by);
   return { ...t, patience, ...(patience ? {} : { status: 'left' as const }) };
 };
+const isFact = (x: Topic | Fact): x is Fact => (FACTS as readonly string[]).includes(x);
 const matters = (t: Talk, topic: Topic) => topic === t.main || topic === t.second;
 
-/** A question takes a little patience and shows whether this worries the partner. */
-export function ask(t: Talk, topic: Topic): Talk {
+/** A question takes a little patience. It shows whether something worries the partner, or gives a fact about the work. */
+export function ask(t: Talk, topic: Topic | Fact): Talk {
   if (t.status !== 'talk' || t.asked.includes(topic)) return t;
-  return tire({ ...t, asked: [...t.asked, topic], topic, reply: matters(t, topic) ? 'yes' : 'no' }, 1);
+  return tire({ ...t, asked: [...t.asked, topic], topic, reply: isFact(topic) ? 'fact' : matters(t, topic) ? 'yes' : 'no' }, 1);
 }
 
 /** A promise about what worries the partner makes the work worth more to them; any other only annoys. */
