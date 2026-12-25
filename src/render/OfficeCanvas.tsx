@@ -565,6 +565,8 @@ function animate(
     const typing = person.progress != null && c.seated ? Math.floor(now / 180) % 2 : 0;
     let frame: PersonFrame;
     if (walking) frame = `${c.back ? 'back' : 'walk'}${Math.floor(c.walked / 7) % 4}` as PersonFrame;
+    // Says something, listens for a while; everyone at their own pace.
+    else if (c.seated && person.call) frame = [1, 0, 1, 0, 0, 0, 1, 0][Math.floor(now / 280 + c.id.charCodeAt(c.id.length - 1) * 3) % 8] ? 'call1' : 'call0';
     else if (c.seated) frame = `${tired ? 'sitTired' : 'sit'}${typing}` as PersonFrame;
     else frame = tired ? 'tired' : now > c.blinkAt ? 'blink' : 'idle';
 

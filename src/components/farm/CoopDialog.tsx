@@ -6,18 +6,23 @@ import { NameForm } from '@/components/farm/RatingReport';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { fetchInvite } from '@/components/farm/remote';
 import type { CoopDesk } from '@/components/farm/useCoop';
-import { COOP, GIFT, PROJECTS, TREATS, WELCOME, type Present } from '@/game/farm/catalog';
+import { COOP, COOP_SIZES, GIFT, PROJECTS, TREATS, WELCOME, type Present } from '@/game/farm/catalog';
 import type { CoopError, CoopInvite, CoopRequest } from '@/game/farm/coop';
 import {
   canEnjoy,
+  crewFor,
   giftPrice,
+  invitedHalf,
   jointBonus,
+  jointOffers,
+  jointPrice,
   levelOf,
   ownField,
   partnerLeft,
   partnerPays,
   type FarmAction,
   type FarmState,
+  type JointOffer,
   type Project,
 } from '@/game/farm/engine';
 import { pxUrl } from '@/render/pixelArt';
@@ -61,7 +66,7 @@ export function CoopProblem({ error, onNamed }: { error: CoopError | null; onNam
 }
 
 /** Above the projects: the contract for two, invitations and projects from friends. */
-export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { account: boolean; onOpen: () => void }) {
+export function CoopCards({ state, now, act, desk, account, onOpen, onCrew }: Props & { account: boolean; onOpen: () => void; onCrew: (projectId: string) => void }) {
   const say = useSay();
   const { t, fmt, time } = useFarmText();
   const { ask, error, pending, clear } = useAsk(desk);
@@ -103,12 +108,17 @@ export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { 
   const known = joint && coop?.joint?.terms.id === joint.id ? coop.joint : null;
   const mineDone = !!joint?.released;
   const left = (joint?.dueAt ?? 0) - now;
+  /** The own half, while nobody works on it yet. */
+  const half = state.projects.find((p) => p.coop && p.status === 'ready');
+  const free = !joint && !coop?.invite && !(coop?.freeAt && coop.freeAt > now);
+  const best = free && account ? jointOffers(state)[0] : null;
   return (
     <div className="cards">
       {coop?.incoming.map((x) => (
         <div key={x.id} className="card coop-card">
           <strong>{say('from', { name: x.from })}</strong>
           <Who level={x.level} field={x.field} />
+          {x.offer && <OfferLines state={state} offer={x.offer} from={x.from} />}
           <div className="row tight">
             <button type="button" className="btn grow" disabled={pending} onClick={() => void ask({ do: 'accept', id: x.id })}>
               {say('accept')}
@@ -122,13 +132,16 @@ export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { 
       {joint ? (
         <div className="card coop-card">
           <div className="card-head">
+            <img className="px project-icon" src={pxUrl(`ui/project_${joint.kind}`)} alt="" />
             <div>
-              <strong>{say('title')}</strong>
+              <strong>{t(`farm.projects.${joint.kind}`)}</strong>
+              <span className="fit">{say('title')}</span>
               <span className="meta">{say('with', { name: joint.partner })}</span>
             </div>
+            <span className="money">{fmt(joint.price)}</span>
           </div>
           <span className={mineDone ? 'fit' : joint.lost ? 'need' : 'meta'}>
-            {say(mineDone ? 'mineDone' : joint.lost ? 'mineLost' : 'mineWork', { field: t(`farm.field.names.${joint.domain}`) })}
+            {say(mineDone ? 'mineDone' : joint.lost ? 'mineLost' : half ? 'mineReady' : 'mineWork', { field: t(`farm.field.names.${joint.domain}`) })}
           </span>
           {known && (
             <span className={known.theirsDone ? 'fit' : 'meta'}>
@@ -137,6 +150,11 @@ export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { 
                 field: t(`farm.field.names.${known.theirs}`),
               })}
             </span>
+          )}
+          {half && !state.moving && !crewFor(state, half, now).missing.length && (
+            <button type="button" className="btn block" onClick={() => onCrew(half.id)}>
+              {t('farm.crew.pick')}
+            </button>
           )}
           {!joint.lost && known?.both == null && <span className="meta">{say('bonus', { sum: fmt(jointBonus(joint)) })}</span>}
           {known?.both != null && (mineDone || joint.lost) ? (
@@ -154,6 +172,7 @@ export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { 
       ) : (
         <div className="card coop-card">
           <strong>{say('title')}</strong>
+          {coop?.invite?.offer && <OfferLines state={state} offer={coop.invite.offer} />}
           <span className="meta">
             {!account
               ? say('guest')
@@ -165,9 +184,11 @@ export function CoopCards({ state, now, act, desk, account, onOpen }: Props & { 
                   ? say('next', { time: time(coop.freeAt - now) })
                   : say('pitch', { pct: Math.round(COOP.bonus * 100) })}
           </span>
+          {coop?.invite && <span className="meta">{say('waitNext')}</span>}
+          {best && <span className="fit">{say('best', { name: t(`farm.projects.${best.kind}`), sum: fmt(best.price) })}</span>}
           {account ? (
             <button type="button" className="btn-ghost block" disabled={!coop} onClick={onOpen}>
-              {say(coop?.invite ? 'open' : 'invite')}
+              {say(coop?.invite ? 'open' : 'choose')}
             </button>
           ) : (
             <Link className="btn-ghost block" href="/signup?next=free">
@@ -317,24 +338,41 @@ export function FriendDialog({ desk, account, onClose }: { desk: CoopDesk; accou
   );
 }
 
-/** How to find a partner: a link, a friend from before, or a company in the city. */
-export function CoopDialog({ desk, onCity, onFriend, onClose }: { desk: CoopDesk; onCity: () => void; onFriend: () => void; onClose: () => void }) {
+/** First the project, then the partner. `to`: a company from the city that is already chosen. */
+export function CoopDialog({
+  state,
+  desk,
+  to,
+  picked,
+  onPicked,
+  onCity,
+  onClose,
+}: {
+  state: FarmState;
+  desk: CoopDesk;
+  to?: { name: string; level: number };
+  picked: JointOffer | null;
+  onPicked: (offer: JointOffer) => void;
+  onCity: () => void;
+  onClose: () => void;
+}) {
   const say = useSay();
-  const { t } = useFarmText();
+  const { t, fmt, crew } = useFarmText();
   const { ask, error, pending, clear } = useAsk(desk);
   const invite = desk.coop?.invite;
+  const offers = jointOffers(state, to?.level);
+  const chosen = offers.find((o) => o.size === picked?.size && o.field === picked.field) ?? offers[0]!;
+  const offer = { size: chosen.size, field: chosen.field };
+  const friends = desk.coop?.friends.filter((f) => f.level >= COOP.level) ?? [];
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={say('title')} onClick={onClose}>
       <div className="dialog small coop-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{say('title')}</h2>
-        <ul className="plain">
-          {['halves', 'time', 'studio'].map((k) => (
-            <li key={k}>{say(`rules.${k}`, { pct: Math.round(COOP.bonus * 100), days: COOP.days })}</li>
-          ))}
-        </ul>
         {invite ? (
           <>
+            {invite.offer && <OfferLines state={state} offer={invite.offer} />}
             <p>{invite.to ? say('waiting', { name: invite.to }) : say('linkHint', { days: COOP.inviteDays, level: COOP.level })}</p>
+            <p>{say('waitNext')}</p>
             {invite.code && <ShareLink code={invite.code} text={say('shareText')} />}
             <button type="button" className="btn-ghost block" disabled={pending} onClick={() => void ask({ do: 'cancel', id: invite.id })}>
               {say('cancel')}
@@ -342,26 +380,85 @@ export function CoopDialog({ desk, onCity, onFriend, onClose }: { desk: CoopDesk
           </>
         ) : (
           <>
-            <button type="button" className="btn block" disabled={pending} onClick={() => void ask({ do: 'invite' })}>
-              {say('makeLink')}
-            </button>
-            {desk.coop?.friends.filter((f) => f.level >= COOP.level).map((f) => (
-              <button key={f.to} type="button" className="btn-ghost block" disabled={pending} onClick={() => void ask({ do: 'invite', friend: f.to })}>
-                {say('again', { name: f.name })}
+            <p>{say('intro')}</p>
+            <h3>{say('step1')}</h3>
+            {offers.map((o) => (
+              <button
+                key={`${o.size}-${o.field}`}
+                type="button"
+                aria-pressed={o === chosen}
+                className={`field-card${o === chosen ? ' is-active' : ''}`}
+                onClick={() => onPicked({ size: o.size, field: o.field })}
+              >
+                <img className="px" src={pxUrl(`ui/project_${o.kind}`)} alt="" />
+                <span>
+                  <b>{t(`farm.projects.${o.kind}`)}</b>
+                  <span className="meta">
+                    {say('yourHalf', { field: t(`farm.field.names.${o.field}`) })} · {crew(PROJECTS[o.kind].crew)}
+                  </span>
+                  <span className="fit">{say('pays', { sum: fmt(o.price), bonus: fmt(jointBonus(o)) })}</span>
+                </span>
               </button>
             ))}
-            <button type="button" className="btn-ghost block" onClick={onCity}>
-              {say('city')}
-            </button>
-            <button type="button" className="btn-ghost block" onClick={onFriend}>
-              {say('friend.open')}
-            </button>
+            <h3>{say('step2')}</h3>
+            {to ? (
+              <button type="button" className="btn block" disabled={pending} onClick={() => void ask({ do: 'invite', name: to.name, offer })}>
+                {say('again', { name: to.name })}
+              </button>
+            ) : (
+              <>
+                {friends.map((f) => {
+                  const low = COOP_SIZES[offer.size]!.level > f.level;
+                  return (
+                    <button key={f.to} type="button" className="btn-ghost block" disabled={pending || low} onClick={() => void ask({ do: 'invite', friend: f.to, offer })}>
+                      {say('again', { name: f.name })}
+                      {low && <span className="meta">{say('low', { level: COOP_SIZES[offer.size]!.level })}</span>}
+                    </button>
+                  );
+                })}
+                <button type="button" className="btn block" disabled={pending} onClick={() => void ask({ do: 'invite', offer })}>
+                  {say('makeLink')}
+                </button>
+                <button type="button" className="btn-ghost block" onClick={onCity}>
+                  {say('city')}
+                </button>
+              </>
+            )}
+            <h3>{say('after')}</h3>
+            <ul className="plain">
+              {['start', 'time', 'studio'].map((k) => (
+                <li key={k}>{say(`rules.${k}`, { pct: Math.round(COOP.bonus * 100), days: COOP.days })}</li>
+              ))}
+            </ul>
           </>
         )}
         <CoopProblem error={error} onNamed={clear} />
         <button type="button" className="btn-ghost block" onClick={onClose}>
           {t('farm.city.close')}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** What the project is and who does what. `from`: the company that invites; without it, the own invitation. */
+function OfferLines({ state, offer, from }: { state: FarmState; offer: JointOffer; from?: string }) {
+  const say = useSay();
+  const { t, fmt, crew } = useFarmText();
+  const { kind, load } = COOP_SIZES[offer.size]!;
+  const half = from ? invitedHalf(state, offer) : { kind, field: offer.field, price: jointPrice(state, { kind, load, domain: offer.field }) };
+  return (
+    <div className="card-head">
+      <img className="px project-icon" src={pxUrl(`ui/project_${half.kind}`)} alt="" />
+      <div>
+        <strong>{t(`farm.projects.${half.kind}`)}</strong>
+        <span className="meta">
+          {say('yourHalf', { field: t(`farm.field.names.${half.field}`) })} · {crew(PROJECTS[half.kind].crew)}
+        </span>
+        <span className="meta">
+          {from ? say('theirHalf', { name: from, field: t(`farm.field.names.${offer.field}`) }) : say('anyHalf')}
+        </span>
+        <span className="fit">{say('pays', { sum: fmt(half.price), bonus: fmt(jointBonus(half)) })}</span>
       </div>
     </div>
   );
@@ -499,7 +596,18 @@ export function JoinDialog({
           <>
             <h2>{say(friend ? 'friend.from' : 'from', { name: invite.from })}</h2>
             <Who level={invite.level} field={invite.field} />
-            <p>{friend ? say('friend.join', { sum: fmt(WELCOME.money) }) : say('rules.halves')}</p>
+            {friend ? (
+              <p>{say('friend.join', { sum: fmt(WELCOME.money) })}</p>
+            ) : (
+              <>
+                {invite.offer && <OfferLines state={state} offer={invite.offer} from={invite.from} />}
+                <ul className="plain">
+                  {['halves', 'time'].map((k) => (
+                    <li key={k}>{say(`rules.${k}`, { pct: Math.round(COOP.bonus * 100), days: COOP.days })}</li>
+                  ))}
+                </ul>
+              </>
+            )}
             {!account ? (
               <>
                 <p>{say(friend ? 'friend.first' : small ? 'joinSmall' : 'joinGuest', { level: COOP.level })}</p>

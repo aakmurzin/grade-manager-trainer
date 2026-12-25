@@ -72,6 +72,7 @@ import {
   weekToShow,
   type FarmAction,
   type FarmState,
+  type JointOffer,
 } from '@/game/farm/engine';
 import { GradeLink } from '@/components/GradeLink';
 import { useLocale } from '@/i18n/LocaleProvider';
@@ -105,7 +106,8 @@ const GOAL_TAB: Record<GoalMetric, Tab> = {
   rooms: 'office',
   home: 'office',
 };
-const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
+/** Room for one thing at a time; the same as in globals.css. A phone on its side shows two columns. */
+const isPhone = () => window.matchMedia('(max-width: 860px) and (min-height: 501px), (max-width: 860px) and (orientation: portrait)').matches;
 
 /* eslint-disable @next/next/no-img-element -- tiny pixel sprites, no optimizer needed */
 export function FarmShell({
@@ -132,8 +134,8 @@ export function FarmShell({
   const { t, locale } = useLocale();
   const fmt = (n: number) => money(n, locale);
   const [tab, setTab] = useState<Tab>('leads');
-  /** Phone only: whether the action sheet is open. The desktop sidebar ignores it. */
-  const [open, setOpen] = useState(true);
+  /** Phone only: whether the list covers the office. The desktop sidebar ignores it. */
+  const [open, setOpen] = useState(() => !isPhone());
   const [help, setHelp] = useState(false);
   const decorName = (kind: DecorKind) => t(isKitchen(kind) ? 'farm.kitchen.title' : `decor.${kind}`);
   const [pnl, setPnl] = useState(false);
@@ -195,7 +197,9 @@ export function FarmShell({
   }, [weekDone]);
   const mates = useCoop(account, state, now, act);
   const invited = useInviteCode();
-  const [inviting, setInviting] = useState(false);
+  /** Choosing a joint project; `to` when the partner is already known. */
+  const [inviting, setInviting] = useState<{ to?: { name: string; level: number } } | null>(null);
+  const [picked, setPicked] = useState<JointOffer | null>(null);
   const [befriending, setBefriending] = useState(false);
   /** The project a friend or the studio may take. */
   const [giving, setGiving] = useState<string | null>(null);
@@ -578,7 +582,7 @@ export function FarmShell({
               className={tab === id && open ? 'is-active' : undefined}
               aria-current={tab === id ? 'true' : undefined}
               onClick={() => {
-                // Second tap on the open tab folds the sheet and gives the office the screen.
+                // Second tap on the open tab goes back to the office.
                 setOpen(!(open && tab === id && isPhone()));
                 setTab(id);
                 setPlacing(null);
@@ -591,13 +595,19 @@ export function FarmShell({
           ))}
         </nav>
         <div className="sheet" key={tab}>
+          <div className="sheet-top">
+            <strong>{t(`farm.tabs.${tab}`)}</strong>
+            <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+              {t('farm.city.back')}
+            </button>
+          </div>
           <PausedNote state={state} now={now} />
           {tab === 'leads' && (
             <fieldset className="hold" disabled={!!moving}>
               <LeadsPanel {...panel} onField={() => setField(true)} onPick={setChoice} />
             </fieldset>
           )}
-          {tab === 'projects' && <CoopCards {...panel} desk={mates} account={account} onOpen={() => (level >= COOP.level ? setInviting(true) : setBefriending(true))} />}
+          {tab === 'projects' && <CoopCards {...panel} desk={mates} account={account} onOpen={() => (level >= COOP.level ? setInviting({}) : setBefriending(true))} onCrew={setStage} />}
           {tab === 'team' && <TreatCards {...panel} desk={mates} />}
           {tab === 'projects' && <ProjectsPanel {...panel} onGive={mates.coop || !account ? setGiving : undefined} onCollect={collect} onBig={() => setBig(true)} onProduct={() => setProduct(true)} onCrew={setStage} onPick={setChoice} />}
           {(tab === 'orders' || tab === 'team') && (
@@ -621,7 +631,7 @@ export function FarmShell({
         </div>
       </aside>
 
-      {city && <CityScreen state={state} account={account} now={now} act={act} desk={mates} search={searching} onClose={closeCity} />}
+      {city && <CityScreen state={state} account={account} now={now} act={act} desk={mates} search={searching} onInvite={(to) => setInviting({ to })} onClose={closeCity} />}
 
       {away ? (
         <AwayDialog away={away} state={state} onClose={onAwayClose} />
@@ -748,17 +758,17 @@ export function FarmShell({
         />
       ) : inviting && mates.coop ? (
         <CoopDialog
+          state={state}
           desk={mates}
+          to={inviting.to}
+          picked={picked}
+          onPicked={setPicked}
           onCity={() => {
-            setInviting(false);
+            setInviting(null);
             setSearching(true);
             setCity(true);
           }}
-          onFriend={() => {
-            setInviting(false);
-            setBefriending(true);
-          }}
-          onClose={() => setInviting(false)}
+          onClose={() => setInviting(null)}
         />
       ) : befriending ? (
         <FriendDialog desk={mates} account={account} onClose={() => setBefriending(false)} />

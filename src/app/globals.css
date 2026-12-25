@@ -2685,6 +2685,7 @@ button.field-card:focus-visible {
   cursor: pointer;
 }
 
+.coop-dialog .field-card.is-active,
 .crew-list .field-card.is-active {
   background: #fff1c4;
 }
@@ -2766,6 +2767,17 @@ button.field-card:focus-visible {
 .coop-dialog .btn.block,
 .coop-dialog .btn-ghost.block {
   margin-top: 12px;
+}
+
+.coop-dialog h3 {
+  margin: 20px 0 0;
+  font-size: 15px;
+}
+
+.coop-dialog .btn-ghost .meta,
+.coop-dialog .card-head .meta,
+.coop-card .card-head .meta {
+  display: block;
 }
 
 .coop-card strong {
@@ -3043,4 +3055,319 @@ button.field-card:focus-visible {
 
 .week .wait p {
   margin: 4px 0 0;
+}
+
+/* Only a phone needs a way back: elsewhere the office is next to the list. */
+.sheet-top {
+  display: none;
+}
+
+/* Phone: a list takes the whole screen between the numbers and the tabs. The office under it keeps its size. */
+@media (max-width: 860px) and (min-height: 501px), (max-width: 860px) and (orientation: portrait) {
+  .game.farm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'hud' 'scene' 'nav';
+  }
+
+  .farm .side {
+    display: contents;
+  }
+
+  .farm .nav {
+    grid-area: nav;
+    margin: 0 -10px;
+    background: var(--paper);
+  }
+
+  .farm .sheet {
+    grid-area: scene;
+    z-index: 4;
+    /* Up over the frame of the office. */
+    margin: -3px -10px -12px;
+    padding-bottom: 24px;
+    background: var(--paper);
+    border-top: 3px solid var(--ink);
+  }
+
+  .farm .sheet-top {
+    position: sticky;
+    z-index: 2;
+    top: -12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: -12px -12px 12px;
+    padding: 8px 12px;
+    background: var(--paper);
+    border-bottom: 2px solid var(--soft);
+  }
+
+  .farm .sheet-top strong {
+    font-size: 17px;
+  }
+
+  .farm .sheet-top .btn-ghost {
+    min-height: 40px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+
+  .farm .note {
+    grid-area: scene;
+    align-self: start;
+    margin: 0 8px;
+    pointer-events: none;
+  }
+
+  /* Over an open list the news is at the bottom, clear of the way back. */
+  .farm:has(.side.is-open) .note {
+    align-self: end;
+    margin-bottom: 8px;
+  }
+}
+
+/* ---------- The café: barista ---------- */
+.dialog.barista {
+  max-width: 480px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.barista header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cafe {
+  position: relative;
+  height: 238px;
+  overflow: hidden;
+  background: center top / 480px 208px no-repeat;
+  image-rendering: pixelated;
+  box-shadow: var(--frame);
+}
+
+.cafe-counter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 60px;
+  background: center / 480px 60px no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.cafe-guest {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 33.33%;
+  padding: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cafe-guest:disabled {
+  cursor: default;
+}
+
+.cafe-order {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 48px;
+  height: 40px;
+  padding: 0 5px;
+  background: #fff;
+  box-shadow: var(--frame);
+}
+
+.cafe-order img {
+  flex: none;
+}
+
+.cafe-order img + img {
+  margin-left: 2px;
+}
+
+.cafe-wait {
+  width: 84px;
+  height: 12px;
+  margin-top: 9px;
+  padding: 2px;
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.cafe-wait i {
+  display: block;
+  height: 100%;
+  background: #2a9a58;
+}
+
+.cafe-wait.is-later i {
+  background: var(--yellow);
+}
+
+.cafe-wait.is-soon i {
+  background: var(--red);
+}
+
+.cafe-person {
+  position: absolute;
+  bottom: 36px;
+  animation: cafe-in 0.25s steps(4);
+}
+
+.cafe-person.is-wrong {
+  animation: cafe-wrong 0.3s steps(6);
+}
+
+@keyframes cafe-in {
+  from {
+    transform: translateY(40px);
+  }
+}
+
+@keyframes cafe-wrong {
+  25%,
+  75% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+
+.cafe-bar {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 14px;
+  align-items: center;
+  margin: 16px 3px 0;
+}
+
+.cafe-cup {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.cafe-cup .btn-ghost {
+  width: 100%;
+  padding-inline: 4px;
+}
+
+.cup {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  width: 92px;
+  height: 92px;
+  padding: 0 24px 8px 12px;
+}
+
+.cup img {
+  position: absolute;
+  inset: 0;
+  width: 92px;
+  height: 92px;
+}
+
+.cup i {
+  flex: none;
+  height: 24px;
+  background: #7a4528;
+}
+
+.cup .is-milk {
+  background: #f0dcb8;
+  box-shadow: inset 0 2px 0 #fff3dc;
+}
+
+.cup .is-choco {
+  background: #a8623c;
+}
+
+.cup .is-ice {
+  background: #a8e0fb;
+}
+
+.cafe-taps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cafe-taps .btn-ghost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 72px;
+  padding: 6px 4px;
+  font-size: 13px;
+  touch-action: manipulation;
+}
+
+.cafe-taps img {
+  width: 42px;
+  height: 42px;
+}
+
+.cafe-text {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cafe-text p,
+.cafe-text ol,
+.cafe-text ul {
+  margin: 0 0 10px;
+}
+
+.cafe-text .stars {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.cafe-text ol {
+  padding-left: 20px;
+}
+
+.cafe-text ul {
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+  color: var(--green-ink);
+}
+
+.barista > .btn.block,
+.barista > .btn-ghost.block {
+  margin-top: 14px;
+}
+
+.city-plate.is-cafe {
+  max-width: 240px;
+}
+
+.city-plate.is-cafe small {
+  color: var(--green-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cafe-person,
+  .cafe-person.is-wrong {
+    animation: none;
+  }
 }

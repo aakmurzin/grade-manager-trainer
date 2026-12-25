@@ -28,6 +28,8 @@ export interface ScenePerson {
   /** Stays at the desk instead of strolling around. */
   busy: boolean;
   tired: boolean;
+  /** Talks to a client on the phone. */
+  call?: boolean;
   /** Percent, or a time span the bar follows on its own. Null hides the bar. */
   progress: number | { from: number; to: number } | null;
   /** Something to tap over the head. */

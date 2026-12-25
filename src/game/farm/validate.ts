@@ -2,6 +2,7 @@ import { COMPANY_NAME, cleanName } from '@/game/farm/rating';
 import { isRude } from '@/game/farm/rude';
 import { z } from 'zod';
 import {
+  BARISTA,
   BIG,
   BIG_SIZES,
   BILLS,
@@ -109,6 +110,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('TAKE_TREAT'), at, id: z.uuid(), treat: z.enum([...TREAT_KINDS, 'welcome']) }),
   z.object({ type: z.literal('SEND_TREAT'), at, to: z.string().min(1).max(24), treat: z.enum(TREAT_KINDS) }),
+  z.object({ type: z.literal('BARISTA'), at, served: z.number().int().min(0).max(BARISTA.guests) }),
   z.object({ type: z.literal('JOINT_END'), at, id: z.uuid(), both: z.boolean() }),
   z.object({
     type: z.literal('TAKE_GIFT'),
@@ -280,6 +282,7 @@ export function importSchema(now: number) {
     second: z.object({ field: domain, fame: count }).optional(),
     masters: z.partialRecord(domain, z.number().int().min(0).max(STARS.length - FREE_STARS)).optional(),
     partner: z.object({ day: count, n: z.number().int().min(0).max(PARTNER.perDay) }).optional(),
+    barista: z.object({ day: count, stars: z.number().int().min(1).max(BARISTA.stars.length) }).optional(),
     repicked: z.boolean().optional(),
     product: z
       .object({
