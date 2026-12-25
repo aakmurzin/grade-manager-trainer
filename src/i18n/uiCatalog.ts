@@ -17,6 +17,31 @@ const UI_EN = {
     short: 'Run a real company? See its numbers live in Grade.',
     open: 'See Grade on grade.app →',
   },
+  install: {
+    button: 'Install on your phone',
+    title: 'The game on your home screen',
+    why: 'It opens with one tap and takes the whole screen, without the address bar.',
+    safari: {
+      s1: 'Tap Share. In newer Safari it is behind the three dots at the bottom.',
+      s2: 'Open the full list with the down arrow and pick “Add to Home Screen”.',
+      s3: 'Tap “Add”.',
+    },
+    ios: {
+      s1: 'Tap Share next to the address or in the browser menu.',
+      s2: 'Open the full list with the down arrow and pick “Add to Home Screen”.',
+      s3: 'Tap “Add”.',
+    },
+    inApp: {
+      s1: 'Open the menu of this window and choose to open the page in Safari or Chrome.',
+      s2: 'Tap “Install on your phone” there.',
+    },
+    android: {
+      s1: 'Open the browser menu.',
+      s2: 'Pick “Install app” or “Add to Home screen”.',
+    },
+    guest: 'Your company lives in this browser and the app will not see it. Save it in an account first, then sign in inside the app.',
+    signIn: 'Sign in once more inside the app, and your company will be there.',
+  },
   mode: {
     trainer: 'Trainer',
     free: 'Free Play',
@@ -376,6 +401,31 @@ const UI_RU: UiMessages = {
     body: 'Grade показывает живой P&L по проектам, людям и марже, а рядом CRM, проекты и HR для агентств и IT-компаний.',
     short: 'Есть своя компания? Смотри её цифры вживую в Grade.',
     open: 'Посмотреть Grade на grade.app →',
+  },
+  install: {
+    button: 'Установить на телефон',
+    title: 'Игра на экране телефона',
+    why: 'Открывается одним нажатием и занимает весь экран, без адресной строки.',
+    safari: {
+      s1: 'Нажми «Поделиться». В новом Safari эта кнопка спрятана под тремя точками внизу.',
+      s2: 'Раскрой список стрелкой вниз и выбери «На экран „Домой“».',
+      s3: 'Нажми «Добавить».',
+    },
+    ios: {
+      s1: 'Нажми «Поделиться» рядом с адресом или в меню браузера.',
+      s2: 'Раскрой список стрелкой вниз и выбери «На экран „Домой“».',
+      s3: 'Нажми «Добавить».',
+    },
+    inApp: {
+      s1: 'Открой меню этого окна и выбери «Открыть в Safari» или «Открыть в браузере».',
+      s2: 'Там нажми «Установить на телефон».',
+    },
+    android: {
+      s1: 'Открой меню браузера.',
+      s2: 'Выбери «Установить приложение» или «Добавить на главный экран».',
+    },
+    guest: 'Твоя компания хранится в этом браузере, и приложение её не увидит. Сначала сохрани её в аккаунте, потом войди в него в приложении.',
+    signIn: 'В приложении войди в аккаунт ещё раз, и твоя компания будет на месте.',
   },
   mode: {
     trainer: 'Тренажёр',
@@ -737,6 +787,31 @@ const UI_UA: UiMessages = {
     body: 'Grade показує живий P&L за проєктами, людьми та маржею, а поруч CRM, проєкти й HR для агенцій та IT-компаній.',
     short: 'Маєш свою компанію? Дивись її цифри наживо у Grade.',
     open: 'Подивитися Grade на grade.app →',
+  },
+  install: {
+    button: 'Встановити на телефон',
+    title: 'Гра на екрані телефону',
+    why: 'Відкривається одним натисканням і займає весь екран, без адресного рядка.',
+    safari: {
+      s1: 'Натисни «Поширити». У новому Safari ця кнопка схована під трьома крапками внизу.',
+      s2: 'Розгорни список стрілкою вниз і вибери «На Початковий екран».',
+      s3: 'Натисни «Додати».',
+    },
+    ios: {
+      s1: 'Натисни «Поширити» поруч з адресою або в меню браузера.',
+      s2: 'Розгорни список стрілкою вниз і вибери «На Початковий екран».',
+      s3: 'Натисни «Додати».',
+    },
+    inApp: {
+      s1: 'Відкрий меню цього вікна й вибери «Відкрити в Safari» або «Відкрити в браузері».',
+      s2: 'Там натисни «Встановити на телефон».',
+    },
+    android: {
+      s1: 'Відкрий меню браузера.',
+      s2: 'Вибери «Встановити додаток» або «Додати на головний екран».',
+    },
+    guest: 'Твоя компанія зберігається в цьому браузері, і застосунок її не побачить. Спершу збережи її в акаунті, потім увійди в нього в застосунку.',
+    signIn: 'У застосунку увійди в акаунт ще раз, і твоя компанія буде на місці.',
   },
   mode: {
     trainer: 'Тренажер',

@@ -151,8 +151,8 @@ function Head({ lead, value, own }: { lead: Lead; value: string; own: boolean })
 /** Next to the start button: somebody else instead of the suggested one. */
 function Swap({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="btn-ghost" aria-label={label} title={label} onClick={onClick}>
-      ⇄
+    <button type="button" className="btn-ghost swap" aria-label={label} title={label} onClick={onClick}>
+      <img className="px" src={pxUrl('ui/nav_team')} alt="" />
     </button>
   );
 }

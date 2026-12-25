@@ -5,7 +5,7 @@ import atlas from './pixelAtlas.json';
 import { fitText, pixelText } from './pixelFont';
 
 /** Bump after `npm run assets:pixel` so browsers drop the old sprites. */
-export const PX_V = '5';
+export const PX_V = '6';
 export const pxUrl = (key: string) => `/assets/px/${key}.png?v=${PX_V}`;
 
 const { cell, frames, names } = atlas;

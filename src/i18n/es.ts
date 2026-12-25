@@ -989,6 +989,8 @@ export const UI_ES: UiMessages = {
         cafe: { title: 'Un café en la ciudad', text: 'Haz un turno corto de barista. Una vez al día mejora el ánimo de todo el equipo.' },
         joint: { title: 'Proyectos conjuntos más claros', text: 'Primero eliges el proyecto y luego al socio. Los dos ven quién hace qué y cuánto se paga.' },
         fields: { title: 'Cada sector tiene su ritmo', text: 'Ahora cada uno tiene tres ventajas y tres desventajas. Tiendas pide visitas frecuentes, a Fintech le bastan una o dos al día, Salud pide tres o cuatro y a Juegos le va cualquier ritmo.' },
+        install: { title: 'El juego en tu teléfono', text: 'Pon el juego en tu pantalla de inicio: se abre con un toque y sin navegador. El botón está en la página de inicio y tras el signo de interrogación.' },
+        icons: { title: 'Iconos más claros', text: 'El diseño, la imagen de marca, la gente cansada y la pestaña Oficina ahora tienen dibujos que se entienden a la primera.' },
         zoom: { title: 'Mira la oficina de cerca', text: 'En el móvil, separa dos dedos sobre la oficina para ver de cerca a las personas y los detalles.' },
         phone: { title: 'Más cómodo en el móvil', text: 'Los clientes, los proyectos y el equipo ahora se abren a pantalla completa.' },
         pnl: { title: 'P&L corregido', text: 'En algunas empresas el informe no se abría. Ahora se abre en todas.' },
@@ -1155,6 +1157,31 @@ export const UI_ES: UiMessages = {
     body: 'Grade muestra tu P&L en vivo por proyecto, persona y margen, junto con CRM, proyectos y RR. HH. para agencias y empresas IT.',
     short: '¿Tienes una empresa? Mira sus números en vivo en Grade.',
     open: 'Ver Grade en grade.app →',
+  },
+  install: {
+    button: 'Instalar en el teléfono',
+    title: 'El juego en tu pantalla de inicio',
+    why: 'Se abre con un toque y ocupa toda la pantalla, sin la barra de direcciones.',
+    safari: {
+      s1: 'Toca Compartir. En el Safari nuevo está tras los tres puntos de abajo.',
+      s2: 'Abre la lista completa con la flecha y elige «Agregar a Inicio».',
+      s3: 'Toca «Agregar».',
+    },
+    ios: {
+      s1: 'Toca Compartir junto a la dirección o en el menú del navegador.',
+      s2: 'Abre la lista completa con la flecha y elige «Agregar a Inicio».',
+      s3: 'Toca «Agregar».',
+    },
+    inApp: {
+      s1: 'Abre el menú de esta ventana y elige abrir la página en Safari o Chrome.',
+      s2: 'Allí toca «Instalar en el teléfono».',
+    },
+    android: {
+      s1: 'Abre el menú del navegador.',
+      s2: 'Elige «Instalar aplicación» o «Agregar a la pantalla principal».',
+    },
+    guest: 'Tu empresa vive en este navegador y la aplicación no la verá. Primero guárdala en una cuenta y luego entra con ella en la aplicación.',
+    signIn: 'Entra otra vez en tu cuenta dentro de la aplicación y tu empresa estará ahí.',
   },
   mode: {
     trainer: 'Simulador',

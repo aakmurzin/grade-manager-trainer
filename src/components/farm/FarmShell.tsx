@@ -26,6 +26,7 @@ import { TreeDialog } from '@/components/farm/TreeDialog';
 import { AwardsDialog, NewDiplomaDialog, useNewDiplomas } from '@/components/farm/AwardsDialog';
 import { LookDialog } from '@/components/farm/LookDialog';
 import { HoodiesDialog, StreakDialog, utcOffset } from '@/components/farm/StreakDialog';
+import { InstallApp } from '@/components/InstallApp';
 import { WeekDialog } from '@/components/farm/WeekDialog';
 import { PnlDialog } from '@/components/farm/PnlDialog';
 import { ProductDialog } from '@/components/farm/ProductDialog';
@@ -90,7 +91,7 @@ const TAB_ICON: Record<Tab, string> = {
   projects: 'nav_tasks',
   orders: 'nav_orders',
   team: 'nav_team',
-  office: 'nav_build',
+  office: 'nav_office',
 };
 /** Where the current goal gets done. */
 const GOAL_TAB: Record<GoalMetric, Tab> = {
@@ -849,6 +850,9 @@ export function FarmShell({
               >
                 {t('farm.release.title')}
               </button>
+              <div className="help-install">
+                <InstallApp />
+              </div>
               <GradeLink game="free-play" place="help" compact />
               <button
                 type="button"

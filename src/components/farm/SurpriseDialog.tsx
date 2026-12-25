@@ -17,7 +17,7 @@ import { pxUrl } from '@/render/pixelArt';
 
 const HOUR = 3_600_000;
 const ICON: Partial<Record<EventKind, string>> = {
-  party: 'ui/heart_green',
+  party: 'ui/event_party',
   tip: 'ui/bubble_money',
   latePay: 'ui/bubble_money',
   audit: 'ui/bubble_money',
@@ -25,7 +25,7 @@ const ICON: Partial<Record<EventKind, string>> = {
   rework: 'ui/bubble_bug',
   reviews: 'ui/bubble_bug',
   leak: 'ui/bubble_bug',
-  press: 'ui/nav_sales',
+  press: 'ui/event_press',
   rush: 'ui/project_shop',
 };
 
@@ -86,7 +86,7 @@ export function SurpriseDialog({
           {person ? (
             <Face role={person.role} name={person.name} wear={wearOf(state.look)} />
           ) : (
-            <img className="px" src={pxUrl(ICON[event.kind] ?? 'ui/nav_build')} alt="" />
+            <img className="px" src={pxUrl(ICON[event.kind] ?? 'ui/event_repair')} alt="" />
           )}
           <h2>{title}</h2>
         </div>

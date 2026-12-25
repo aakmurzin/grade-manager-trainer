@@ -14,6 +14,13 @@ export const RELEASES: Release[] = [
     items: [{ key: 'fields', icon: 'ui/bubble_money' }],
   },
   {
+    id: '2026-12-25e',
+    items: [
+      { key: 'install', icon: 'ui/project_app' },
+      { key: 'icons', icon: 'ui/good_design' },
+    ],
+  },
+  {
     id: '2026-12-25c',
     items: [{ key: 'zoom', icon: 'ui/project_app' }],
   },
