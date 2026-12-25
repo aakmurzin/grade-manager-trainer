@@ -255,6 +255,7 @@ function GradeTable({ columns, open: opened }: { columns: { label: string; flows
             {row(t('farm.pnl.running'), (c) => 0 - c.r.running, 'bold end')}
             {row('EBITDA', (c) => c.r.ebitda, 'result bold')}
             {row('EBITDA, %', (c) => c.r.ebitda, 'result bold end', true)}
+            {row(t('farm.pnl.desks'), (c) => 0 - (c.flows.desks ?? 0))}
             {row(t('farm.pnl.invested'), (c) => 0 - (c.flows.office ?? 0))}
             {data.some((c) => c.flows.launch) && row(t('farm.pnl.launch'), (c) => 0 - (c.flows.launch ?? 0))}
             {row(t('farm.pnl.tax'), (c) => 0 - c.r.tax)}

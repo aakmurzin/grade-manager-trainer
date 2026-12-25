@@ -200,7 +200,7 @@ export function importSchema(now: number) {
   // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot or demanding.
   const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean; need?: NeedTier; ask?: Ask; fund?: boolean }) =>
     Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) * (p.need ? demandPrice(p.need, p.ask) : 1) * (p.fund ? FUND.top / 100 : 1) + 10;
-  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || k === 'product' || k === 'launch' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
+  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || k === 'product' || k === 'launch' || k === 'desks' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
   >;

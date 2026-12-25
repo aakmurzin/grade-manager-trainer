@@ -264,7 +264,7 @@ export type News = { won: number; lost: number; done: number; trained: number; l
 
 /** Where money comes from and where it goes. */
 export const INCOME = ['clients', 'orders', 'product', 'bonus'] as const;
-export const COSTS = ['team', 'hiring', 'training', 'office', 'launch', 'rent', 'utilities', 'food', 'tools', 'tax', 'surprise'] as const;
+export const COSTS = ['team', 'hiring', 'training', 'desks', 'office', 'launch', 'rent', 'utilities', 'food', 'tools', 'tax', 'surprise'] as const;
 export type Flow = (typeof INCOME)[number] | (typeof COSTS)[number];
 export type Flows = Record<Flow, number>;
 /** What bugs cost: finished projects, those with bugs, how many bugs, what clients took off and the crews' time on fixes. */
@@ -1050,7 +1050,7 @@ export function currentGoal(s: FarmState) {
 
 /* ---------- P&L ---------- */
 
-const NO_FLOWS: Flows = { clients: 0, orders: 0, product: 0, bonus: 0, team: 0, hiring: 0, training: 0, office: 0, launch: 0, surprise: 0, ...NO_BILLS };
+const NO_FLOWS: Flows = { clients: 0, orders: 0, product: 0, bonus: 0, team: 0, hiring: 0, training: 0, desks: 0, office: 0, launch: 0, surprise: 0, ...NO_BILLS };
 const FIRST_MONDAY = 4 * 24 * HOUR;
 
 /** Weeks start on Monday, UTC, so they are the same for every player. */
@@ -1080,7 +1080,7 @@ export function reportOf(f: Flows) {
     overheads,
     running: direct + overheads,
     ebitda: gross - overheads,
-    invested: (f.office ?? 0) + (f.launch ?? 0),
+    invested: (f.desks ?? 0) + (f.office ?? 0) + (f.launch ?? 0),
     tax: f.tax ?? 0,
     profit,
   };
@@ -2260,14 +2260,33 @@ function helpOf(s: Fielded, field: FarmField, crew: Person[], bugs: number) {
   return (isOwn(s, field) ? ODDS.own : 0) + mean(makers.map((p) => ODDS.tier[p.tier])) - ODDS.bug * Math.floor(bugs);
 }
 
+/** What the orders bring in a day now, after the team's share. */
+function dayNow(s: FarmState): number {
+  // A growing company earns more now than on its average day.
+  const week = s.ledger.at(-1);
+  const recent = week && week.week === weekOf(s.now) ? (week.clients - week.team - (week.product ?? 0)) / Math.max(1, (s.now - weekStart(week.week)) / DAY) : 0;
+  return Math.max(dayEarnings(s), recent);
+}
+
+/**
+ * What one more person costs together with the desk, and in how many days that comes back: `to` if an average
+ * colleague goes on earning what they do now, `from` if the company keeps growing (in tests it was in between).
+ * null while there is a free desk, or before the first full day of work says anything about earnings.
+ */
+export function deskPayback(s: FarmState): { cost: number; from: number; to: number } | null {
+  if (!s.billing?.daily || freeDesk(s)) return null;
+  const hires = s.candidates.filter((c) => !SUPPORT[c.role]).map((c) => hireCost(s, c));
+  const cost = deskOffer(s).cost + (hires.length ? Math.min(...hires) : HIRE_COST.dev);
+  // Everyone counts: accountants and the like earn nothing, but a growing team needs them too.
+  const days = (cost * Math.max(1, s.staff.length)) / Math.max(dayNow(s), s.billing.earned ?? 0);
+  return { cost, from: Math.ceil(days / 2), to: Math.ceil(days) };
+}
+
 /** What the crew costs the orders in a day: its share of what everyone earns. The others take over some, but the company also grows. */
 export function missedOf(s: FarmState, crew: Staff[]): number {
   const earns = (p: Staff) => !SUPPORT[p.role];
   const all = s.staff.filter((p) => earns(p) && (!p.joinedAt || crew.includes(p))).length;
-  // A growing company earns more now than on its average day.
-  const week = s.ledger.at(-1);
-  const recent = week && week.week === weekOf(s.now) ? (week.clients - week.team - (week.product ?? 0)) / Math.max(1, (s.now - weekStart(week.week)) / DAY) : 0;
-  return (Math.max(dayEarnings(s), recent) * crew.filter(earns).length) / Math.max(1, all);
+  return (dayNow(s) * crew.filter(earns).length) / Math.max(1, all);
 }
 
 /**
@@ -2982,7 +3001,7 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'BUY_DESK': {
       const offer = deskOffer(s);
       const room = s.rooms.find((r) => r.desks < HOMES[homeOf(s)]!.desks);
-      if (!room || offer.needLevel || !pay(s, 'office', offer.cost)) return;
+      if (!room || offer.needLevel || !pay(s, 'desks', offer.cost)) return;
       room.desks += 1;
       return;
     }

@@ -51,6 +51,7 @@ import {
   debtOf,
   deskCount,
   deskOffer,
+  deskPayback,
   energyOf,
   freeDesk,
   heldBy,
@@ -1100,6 +1101,21 @@ function CostsCard({ state, now, act }: PanelProps) {
 /** 0.0125 → 1.3 */
 const pct1 = (n: number) => Math.round(n * 1000) / 10;
 
+/** What a new place really costs and when it comes back: the price of the desk alone says little. */
+export function DeskPayback({ state }: { state: FarmState }) {
+  const { t, fmt } = useFarmText();
+  const back = deskPayback(state);
+  if (!back) return null;
+  return (
+    <span className="meta">
+      {t(back.to > 30 ? 'farm.home.paybackLong' : 'farm.home.payback', {
+        sum: fmt(back.cost),
+        n: back.from === back.to ? back.to : `${back.from}–${back.to}`,
+      })}
+    </span>
+  );
+}
+
 export function OfficePanel({
   state,
   now,
@@ -1177,6 +1193,7 @@ export function OfficePanel({
                   : `${t('build.desk')} · ${fmt(desk.cost)}`}
               </button>
             )}
+            {!desk.full && !desk.needLevel && <DeskPayback state={state} />}
             {room && (
               <button
                 type="button"

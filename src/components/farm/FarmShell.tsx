@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Away } from '@/components/farm/FarmApp';
 import { duration, farmScene, unlocksAt, wearOf } from '@/components/farm/farmUi';
 import {
+  DeskPayback,
   FarmTeamPanel,
   LeadsPanel,
   OfficePanel,
@@ -542,6 +543,7 @@ export function FarmShell({
           ) : buying ? (
             <div className="popup">
               <span>{t('farm.home.spot')}</span>
+              {!desk.needLevel && <DeskPayback state={state} />}
               <button
                 type="button"
                 className="btn"
