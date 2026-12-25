@@ -11,7 +11,10 @@ export type Release = {
 export const RELEASES: Release[] = [
   {
     id: '2026-12-25f',
-    items: [{ key: 'fields', icon: 'ui/bubble_money' }],
+    items: [
+      { key: 'fields', icon: 'ui/bubble_money' },
+      { key: 'appIcon', icon: 'ui/project_app' },
+    ],
   },
   {
     id: '2026-12-25e',

@@ -18,8 +18,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: '/assets/ui/app_icon_192.png', sizes: '192x192', type: 'image/png' },
       { src: '/assets/ui/app_icon_512.png', sizes: '512x512', type: 'image/png' },
-      // Android cuts icons to a circle; here the mark keeps clear of the edges.
-      { src: '/assets/ui/app_icon_mask_512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      // Android cuts icons to a circle; here the picture keeps clear of the edges.
+      { src: '/assets/ui/app_icon_mask_518.png', sizes: '518x518', type: 'image/png', purpose: 'maskable' },
     ],
   };
 }
