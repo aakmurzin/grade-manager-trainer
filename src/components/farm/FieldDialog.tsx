@@ -1,7 +1,7 @@
 'use client';
 
 import { BadgeList } from '@/components/farm/Badges';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { BIG, FARM_DOMAINS, FIELDS, FIX, FREE_STARS, HOUR, INVOICE, LEADS, MIN, REPICK_LEVEL, SECOND, STARS, STAR_PRICE, type FarmField } from '@/game/farm/catalog';
 import {
   awardsOf,
@@ -143,20 +143,23 @@ export function FieldDialog({
     if (field && !window.confirm(t('farm.field.confirm', { name: t(`farm.field.names.${f}`) }))) return;
     onPick(f);
   };
-  const about = (f: FarmField) => (
+  const [open, setOpen] = useState<FarmField | null>(null);
+  const about = (f: FarmField, full = true) => (
     <>
       <img className="px" src={pxUrl(ICON[f])} alt="" />
       <span>
         <b>{t(`farm.field.names.${f}`)}</b>
         <span className="field-gist">{t(`farm.field.rules.${f}`)}</span>
-        {factsOf(f).map(({ key, good, params }) => (
+        {full && factsOf(f).map(({ key, good, params }) => (
           <span key={key} className={`field-fact ${good ? 'plus' : 'minus'}`}>
             {t(`farm.field.facts.${key}`, params)}
           </span>
         ))}
-        <span className="meta field-tip">
-          <b>{t('farm.field.how')}</b> {t(`farm.field.tips.${f}`)}
-        </span>
+        {full && (
+          <span className="meta field-tip">
+            <b>{t('farm.field.how')}</b> {t(`farm.field.tips.${f}`)}
+          </span>
+        )}
         <span className="fit">{t(`farm.field.fits.${f}`)}</span>
       </span>
     </>
@@ -185,12 +188,19 @@ export function FieldDialog({
         ) : (
           <p className="meta">{t('farm.field.hint', { level: REPICK_LEVEL })}</p>
         )}
-        <p className="meta">{t('farm.field.only')}</p>
+        {(field || open) && <p className="meta">{t('farm.field.only')}</p>}
         {choosing &&
           FARM_DOMAINS.filter((f) => f !== field).map((f) => (
-            <button key={f} type="button" className="field-card" onClick={() => pick(f)}>
-              {about(f)}
-            </button>
+            <Fragment key={f}>
+              <button type="button" className="field-card" onClick={() => pick(f)}>
+                {about(f, !!field || open === f)}
+              </button>
+              {!field && (
+                <button type="button" className="field-more" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
+                  {t(open === f ? 'farm.field.less' : 'farm.field.more')}
+                </button>
+              )}
+            </Fragment>
           ))}
         {field && (
           <button type="button" className="btn block" onClick={onClose}>

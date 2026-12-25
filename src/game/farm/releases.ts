@@ -10,6 +10,10 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    id: '2026-12-25j',
+    items: [{ key: 'firstSteps', icon: 'ui/nav_sales' }],
+  },
+  {
     id: '2026-12-25i',
     items: [
       { key: 'tryOn', icon: 'decor/sofa' },
