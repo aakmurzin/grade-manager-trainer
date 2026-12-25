@@ -43,8 +43,9 @@ export type FarmField = Extract<DomainId, 'ecommerce' | 'fintech' | 'healthtech'
 export const FARM_DOMAINS: FarmField[] = ['ecommerce', 'fintech', 'healthtech', 'gaming'];
 
 export interface FieldSpec {
-  /** Time between leads. The only number here that touches clients from other industries too. */
+  /** Time between leads and how many of them wait. Only these two touch clients from other industries too. */
   leads: number;
+  queue: number;
   /** How often clients pick the longer of two random projects; below zero, the shorter one. */
   size: number;
   price: number;
@@ -64,17 +65,20 @@ export interface FieldSpec {
 }
 
 /**
- * What a company specializes in. Each field has its own rhythm but should earn about the same a week
- * for the same time in the game, or everyone would end up in one of them.
+ * What a company specializes in: three pluses and three minuses each, see `factsOf` in FieldDialog.
+ * Together they set how often it pays to look in. Stores: often, clients come fast and few can wait.
+ * Fintech: seldom, many wait and projects are long. Health: a few steady visits. Games: any, luck decides.
+ * Only Fintech is paid above the market; hits and flops in games cancel out. The rest earn by pace or by fewer losses.
+ * Played in its own rhythm, each field should earn about the same a week, or everyone would end up in one of them.
  */
 export const FIELDS: Record<FarmField, FieldSpec> = {
-  ecommerce: { leads: 0.7, size: -0.25, price: 1.13, time: 0.85, close: 0.05, bugs: 1, fine: 0, pay: 0.3, back: 0 },
-  fintech: { leads: 1, size: 0.12, price: 1.17, time: 1.15, close: -0.15, bugs: 1.3, fine: 0.05, pay: 1, back: 0 },
-  healthtech: { leads: 1, size: 0, price: 1.05, time: 1, close: 0, bugs: 1, fine: 0, pay: 6, back: 0.35 },
+  ecommerce: { leads: 0.5, queue: 0.7, size: -0.35, price: 0.95, time: 0.7, close: 0, bugs: 1, fine: 0, pay: 0.3, back: 0 },
+  fintech: { leads: 1, queue: 1.5, size: 0.25, price: 1.2, time: 1, close: -0.2, bugs: 1.3, fine: 0.05, pay: 1, back: 0 },
+  healthtech: { leads: 1.25, queue: 1, size: 0, price: 1, time: 1.1, close: 0.2, bugs: 0.5, fine: 0, pay: 6, back: 0.7 },
   gaming: {
-    leads: 1, size: 0, price: 1.05, time: 1, close: 0, bugs: 1, fine: 0, pay: 1, back: 0,
-    hit: { chance: 0.15, price: 1.8 },
-    flop: { chance: 0.2, price: 0.5 },
+    leads: 0.75, queue: 1, size: 0, price: 1, time: 0.85, close: 0, bugs: 1.2, fine: 0, pay: 2, back: 0,
+    hit: { chance: 0.15, price: 2 },
+    flop: { chance: 0.3, price: 0.5 },
   },
 };
 /** Share of clients and candidates from the company's own field. */

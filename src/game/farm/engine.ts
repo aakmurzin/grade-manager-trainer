@@ -712,7 +712,7 @@ export const canRest = (s: FarmState, p: Staff, now: number) => moodOf(s, p, now
 const moodFactor = (mood: number) => (mood < MOOD.burnt ? MOOD.slow : mood >= MOOD.happy ? MOOD.quick : 1);
 
 export const leadCap = (s: FarmState) =>
-  Math.min(LEADS.max, Math.floor(LEADS.base + (levelOf(s) - 1) * LEADS.perLevel));
+  Math.round(Math.min(LEADS.max, Math.floor(LEADS.base + (levelOf(s) - 1) * LEADS.perLevel)) * fieldWide(s, 'queue'));
 
 /** The finished project this person is waiting with. */
 export const heldBy = (s: FarmState, id: string) =>
@@ -1293,12 +1293,12 @@ function addXp(s: FarmState, xp: number) {
 }
 
 const leadEvery = (s: FarmState) =>
-  LEADS.every * (1 - supportOf(s, 'lead_gen')) * fieldPace(s);
-/** With two fields the rhythm of clients is between them, closer to the main one. */
-function fieldPace(s: FarmState): number {
+  LEADS.every * (1 - supportOf(s, 'lead_gen')) * fieldWide(s, 'leads');
+/** What concerns clients from every industry; with two fields it is between them, closer to the main one. */
+function fieldWide(s: FarmState, key: 'leads' | 'queue'): number {
   if (!s.field) return 1;
-  if (!s.second) return FIELDS[s.field].leads;
-  return (FIELDS[s.field].leads * SECOND.main + FIELDS[s.second.field].leads * SECOND.own) / (SECOND.main + SECOND.own);
+  if (!s.second) return FIELDS[s.field][key];
+  return (FIELDS[s.field][key] * SECOND.main + FIELDS[s.second.field][key] * SECOND.own) / (SECOND.main + SECOND.own);
 }
 
 function pickDomain(s: FarmState): DomainId {

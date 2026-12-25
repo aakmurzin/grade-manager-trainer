@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Grade Business Trainer',
     short_name: 'Grade Trainer',
     description: 'Run your own IT company: hire people, close deals, ship projects and read your P&L.',
-    // The start page sends the player on to the mode they played last, see StartLastMode.
+    // The start page sends free players on to their office, see StartLastMode.
     start_url: '/?app=1',
     scope: '/',
     display: 'standalone',
@@ -18,8 +18,8 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       { src: '/assets/ui/app_icon_192.png', sizes: '192x192', type: 'image/png' },
       { src: '/assets/ui/app_icon_512.png', sizes: '512x512', type: 'image/png' },
-      // Android cuts icons to a circle; here the mark keeps clear of the edges.
-      { src: '/assets/ui/app_icon_mask_512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      // Android cuts icons to a circle; here the picture keeps clear of the edges.
+      { src: '/assets/ui/app_icon_mask_518.png', sizes: '518x518', type: 'image/png', purpose: 'maskable' },
     ],
   };
 }

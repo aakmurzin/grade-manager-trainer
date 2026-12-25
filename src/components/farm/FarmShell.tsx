@@ -40,6 +40,7 @@ import {
   HOMES,
   HOUR,
   STREAK,
+  WELCOME,
   levelReward,
   NEW_YEAR,
   isGiven,
@@ -518,6 +519,16 @@ export function FarmShell({
           <button type="button" className="chip city-open" onClick={() => setCity(true)}>
             <img className="px" src={pxUrl('city/icon')} alt="" />
             {t('farm.city.title')}
+          </button>
+        )}
+        {/* After the first project, so it does not get in the way of the first steps. */}
+        {!placing && !selected && !buying && state.stats.released > 0 && (mates.coop || !account) && (
+          <button type="button" className="chip city-open friend-open" onClick={() => setBefriending(true)}>
+            <img className="px" src={pxUrl('ui/nav_recruit')} alt="" />
+            <span>
+              {t('farm.coop.friend.open')}
+              {(mates.coop?.friends.length ?? 0) < WELCOME.friends && <b>+{fmt(WELCOME.money)}</b>}
+            </span>
           </button>
         )}
         <div className="scene-bottom">

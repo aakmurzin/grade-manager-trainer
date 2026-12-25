@@ -137,19 +137,34 @@ const Sign = ({ d }: { d: string }) => (
 
 const MODE_KEY = 'grade.app.mode';
 
+/** Icons added before the start page took over open the trainer itself, and iPhones never update that address. */
+let oldIcon =
+  typeof window !== 'undefined' && location.pathname === '/play' && !new URLSearchParams(location.search).has('mode');
+
 /** Remembers what is being played, for the next start of the installed game. */
 export function RememberMode({ mode }: { mode: 'free' | 'trainer' }) {
+  const router = useRouter();
   useEffect(() => {
+    // Inside the game the trainer opens without loading a page, so a page loaded here is a start from an old icon.
+    if (oldIcon && mode === 'trainer' && isApp()) {
+      oldIcon = false;
+      router.replace('/?app=1');
+      return;
+    }
+    oldIcon = false;
     try {
       localStorage.setItem(MODE_KEY, mode);
     } catch {
       /* the app then opens on the start page */
     }
-  }, [mode]);
+  }, [mode, router]);
   return null;
 }
 
-/** The home screen icon leads to `/?app=1`; whoever has played before goes straight on. */
+/**
+ * The home screen icon leads to `/?app=1`. Free play goes on by itself, so its players return straight to the office.
+ * The trainer keeps no unfinished run: its players choose on the start page.
+ */
 export function StartLastMode() {
   const router = useRouter();
   useEffect(() => {
@@ -157,8 +172,7 @@ export function StartLastMode() {
     // Coming back from the game must show the start page.
     history.replaceState(history.state, '', '/');
     try {
-      const mode = localStorage.getItem(MODE_KEY);
-      if (mode) router.push(mode === 'free' ? '/play?mode=free' : '/play');
+      if (localStorage.getItem(MODE_KEY) === 'free') router.push('/play?mode=free');
     } catch {
       /* stays on the start page */
     }
