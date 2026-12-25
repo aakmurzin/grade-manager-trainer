@@ -51,6 +51,7 @@ import {
   debtOf,
   deskCount,
   deskOffer,
+  deskPayback,
   energyOf,
   freeDesk,
   heldBy,
@@ -95,12 +96,14 @@ import {
   type Person,
   type Staff,
   canRest,
+  isIll,
   comfortBonus,
   kitchenOf,
   moodOf,
   moodRate,
   supplyCost,
 } from '@/game/farm/engine';
+import { AwayPlan, LeaveAsk } from '@/components/farm/LeaveDialog';
 import { needLines, Needs } from '@/components/farm/Needs';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { decorKey, pxUrl } from '@/render/pixelArt';
@@ -536,7 +539,8 @@ function useStatus({ state, now }: Pick<PanelProps, 'state' | 'now'>) {
     const { task } = p;
     if (!task) return { left: '', text: t(heldBy(state, p.id) ? 'farm.team.holding' : p.joinedAt ? 'farm.team.product' : 'farm.team.free') };
     const left = time(task.to - (task.kind === 'away' ? now : workClock(state, now)));
-    return { left, text: `${t(`farm.team.${task.kind === 'away' && task.rest ? 'dayOff' : task.kind}`)} · ${left}` };
+    const what = task.kind !== 'away' ? `team.${task.kind}` : task.leave ? `leave.${task.leave}` : task.rest ? 'team.dayOff' : 'team.away';
+    return { left, text: `${t(`farm.${what}`)} · ${left}` };
   };
 }
 
@@ -610,6 +614,7 @@ function StaffTiles({ state, now, act }: PanelProps) {
           ['energy', energyOf(state, p, now), ENERGY.tiredBelow],
           ['mood', moodOf(state, p, now), MOOD.burnt],
         ] as const;
+        const wants = p.leave && !p.leave.ok ? t('farm.leave.title', { name: p.name }) : t('farm.team.asks');
         const learns = p.task?.kind !== 'training' && trainingFor(p)?.ready;
         return (
           <Fragment key={p.id}>
@@ -620,8 +625,8 @@ function StaffTiles({ state, now, act }: PanelProps) {
               onClick={() => setOpen(open === p.id ? null : p.id)}
             >
               <Face role={p.role} name={p.name} wear={wearOf(state.look)} />
-              {p.wish && p.task?.kind !== 'training' ? (
-                <span className="tile-up asks" role="img" aria-label={t('farm.team.asks')} title={t('farm.team.asks')}>
+              {(p.wish && p.task?.kind !== 'training') || (p.leave && !p.leave.ok) ? (
+                <span className="tile-up asks" role="img" aria-label={wants} title={wants}>
                   !
                 </span>
               ) : learns && (
@@ -745,6 +750,9 @@ function StaffCard({ p, state, now, act }: PanelProps & { p: Staff }) {
           )}
         </div>
       )}
+      <LeaveAsk p={p} state={state} now={now} act={act} />
+      {p.leave?.gone && <span className="need">{t('farm.leave.gone')}</span>}
+      {isIll(p) && <span className="need">{t('farm.leave.ill')}</span>}
       {mood < MOOD.burnt && <span className="meta burnt">{t('farm.team.burnt')}</span>}
       {step && !step.ready && !helper && (
         <span className="meta">
@@ -843,7 +851,10 @@ export function FarmTeamPanel({ state, now, act }: PanelProps) {
         ))}
       </div>
       {view === 'staff' ? (
-        <StaffList state={state} now={now} act={act} />
+        <>
+          <AwayPlan state={state} now={now} />
+          <StaffList state={state} now={now} act={act} />
+        </>
       ) : (
         <>
           <p className="hint">
@@ -1100,6 +1111,21 @@ function CostsCard({ state, now, act }: PanelProps) {
 /** 0.0125 → 1.3 */
 const pct1 = (n: number) => Math.round(n * 1000) / 10;
 
+/** What a new place really costs and when it comes back: the price of the desk alone says little. */
+export function DeskPayback({ state }: { state: FarmState }) {
+  const { t, fmt } = useFarmText();
+  const back = deskPayback(state);
+  if (!back) return null;
+  return (
+    <span className="meta">
+      {t(back.to > 30 ? 'farm.home.paybackLong' : 'farm.home.payback', {
+        sum: fmt(back.cost),
+        n: back.from === back.to ? back.to : `${back.from}–${back.to}`,
+      })}
+    </span>
+  );
+}
+
 export function OfficePanel({
   state,
   now,
@@ -1177,6 +1203,7 @@ export function OfficePanel({
                   : `${t('build.desk')} · ${fmt(desk.cost)}`}
               </button>
             )}
+            {!desk.full && !desk.needLevel && <DeskPayback state={state} />}
             {room && (
               <button
                 type="button"

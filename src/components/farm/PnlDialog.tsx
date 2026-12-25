@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GradeLink } from '@/components/GradeLink';
 import { BugReport } from '@/components/farm/BugReport';
+import { IdleReport } from '@/components/farm/IdleReport';
 import { RatingReport } from '@/components/farm/RatingReport';
 import { money } from '@/components/play/format';
 import { BILLS, START_MONEY, type Bill } from '@/game/farm/catalog';
@@ -88,7 +89,8 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
   // The report grows with the company, up to the one in Grade.
   const home = homeOf(state);
   const period = picked === 'all' ? t('farm.pnl.allTime') : range(picked);
-  const bugs = bugsIn(picked === 'all' ? state.ledger : state.ledger.filter((w) => w.week === picked));
+  const shown = picked === 'all' ? state.ledger : weeks.filter((w) => w.week === picked);
+  const bugs = bugsIn(shown);
   const line = (k: Flow, n: number) => (
     <tr key={k}>
       <th scope="row">{t(`farm.pnl.${k}`)}</th>
@@ -136,7 +138,7 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
                 <td>{fmt(0 - costs)}</td>
               </tr>
               {home > 0 &&
-                COSTS.filter((k) => flows[k] || (k !== 'launch' && !BILLS.includes(k as Bill))).map((k) => line(k, 0 - flows[k]))}
+                COSTS.filter((k) => flows[k] || (k !== 'launch' && k !== 'leave' && !BILLS.includes(k as Bill))).map((k) => line(k, 0 - flows[k]))}
               <tr className="sum total">
                 <th scope="row">
                   {t('farm.pnl.profit')}
@@ -171,6 +173,7 @@ function PnlReport({ state, now }: { state: FarmState; now: number }) {
             <BugReport state={state} bugs={bugs} />
           </>
         )}
+        <IdleReport state={state} weeks={shown} now={now} period={period} />
         {home < 3 && (
           <p className="meta">{t('farm.pnl.nextView', { name: t(`farm.home.names.n${home + 1}`) })}</p>
         )}
@@ -255,6 +258,7 @@ function GradeTable({ columns, open: opened }: { columns: { label: string; flows
             {row(t('farm.pnl.running'), (c) => 0 - c.r.running, 'bold end')}
             {row('EBITDA', (c) => c.r.ebitda, 'result bold')}
             {row('EBITDA, %', (c) => c.r.ebitda, 'result bold end', true)}
+            {row(t('farm.pnl.desks'), (c) => 0 - (c.flows.desks ?? 0))}
             {row(t('farm.pnl.invested'), (c) => 0 - (c.flows.office ?? 0))}
             {data.some((c) => c.flows.launch) && row(t('farm.pnl.launch'), (c) => 0 - (c.flows.launch ?? 0))}
             {row(t('farm.pnl.tax'), (c) => 0 - c.r.tax)}

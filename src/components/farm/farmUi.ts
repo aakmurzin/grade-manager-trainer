@@ -20,6 +20,8 @@ import {
 } from '@/game/farm/catalog';
 import { heldBy, homeOf, isBurnt, isTired, kitchenOf, teamZone, wallOf, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
+import type { AppLocale } from '@/i18n/archetypes';
+import { moneyLocale } from '@/i18n/uiCatalog';
 import { officeGrid } from '@/game/layout';
 import type { Wear } from '@/render/pixelArt';
 import { GRADE_MARK, initialOf } from '@/render/pixelFont';
@@ -38,6 +40,10 @@ export function duration(t: T, ms: number): string {
   const rest = m % 60;
   return `${Math.floor(m / 60)} ${t('farm.time.h')}${rest ? ` ${rest} ${t('farm.time.m')}` : ''}`;
 }
+
+/** A moment in the next days, on the player's clock. */
+export const dayTime = (locale: AppLocale, at: number) =>
+  new Intl.DateTimeFormat(moneyLocale(locale), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(at);
 
 /** What the team wears, when the company has merch. */
 export const wearOf = (look: FarmState['look']): Wear | undefined =>

@@ -51,8 +51,9 @@ import {
   TOP_PERKS,
   TOP_PRICE,
   TWISTS,
+  LEAVE,
 } from '@/game/farm/catalog';
-import { COSTS, INCOME, NO_NEWS, weekOf, type FarmState } from '@/game/farm/engine';
+import { COSTS, INCOME, LEAVE_ANSWERS, NO_NEWS, weekOf, type FarmState } from '@/game/farm/engine';
 import type { TimedAction } from '@/game/farm/sync';
 
 /** What the server accepts. Kept out of sync.ts so the game does not download the validator. */
@@ -87,6 +88,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_PINS'), at, pins: z.array(z.enum(PIN_KINDS)).max(PINS) }),
   z.object({ type: z.literal('SET_LOOK'), at, style: z.enum(STYLES).nullable(), merch: z.enum(MERCH).nullable(), sign }),
   z.object({ type: z.literal('CLAIM_DAY'), at, offset: z.number().int().min(-14 * 60).max(14 * 60) }),
+  z.object({ type: z.literal('LEAVE'), at, id, choice: z.enum(LEAVE_ANSWERS) }),
   z.object({ type: z.literal('ANSWER'), at, id, choice: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal('ANSWER_BIG'), at, id, choice: z.number().int().min(0).max(9) }),
   byId('LET_GO'),
@@ -193,14 +195,14 @@ export function importSchema(now: number) {
       z.object({ kind: z.literal('deal'), leadId: id, round: z.number().int().min(1).max(9), ...span }),
       z.object({ kind: z.literal('project'), projectId: id, ...span }),
       z.object({ kind: z.literal('training'), ...span }),
-      z.object({ kind: z.literal('away'), rest: z.boolean().optional(), ...span }),
+      z.object({ kind: z.literal('away'), rest: z.boolean().optional(), leave: z.enum(['holiday', 'sick']).optional(), ...span }),
     ])
     .refine((t) => t.to >= t.from);
   const lead = { id, kind, domain, price: count, back: z.boolean().optional(), hot: z.boolean().optional(), need: z.enum(['middle', 'senior']).optional(), ask: z.enum(ASK_KINDS).optional(), big: z.boolean().optional(), work: z.number().min(1).max(3).optional(), load: z.number().min(1).max(TOP_LOAD).optional(), also: domain.optional(), fund: z.boolean().optional() };
   // Prices the game itself could have made: leads go up to 116%, a marketer adds 15%, food and software 12%, a hit on top. Invoices do not say whether the client was hot or demanding.
   const possible = (factor: number) => (p: { kind: keyof typeof PROJECTS; price?: number; amount?: number; big?: boolean; hot?: boolean; need?: NeedTier; ask?: Ask; fund?: boolean }) =>
     Math.max(p.price ?? 0, p.amount ?? 0) <= PROJECTS[p.kind].price * factor * (p.big ? TOP_BIG : 1) * (p.hot ? LEAD_GEN.price : 1) * (p.need ? demandPrice(p.need, p.ask) : 1) * (p.fund ? FUND.top / 100 : 1) + 10;
-  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || k === 'product' || k === 'launch' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
+  const flows = Object.fromEntries([...INCOME, ...COSTS].map((k) => [k, k === 'surprise' || k === 'product' || k === 'launch' || k === 'desks' || k === 'leave' || (BILLS as string[]).includes(k) ? sum.default(0) : sum])) as Record<
     (typeof INCOME)[number] | (typeof COSTS)[number],
     typeof sum
   >;
@@ -315,12 +317,14 @@ export function importSchema(now: number) {
         bet: z.enum(FIT_KINDS),
         spent: count,
         earned: z.number().min(0).max(1e10),
+        wages: count.optional(),
       })
       // How it took off is decided at the launch.
       .refine((p) => (p.launchedAt != null) === (p.fit != null) && (p.launchedAt == null || !!p.built))
       .optional(),
     idea: z.object({ field: domain, readyAt: time.max(now + PRODUCT.idea.ms + 60_000), luck: z.number().min(0).max(1), good: z.boolean() }).optional(),
     wishAt: time.max(now + 60_000).optional(),
+    leaveAt: time.max(now + 30 * DAY).optional(),
     aim: z.object({ week: count.max(weekOf(now)), kind: z.enum(AIM_KINDS), goal: z.number().min(0).max(1e9), reward: z.number().int().min(0).max(AIM.max) }).optional(),
     money: sum.min(0),
     xp: count,
@@ -342,6 +346,14 @@ export function importSchema(now: number) {
           raise: z.number().min(0).max(RAISE_MAX).optional(),
           joinedAt: time.max(now + 60_000).optional(),
           wish: z.object({ readyAt: time.max(now + 30 * DAY), promised: z.boolean().optional(), warned: z.boolean().optional() }).optional(),
+          leave: z.object({ at: time.max(now + 30 * DAY), ok: z.boolean().optional(), moved: z.boolean().optional(), gone: z.boolean().optional() }).optional(),
+          refused: z.number().int().min(0).max(9).optional(),
+          offAt: time.max(now + 60_000).optional(),
+          freshTo: time.max(now + 8 * DAY).optional(),
+          illTo: time.max(now + 2 * DAY).optional(),
+          sickFor: z.number().min(0).max(24).optional(),
+          pay: z.record(z.string().regex(/^\d{1,6}$/), z.number().min(0).max(1e8)).refine((r) => Object.keys(r).length <= LEAVE.days).optional(),
+          wage: count.optional(),
         }),
       )
       .min(1)
@@ -356,6 +368,7 @@ export function importSchema(now: number) {
           status: z.enum(['ready', 'doing', 'done']),
           crew: z.array(id).max(BIG.crew),
           commission: z.number().min(0).max(1),
+          soldBy: id.optional(),
           bugs: z.number().int().min(0).max(9),
           fixing: z.boolean().optional(),
           cut: count.optional(),
@@ -390,6 +403,7 @@ export function importSchema(now: number) {
         bugs: bugWeek.optional(),
         deals: z.object({ won: count, lost: count, sum: count }).optional(),
         busy: z.object({ sales: ms.optional(), designer: ms.optional(), dev: ms.optional() }).optional(),
+        idle: z.object({ sales: ms.optional(), designer: ms.optional(), dev: ms.optional() }).optional(),
       }),
     ).max(200),
     stats: z.object({ won: count, released: count, collected: count, orders: count, trained: count, apps: count, joint: count.optional(), seniors: count.optional(), product: count.optional() }),

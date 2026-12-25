@@ -64,6 +64,9 @@ import {
   demandPrice,
   DEMAND_HINT,
   LEADS,
+  LEAVE,
+  ILL,
+  IDLE_WORK,
   LEAD_GEN,
   LUCKY_START,
   MATCH_BUGS_FACTOR,
@@ -150,7 +153,7 @@ export type Task =
   | { kind: 'project'; projectId: string; from: number; to: number }
   | { kind: 'training'; from: number; to: number }
   /** Ill, without a computer or, with `rest`, on a day off. */
-  | { kind: 'away'; from: number; to: number; rest?: boolean };
+  | { kind: 'away'; from: number; to: number; rest?: boolean; leave?: 'holiday' | 'sick' };
 
 export interface Person {
   id: string;
@@ -178,6 +181,21 @@ export interface Staff extends Person {
   joinedAt?: number;
   /** Wants the next grade; `readyAt` is when the patience ends. */
   wish?: { readyAt: number; promised?: boolean; warned?: boolean };
+  /** Wants a day off from `at`; `ok` once agreed. `gone`: was refused too often and leaves the company. */
+  leave?: { at: number; ok?: boolean; moved?: boolean; gone?: boolean };
+  /** Refusals in a row, and when the last day off (or the hiring) was. */
+  refused?: number;
+  offAt?: number;
+  /** Rested and quicker until then. */
+  freshTo?: number;
+  /** Works while ill until then. */
+  illTo?: number;
+  /** Goes home ill for so many hours once the current task is over. */
+  sickFor?: number;
+  /** Earned by day, for the last LEAVE.days days. */
+  pay?: Record<string, number>;
+  /** Paid per day while building the product. */
+  wage?: number;
 }
 
 export interface Lead {
@@ -225,6 +243,8 @@ export interface Project extends Lead {
   status: 'ready' | 'doing' | 'done';
   crew: string[];
   commission: number;
+  /** The Sales who has closed it. */
+  soldBy?: string;
   bugs: number;
   /** What the client has already taken off the price for the bugs. */
   cut?: number;
@@ -264,7 +284,7 @@ export type News = { won: number; lost: number; done: number; trained: number; l
 
 /** Where money comes from and where it goes. */
 export const INCOME = ['clients', 'orders', 'product', 'bonus'] as const;
-export const COSTS = ['team', 'hiring', 'training', 'office', 'launch', 'rent', 'utilities', 'food', 'tools', 'tax', 'surprise'] as const;
+export const COSTS = ['team', 'leave', 'hiring', 'training', 'desks', 'office', 'launch', 'rent', 'utilities', 'food', 'tools', 'tax', 'surprise'] as const;
 export type Flow = (typeof INCOME)[number] | (typeof COSTS)[number];
 export type Flows = Record<Flow, number>;
 /** What bugs cost: finished projects, those with bugs, how many bugs, what clients took off and the crews' time on fixes. */
@@ -297,6 +317,8 @@ export type LedgerWeek = Flows & {
   deals?: { won: number; lost: number; sum: number };
   /** How long people of each role were at work, all together. */
   busy?: Partial<Record<'sales' | 'designer' | 'dev', number>>;
+  /** How long they had nothing to do although they were not tired. */
+  idle?: Partial<Record<'sales' | 'designer' | 'dev', number>>;
 };
 
 export interface Billing {
@@ -397,6 +419,8 @@ export interface Product {
   bet: Fit;
   spent: number;
   earned: number;
+  /** Paid to the team for building it. Missing in products from before it was paid. */
+  wages?: number;
 }
 
 /** An idea being tested before the start; `good` is what the test says once it is over. */
@@ -434,6 +458,8 @@ export interface FarmState {
   idea?: Idea;
   /** When somebody last asked for a grade. */
   wishAt?: number;
+  /** When somebody asks for a day off next. */
+  leaveAt?: number;
   aim?: Aim;
   /** Projects given to friends lately, until the server passes them on. `to` is a contract both had. */
   sent?: { id: string; to: string; project: GiftProject }[];
@@ -709,6 +735,8 @@ export const isBurnt = (s: FarmState, p: Staff, now: number) => moodOf(s, p, now
 
 export const canRest = (s: FarmState, p: Staff, now: number) => moodOf(s, p, now) < MOOD.restBelow && isIdle(s, p);
 
+export const isIll = (p: Staff) => p.illTo != null;
+
 const moodFactor = (mood: number) => (mood < MOOD.burnt ? MOOD.slow : mood >= MOOD.happy ? MOOD.quick : 1);
 
 export const leadCap = (s: FarmState) =>
@@ -725,7 +753,7 @@ export const isIdle = (s: FarmState, p: Staff) => !p.task && !heldBy(s, p.id);
 export const isFree = (s: FarmState, p: Staff) => isIdle(s, p) && !p.joinedAt;
 
 const timeFactor = (s: FarmState, p: Staff, now: number) =>
-  TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1) * moodFactor(moodOf(s, p, now));
+  TIER[p.tier].time * (isTired(s, p, now) ? ENERGY.tiredTime : 1) * moodFactor(moodOf(s, p, now)) * ((p.freshTo ?? 0) > now ? LEAVE.fresh.time : 1) * (isIll(p) ? ILL.time : 1);
 
 export const closeChance = (s: FarmState, p: Person, lead: Lead) =>
   s.stats.won < LUCKY_START || lead.back
@@ -900,7 +928,7 @@ const riskOf = (tier: SkillTier, home: boolean) => TIER[tier].bugs * (home ? MAT
 /** The chance that the client finds bugs after this crew. */
 export function bugChance(s: FarmState, project: Lead, crew: Staff[]): number {
   if (s.stats.released < LUCKY_START) return 0;
-  const risk = mean(crew.map((x) => riskOf(x.tier, atHome(project, x))));
+  const risk = mean(crew.map((x) => riskOf(x.tier, atHome(project, x)) * (isIll(x) ? ILL.bugs : 1)));
   return Math.min(1, risk * (ownField(s, project)?.bugs ?? 1) * perksOf(s).tools.bugs * (1 - supportOf(s, 'qa')));
 }
 
@@ -923,7 +951,7 @@ export const fixMs = (s: FarmState, project: Project, crew: Staff[], now: number
 export const payShare = (p: Person & { raise?: number }) =>
   (SUPPORT[p.role] ? SUPPORT_PAY[p.tier] : p.role === 'sales' ? TIER[p.tier].commission : TIER[p.tier].share) + (p.raise ?? 0);
 
-/** Nobody is paid by the hour, so being away never costs money: everyone lives off finished projects. */
+/** Nobody is paid by the hour: everyone lives off finished projects, and days off go by what those have brought, see `dailyPay`. */
 export function payoutOf(s: FarmState, project: Project): { price: number; amount: number } {
   const crew = s.staff.filter((p) => project.crew.includes(p.id));
   const support = onOrders(s).filter((p) => SUPPORT[p.role]).reduce((n, p) => n + payShare(p), 0);
@@ -932,6 +960,33 @@ export function payoutOf(s: FarmState, project: Project): { price: number; amoun
   const price = project.price * (1 + mean(crew.map((p) => TIER[p.tier].rate))) * (1 + supportOf(s, 'marketer')) * (1 + food.price + tools.price);
   return { price: Math.round(price), amount: Math.round(price * (1 - share)) };
 }
+
+/** Writes down what somebody has earned today; only the days that count stay. */
+function credit(s: FarmState, p: Staff, amount: number) {
+  if (amount <= 0) return;
+  const today = dayOf(s.now);
+  const pay: Record<string, number> = {};
+  for (const [day, n] of Object.entries(p.pay ?? {})) if (Number(day) > today - LEAVE.days) pay[day] = n;
+  pay[today] = round((pay[today] ?? 0) + amount, 100);
+  p.pay = pay;
+}
+/** The same shares as in `payoutOf`, by person. */
+function creditProject(s: FarmState, project: Project, price: number) {
+  const crew = s.staff.filter((p) => project.crew.includes(p.id));
+  for (const p of crew) credit(s, p, (price * payShare(p)) / crew.length);
+  for (const p of onOrders(s)) if (SUPPORT[p.role]) credit(s, p, price * payShare(p));
+  const seller = s.staff.find((p) => p.id === project.soldBy);
+  if (seller) credit(s, seller, price * project.commission);
+}
+/** What the person has earned on an average day of the last week. */
+export function averagePay(p: Staff, now: number): number {
+  const today = dayOf(now);
+  const all = Object.entries(p.pay ?? {}).reduce((n, [day, sum]) => n + (Number(day) > today - LEAVE.days ? sum : 0), 0);
+  return Math.round(all / LEAVE.days);
+}
+const dailyPay = (p: Staff, now: number) => Math.max(averagePay(p, now), p.wage ?? 0);
+/** What `ms` off cost the company. */
+export const leaveCost = (p: Staff, now: number, ms: number = LEAVE.time, part: number = LEAVE.paid) => Math.round((dailyPay(p, now) * part * ms) / DAY);
 
 export const hireCost = (s: FarmState, p: Person) =>
   Math.round(HIRE_COST[p.role] * TIER[p.tier].hire * (p.tier === 'senior' && !SUPPORT[p.role] ? SENIOR_HIRE : 1) * (1 - supportOf(s, 'recruiter')));
@@ -1050,7 +1105,7 @@ export function currentGoal(s: FarmState) {
 
 /* ---------- P&L ---------- */
 
-const NO_FLOWS: Flows = { clients: 0, orders: 0, product: 0, bonus: 0, team: 0, hiring: 0, training: 0, office: 0, launch: 0, surprise: 0, ...NO_BILLS };
+const NO_FLOWS: Flows = { clients: 0, orders: 0, product: 0, bonus: 0, team: 0, hiring: 0, training: 0, desks: 0, office: 0, launch: 0, surprise: 0, leave: 0, ...NO_BILLS };
 const FIRST_MONDAY = 4 * 24 * HOUR;
 
 /** Weeks start on Monday, UTC, so they are the same for every player. */
@@ -1066,7 +1121,7 @@ export function profitOf(f: Flows) {
 }
 
 /** The same numbers the way Grade shows them. Buying desks, rooms and furniture is an investment, not a running cost. */
-export const DIRECT = ['team'] as const;
+export const DIRECT = ['team', 'leave'] as const;
 export const OVERHEADS = ['hiring', 'training', 'rent', 'utilities', 'food', 'tools', 'surprise'] as const;
 export function reportOf(f: Flows) {
   const { income, profit } = profitOf(f);
@@ -1080,7 +1135,7 @@ export function reportOf(f: Flows) {
     overheads,
     running: direct + overheads,
     ebitda: gross - overheads,
-    invested: (f.office ?? 0) + (f.launch ?? 0),
+    invested: (f.desks ?? 0) + (f.office ?? 0) + (f.launch ?? 0),
     tax: f.tax ?? 0,
     profit,
   };
@@ -1527,7 +1582,8 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
     if (task.rest) {
       p.mood = 100;
       p.moodAt = s.now;
-      note(s, 'rested', { name: p.name });
+      if (task.leave) p.freshTo = s.now + LEAVE.fresh.ms;
+      note(s, task.leave ? 'leaveBack' : 'rested', { name: p.name });
     }
     return;
   }
@@ -1585,7 +1641,7 @@ function finishTask(s: FarmState, p: Staff, task: Task) {
   askGrade(s, p);
   const lead = takeLead(s, task.leadId)!;
   if (won) {
-    s.projects.push({ ...lead, status: 'ready', crew: [], commission: payShare(p), bugs: 0 });
+    s.projects.push({ ...lead, status: 'ready', crew: [], commission: payShare(p), soldBy: p.id, bugs: 0 });
     s.stats.won += 1;
     dealsOf(s).won += 1;
     s.news.won += 1;
@@ -1777,7 +1833,12 @@ function subjectOf(s: FarmState, kind: EventKind): Pick<Surprise, 'staffId' | 'i
     case 'laptop':
       return one(s.staff.filter((p) => isMaker(p.role) && canSpare(s, p)));
     case 'sick':
-      return one(s.staff.filter((p) => canSpare(s, p)));
+      {
+        // Tired and unhappy people fall ill first.
+        const worn = s.staff.filter((p) => canSpare(s, p) && isWorn(s, p));
+        const well = s.staff.filter((p) => canSpare(s, p) && !isWorn(s, p));
+        return one([...well, ...worn, ...worn, ...worn].filter((p) => !isIll(p) && !p.sickFor));
+      }
     case 'raise':
       return one(s.staff.filter((p) => p.tier !== 'junior' && (p.raise ?? 0) < RAISE_MAX));
     case 'latePay': {
@@ -1796,10 +1857,18 @@ function subjectOf(s: FarmState, kind: EventKind): Pick<Surprise, 'staffId' | 'i
   }
 }
 
+const isWorn = (s: FarmState, p: Staff) => isTired(s, p, s.now) || moodOf(s, p, s.now) < MOOD.restBelow;
+/** A worn out team is ill up to five times as often as a rested one, and HR takes care of it. */
+function weightOf(s: FarmState, k: EventKind): number {
+  if (k !== 'sick') return EVENTS[k].weight;
+  const worn = s.staff.filter((p) => isWorn(s, p)).length / s.staff.length;
+  return EVENTS[k].weight * (0.5 + 2 * worn) * (supportOf(s, 'hr') ? ILL.hr : 1);
+}
+
 /** Called when a payment is collected, so it always finds the player in the office. */
 function maybeSurprise(s: FarmState) {
   if (s.event) {
-    if (s.now >= s.event.askedAt + EVENT_WAIT) answer(s, EVENTS[s.event.kind].options.length - 1);
+    if (s.now >= s.event.askedAt + EVENT_WAIT) answer(s, s.event.kind === 'sick' ? 1 : EVENTS[s.event.kind].options.length - 1);
     return;
   }
   if (s.moving || levelOf(s) < EVENT_LEVEL || s.now < (s.eventAt ?? 0)) return;
@@ -1815,8 +1884,8 @@ function maybeSurprise(s: FarmState) {
   if (!kind) {
     const pool = (Object.keys(EVENTS) as EventKind[]).filter((k) => EVENTS[k].weight > 0);
     while (pool.length) {
-      let roll = rngFloat(s) * pool.reduce((n, k) => n + EVENTS[k].weight, 0);
-      const i = Math.max(0, pool.findIndex((k) => (roll -= EVENTS[k].weight) < 0));
+      let roll = rngFloat(s) * pool.reduce((n, k) => n + weightOf(s, k), 0);
+      const i = Math.max(0, pool.findIndex((k) => (roll -= weightOf(s, k)) < 0));
       about = subjectOf(s, pool[i]!);
       if (about) {
         kind = pool[i];
@@ -1872,9 +1941,13 @@ function carryOut(s: FarmState, e: Surprise, x: Effect, bad = false) {
   if (x.team) for (const q of s.staff) if (!q.task) q.energy = clamp(q.energy + x.team, 0, 100);
   if (p && x.energy != null && !p.task) p.energy = x.energy;
   if (p && x.away) {
-    if (isFree(s, p)) occupy(s, p, { kind: 'away', from: s.now, to: s.now + x.away * HOUR }, 0);
+    if (x.paid) {
+      if (isIdle(s, p)) goSick(s, p, x.away);
+      else p.sickFor = x.away;
+    } else if (isFree(s, p)) occupy(s, p, { kind: 'away', from: s.now, to: s.now + x.away * HOUR }, 0);
     else p.energy = 0;
   }
+  if (p && x.ill) p.illTo = s.now + x.ill * HOUR;
   if (p && x.raise) p.raise = Math.min(RAISE_MAX, (p.raise ?? 0) + x.raise);
   if (p && x.quit) {
     if (canLetGo(s, p)) {
@@ -1890,6 +1963,115 @@ function carryOut(s: FarmState, e: Surprise, x: Effect, bad = false) {
   if (invoice && x.due != null) invoice.dueAt = s.now + x.due * HOUR;
   if (x.fame) s.fame = Math.max(0, Math.round((s.fame ?? 0) * (1 + x.fame)));
   sendLeads(s, x.sure ?? 0, x.leads ?? 0);
+}
+
+/* ---------- Days off and illness ---------- */
+
+/** The player has not been here for a day: nothing is decided without them. */
+const isAlone = (s: FarmState) => s.now > (s.billing?.activeAt ?? s.now) + BILL_PAUSE;
+const awayCap = (s: FarmState) => Math.max(1, Math.floor(s.staff.length / LEAVE.share));
+const leaveEvery = (s: FarmState) => Math.round(Math.max(DAY, LEAVE.every / s.staff.length) * (0.7 + 0.6 * rngFloat(s)));
+/** What others have planned must not empty the office. */
+function freeDay(s: FarmState, at: number): number {
+  const busy = (t: number) => s.staff.filter((p) => p.leave && Math.abs(p.leave.at - t) < LEAVE.time).length >= awayCap(s);
+  while (busy(at)) at += DAY;
+  return at;
+}
+
+/** Whoever has been without a day off the longest asks for one; those refused come first. */
+function askLeave(s: FarmState) {
+  s.leaveAt = s.now + leaveEvery(s);
+  if (isAlone(s) || s.moving || levelOf(s) < LEAVE.level) return void (s.leaveAt = s.now + DAY);
+  if (s.staff.some((p) => p.leave && !p.leave.ok)) return void (s.leaveAt = s.now + DAY);
+  const ready = s.staff.filter((p) => !p.leave && !p.illTo && !p.sickFor && (p.refused || (p.offAt ?? 0) + LEAVE.least <= s.now));
+  if (!ready.length) return;
+  const rank = (p: Staff) => (p.refused ? -1 : (p.offAt ?? 0));
+  const first = Math.min(...ready.map(rank));
+  const p = rngPick(s, ready.filter((x) => rank(x) === first));
+  const { min, max } = LEAVE.ahead;
+  p.leave = { at: freeDay(s, s.now + min + Math.round(rngFloat(s) * (max - min))) };
+  note(s, 'leaveAsk', { name: p.name });
+}
+
+/** One more refusal and this person leaves. */
+export const isFedUp = (p: Staff) => (p.refused ?? 0) >= LEAVE.patience;
+/** How many wait for an answer. */
+export const leaveAsks = (s: FarmState) => s.staff.filter((p) => p.leave && !p.leave.ok);
+/** Everyone who is or will be away soon, the nearest first. */
+export function absences(s: FarmState, now: number): { p: Staff; from: number; to: number; kind: 'holiday' | 'sick' | 'other' }[] {
+  return s.staff
+    .flatMap((p) => {
+      const { task, leave } = p;
+      return [
+        ...(task?.kind === 'away' ? [{ p, from: task.from, to: task.to, kind: task.leave ?? ('other' as const) }] : []),
+        ...(leave && !leave.gone && leave.at < now + LEAVE.plan ? [{ p, from: leave.at, to: leave.at + LEAVE.time, kind: 'holiday' as const }] : []),
+      ];
+    })
+    .sort((a, b) => a.from - b.from);
+}
+
+function answerLeave(s: FarmState, p: Staff, choice: LeaveAnswer) {
+  const { leave } = p;
+  if (!leave || leave.ok || (choice === 'later' && leave.moved)) return;
+  if (choice === 'yes') return void (leave.ok = true);
+  const upset = (by: number) => cheer(s, (x) => (x === p ? by : 0));
+  if (choice === 'later') {
+    // Its own old day must not count as taken.
+    delete p.leave;
+    p.leave = { at: freeDay(s, leave.at + LEAVE.later), ok: true, moved: true };
+    return upset(LEAVE.mood.later);
+  }
+  const last = isFedUp(p);
+  delete p.leave;
+  p.refused = (p.refused ?? 0) + 1;
+  upset(LEAVE.mood.no);
+  s.leaveAt = Math.min(s.leaveAt ?? Infinity, s.now + LEAVE.again);
+  // The last Sales or maker stays whatever happens.
+  if (last && !isLast(s, p)) p.leave = { at: s.now, ok: true, gone: true };
+  else if (isFedUp(p)) note(s, 'leaveWarn', { name: p.name });
+}
+
+function payLeave(s: FarmState, cost: number) {
+  // Never makes a debt.
+  pay(s, 'leave', Math.min(cost, s.money));
+}
+/** The day has come and the current task is over. Without an answer the person just goes. */
+function startLeave(s: FarmState, p: Staff) {
+  const leave = p.leave!;
+  if (leave.gone) {
+    delete p.leave;
+    if (!isLast(s, p)) quit(s, p, 'leaveLeft');
+    return;
+  }
+  if (!leave.ok && isAlone(s)) return void (leave.at = s.now + DAY);
+  settleEnergy(s);
+  delete p.leave;
+  delete p.refused;
+  p.offAt = s.now;
+  payLeave(s, leaveCost(p, s.now));
+  occupy(s, p, { kind: 'away', from: s.now, to: s.now + LEAVE.time, rest: true, leave: 'holiday' }, 0);
+}
+function goSick(s: FarmState, p: Staff, hours: number) {
+  settleEnergy(s);
+  delete p.sickFor;
+  delete p.illTo;
+  payLeave(s, leaveCost(p, s.now, hours * HOUR, LEAVE.sick));
+  occupy(s, p, { kind: 'away', from: s.now, to: s.now + hours * HOUR, leave: 'sick' }, 0);
+}
+/** A day at the desk with a fever is over: it may pass, get worse or spread. */
+function endIllness(s: FarmState, p: Staff) {
+  delete p.illTo;
+  const roll = rngFloat(s);
+  if (isAlone(s)) return;
+  const send = (x: Staff, hours: number, key: string) => {
+    x.sickFor = hours;
+    note(s, key, { name: x.name });
+  };
+  if (roll < ILL.worse) return send(p, ILL.worseHours, 'illWorse');
+  if (roll >= ILL.worse + ILL.spread) return;
+  const away = s.staff.filter((x) => x.sickFor || x.task?.kind === 'away').length;
+  const near = s.staff.filter((x) => x !== p && x.roomId === p.roomId && !x.sickFor && !isIll(x) && x.task?.kind !== 'away' && !isLast(s, x));
+  if (near.length && away < awayCap(s)) send(rngPick(s, near), ILL.spreadHours, 'illSpread');
 }
 
 /** They may come on top of a full queue: it is a gift. */
@@ -2163,10 +2345,13 @@ function loseHope(s: FarmState, p: Staff) {
     return;
   }
   if (isLast(s, p) || !isIdle(s, p)) return void (wish.readyAt = s.now + 6 * HOUR);
+  quit(s, p, 'wishLeft');
+}
+function quit(s: FarmState, p: Staff, key: string) {
   s.staff = s.staff.filter((x) => x !== p);
   cheer(s, (x) => (isNear(x, p) ? MORALE.quitNear : MORALE.quit));
   s.news.left = (s.news.left ?? 0) + 1;
-  note(s, 'wishLeft', { name: p.name });
+  note(s, key, { name: p.name });
 }
 
 /** Who takes it hardest when this person is let go: the same role in the same room, and the product team sits together. */
@@ -2174,6 +2359,18 @@ export const isNear = (a: Staff, b: Staff) =>
   a.role === b.role && (a.joinedAt || b.joinedAt ? !!a.joinedAt && !!b.joinedAt : a.roomId === b.roomId);
 
 /* ---------- The company's own product ---------- */
+
+/** The pay of an average day stays the same while the product is being built. */
+function join(s: FarmState, p: Staff) {
+  p.joinedAt = s.now;
+  p.wage = averagePay(p, s.now);
+}
+function part(p: Staff) {
+  delete p.joinedAt;
+  delete p.wage;
+}
+/** What these people would get for a day of building. */
+export const wagesOf = (s: FarmState, ids: string[], now: number) => s.staff.reduce((n, p) => n + (ids.includes(p.id) ? averagePay(p, now) : 0), 0);
 
 export const canStartProduct = (s: FarmState) => !s.product && levelOf(s) >= PRODUCT.level;
 export const isLive = (p: Product) => p.launchedAt != null;
@@ -2260,14 +2457,33 @@ function helpOf(s: Fielded, field: FarmField, crew: Person[], bugs: number) {
   return (isOwn(s, field) ? ODDS.own : 0) + mean(makers.map((p) => ODDS.tier[p.tier])) - ODDS.bug * Math.floor(bugs);
 }
 
+/** What the orders bring in a day now, after the team's share. */
+function dayNow(s: FarmState): number {
+  // A growing company earns more now than on its average day.
+  const week = s.ledger.at(-1);
+  const recent = week && week.week === weekOf(s.now) ? (week.clients - week.team - (week.product ?? 0)) / Math.max(1, (s.now - weekStart(week.week)) / DAY) : 0;
+  return Math.max(dayEarnings(s), recent);
+}
+
+/**
+ * What one more person costs together with the desk, and in how many days that comes back: `to` if an average
+ * colleague goes on earning what they do now, `from` if the company keeps growing (in tests it was in between).
+ * null while there is a free desk, or before the first full day of work says anything about earnings.
+ */
+export function deskPayback(s: FarmState): { cost: number; from: number; to: number } | null {
+  if (!s.billing?.daily || freeDesk(s)) return null;
+  const hires = s.candidates.filter((c) => !SUPPORT[c.role]).map((c) => hireCost(s, c));
+  const cost = deskOffer(s).cost + (hires.length ? Math.min(...hires) : HIRE_COST.dev);
+  // Everyone counts: accountants and the like earn nothing, but a growing team needs them too.
+  const days = (cost * Math.max(1, s.staff.length)) / Math.max(dayNow(s), s.billing.earned ?? 0);
+  return { cost, from: Math.ceil(days / 2), to: Math.ceil(days) };
+}
+
 /** What the crew costs the orders in a day: its share of what everyone earns. The others take over some, but the company also grows. */
 export function missedOf(s: FarmState, crew: Staff[]): number {
   const earns = (p: Staff) => !SUPPORT[p.role];
   const all = s.staff.filter((p) => earns(p) && (!p.joinedAt || crew.includes(p))).length;
-  // A growing company earns more now than on its average day.
-  const week = s.ledger.at(-1);
-  const recent = week && week.week === weekOf(s.now) ? (week.clients - week.team - (week.product ?? 0)) / Math.max(1, (s.now - weekStart(week.week)) / DAY) : 0;
-  return (Math.max(dayEarnings(s), recent) * crew.filter(earns).length) / Math.max(1, all);
+  return (dayNow(s) * crew.filter(earns).length) / Math.max(1, all);
 }
 
 /**
@@ -2284,6 +2500,8 @@ export function forecastOf(s: FarmState, field: FarmField, ids: string[], now: n
   };
   const pace = paceOfTeam(s, draft, now, crew);
   const build = pace ? Math.ceil(1 / pace / 24) : Infinity;
+  // They are paid for building as much as they have earned lately.
+  const wages = wagesOf(s, ids, now);
   const outcome = (fit: Fit) => {
     const p: Product = { ...draft, fit };
     let sum = -PRODUCT.price;
@@ -2291,6 +2509,7 @@ export function forecastOf(s: FarmState, field: FarmField, ids: string[], now: n
     let daily = 0;
     for (let day = 1; day <= 60; day++) {
       sum -= missed;
+      if (day <= build) sum -= wages;
       if (day > build) {
         const { gain, churn, income } = pulseOf(s, p, now, crew);
         if (day === build + 1) p.users = gain * PRODUCT.launch;
@@ -2312,6 +2531,7 @@ export function forecastOf(s: FarmState, field: FarmField, ids: string[], now: n
     runway: runwayOf(s, left),
     missed: Math.round(missed),
     build,
+    wages,
     tested: idea?.good,
     odds: oddsOf(s, field, crew, 0, idea?.good),
     outcomes: { weak: outcome('weak'), normal: outcome('normal'), hit: outcome('hit') } satisfies Record<Fit, unknown>,
@@ -2341,6 +2561,9 @@ function liveOn(s: FarmState) {
       p.bank = round(p.bank + income * share, 100);
       p.team = round(p.team + paid * share, 100);
       p.earned = round(p.earned + income * share, 100);
+      const parts = crew.map((x) => payShare(x) / (SUPPORT[x.role] ? 1 : crew.filter((y) => (y.role === 'sales') === (x.role === 'sales') && !SUPPORT[y.role]).length));
+      const all = parts.reduce((a, b) => a + b, 0);
+      crew.forEach((x, i) => credit(s, x, (paid * share * parts[i]!) / all));
     }
     p.bugs = Math.min(PRODUCT.bugs, round(p.bugs + (PRODUCT.step / PRODUCT.wear) * (1 - strongest(crew, 'qa')), 1000));
     const risk = 1 - strongest(crew, 'devops');
@@ -2355,6 +2578,16 @@ function liveOn(s: FarmState) {
       note(s, `product_${p.fit}`, { name: p.name });
     }
     countUsers(s);
+  } else if (!p.built && p.wages != null) {
+    // It brings nothing yet, so the team gets what it used to earn.
+    for (const x of crew) {
+      const sum = Math.min(s.money, Math.round((x.wage ?? 0) * share));
+      if (!sum) continue;
+      pay(s, 'team', sum);
+      credit(s, x, sum);
+      p.wages += sum;
+      p.spent += sum;
+    }
   }
   p.done = round(p.done + paceOfTeam(s, p, s.now, crew), 1e6);
   if (p.done >= 1) finishWork(s, p, crew);
@@ -2425,6 +2658,11 @@ function nextEvent(s: FarmState): Event | null {
   };
   s.staff.forEach((p, i) => {
     if (p.wish) consider(p.wish.readyAt, (x) => loseHope(x, x.staff[i]!));
+    if (p.illTo != null) consider(p.illTo, (x) => endIllness(x, x.staff[i]!));
+    if ((p.leave || p.sickFor) && isIdle(s, p)) {
+      if (p.sickFor) consider(s.now, (x) => goSick(x, x.staff[i]!, x.staff[i]!.sickFor!));
+      else consider(p.leave!.at, (x) => startLeave(x, x.staff[i]!));
+    }
     if (p.task) consider(p.task.to, (x) => finishTask(x, x.staff[i]!, x.staff[i]!.task!));
   });
   if (s.nextLeadAt != null) {
@@ -2435,6 +2673,7 @@ function nextEvent(s: FarmState): Event | null {
     });
   }
   if (s.meetAt != null) consider(s.meetAt, meet);
+  if (s.leaveAt != null) consider(s.leaveAt, askLeave);
   s.orders.forEach((slot, i) => {
     if (!slot.order) consider(slot.readyAt, (x) => void (x.orders[i]!.order = makeOrder(x)));
   });
@@ -2484,6 +2723,8 @@ function moveOut(s: FarmState, ms: number) {
 }
 
 function moveIn(s: FarmState) {
+  // Nobody could work during the move, so it does not count as idle time.
+  settleEnergy(s);
   // The rent changes here.
   countCosts(s);
   s.home = s.works!.home;
@@ -2506,6 +2747,9 @@ function replay(s: FarmState, now: number) {
 }
 
 /* ---------- Actions ---------- */
+
+export const LEAVE_ANSWERS = ['yes', 'later', 'no'] as const;
+export type LeaveAnswer = (typeof LEAVE_ANSWERS)[number];
 
 export type FarmAction =
   | { type: 'TICK' }
@@ -2547,6 +2791,7 @@ export type FarmAction =
   | { type: 'LET_GO'; id: string }
   /** Asks somebody who wants a grade to wait a little more. */
   | { type: 'PROMISE'; id: string }
+  | { type: 'LEAVE'; id: string; choice: LeaveAnswer }
   | { type: 'COFFEE'; id: string }
   | { type: 'REST'; id: string }
   | { type: 'BUY_KITCHEN'; item: KitchenItem }
@@ -2579,9 +2824,59 @@ function settleEnergy(s: FarmState) {
     p.mood = moodOf(s, p, s.now);
     p.moodAt = s.now;
     if (p.energyAt >= s.now) continue;
+    countIdle(s, p);
     p.energy = energyOf(s, p, s.now);
     p.energyAt = s.now;
   }
+}
+
+const isJob = (role: FarmRole): role is 'sales' | 'designer' | 'dev' => role === 'sales' || role === 'designer' || role === 'dev';
+/** Since when somebody has been free and strong enough to work, not counting what is already written down. */
+function idleSpan(s: FarmState, p: Staff, now: number): { from: number; to: number } | null {
+  if (s.moving || !isJob(p.role) || !isFree(s, p)) return null;
+  const from = p.energyAt + (Math.max(0, ENERGY.tiredBelow - p.energy) / energyRate(s)) * HOUR;
+  // Like the bills, it stops a day after the player has left.
+  const to = Math.min(now, (s.billing?.activeAt ?? now) + BILL_PAUSE);
+  return to > from ? { from: Math.round(from), to } : null;
+}
+function countIdle(s: FarmState, p: Staff) {
+  const span = idleSpan(s, p, s.now);
+  if (!span) return;
+  for (let week = weekOf(span.from); week <= weekOf(span.to); week++) {
+    const entry = week === weekOf(s.now) ? thisWeek(s) : s.ledger.find((w) => w.week === week);
+    const ms = Math.min(span.to, weekStart(week + 1)) - Math.max(span.from, weekStart(week));
+    if (!entry || ms <= 0) continue;
+    const idle = (entry.idle ??= {});
+    idle[p.role as 'dev'] = (idle[p.role as 'dev'] ?? 0) + ms;
+  }
+}
+
+/**
+ * How long people had nothing to do and what it could have brought at the pace of the same weeks. Growth is
+ * limited by whoever was least idle: free Sales alone finish no projects. `sum` is null when there is nothing to judge by.
+ */
+export function idleIn(s: FarmState, weeks: LedgerWeek[], now: number): { ms: number; most: { role: FarmRole; ms: number }; sum: number | null; short: FarmRole | null } | null {
+  const JOBS = ['sales', 'designer', 'dev'] as const;
+  const live = weeks.some((w) => w.week === weekOf(now));
+  const all = JOBS.map((role) => {
+    const open = live ? s.staff.reduce((n, p) => {
+      const span = p.role === role ? idleSpan(s, p, now) : null;
+      return n + (span ? Math.max(0, span.to - Math.max(span.from, weekStart(weekOf(now)))) : 0);
+    }, 0) : 0;
+    return { role, idle: weeks.reduce((n, w) => n + (w.idle?.[role] ?? 0), open), busy: weeks.reduce((n, w) => n + (w.idle || w.week === weekOf(now) ? (w.busy?.[role] ?? 0) : 0), 0) };
+  });
+  const ms = all.reduce((n, r) => n + r.idle, 0);
+  if (ms < HOUR) return null;
+  const most = [...all].sort((a, b) => b.idle - a.idle)[0]!;
+  const worked = all.filter((r) => r.busy > 0);
+  const kept = weeks.reduce((n, w) => n + (w.idle || w.week === weekOf(now) ? w.clients - w.team : 0), 0);
+  const grow = (r: { idle: number; busy: number }) => (r.idle * IDLE_WORK) / r.busy;
+  const least = worked.sort((a, b) => grow(a) - grow(b))[0];
+  const growth = least && worked.some((r) => r.role !== 'sales') ? grow(least) : 0;
+  return {
+    // Everybody else could do more, but these are at work almost all the time.
+    short: least && growth > 0 && growth < 0.1 && least.role !== most.role ? least.role : null,
+    ms, most: { role: most.role, ms: most.idle }, sum: kept > 0 && worked.length ? Math.round((kept * growth) / 10) * 10 : null };
 }
 
 function occupy(s: FarmState, p: Staff, task: Task, energy: number) {
@@ -2608,7 +2903,7 @@ function pay(s: FarmState, flow: (typeof COSTS)[number], cost: number): boolean 
 }
 
 /** What does not wait for the end of the move. */
-const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'COLLECT_PRODUCT', 'RESTORE_PRODUCT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS', 'SEEN_WEEK', 'BARISTA', 'FUND']);
+const ON_THE_MOVE = new Set<FarmAction['type']>(['JOINT_START', 'JOINT_END', 'PICK_FIELD', 'COLLECT', 'COLLECT_PRODUCT', 'RESTORE_PRODUCT', 'CLAIM_GOAL', 'SET_PERK', 'SET_KITCHEN', 'SET_LOOK', 'SET_PINS', 'CLAIM_DAY', 'ANSWER', 'SEEN_NEWS', 'SEEN_WEEK', 'BARISTA', 'FUND', 'LEAVE']);
 
 function apply(s: FarmState, a: FarmAction): void {
   const now = s.now;
@@ -2787,6 +3082,8 @@ function apply(s: FarmState, a: FarmAction): void {
       const luck = big || project.coop || project.fund ? undefined : luckOf(s, project);
       const late = big ? now > big.dueAt! : now > ((project.coop ? s.joint?.dueAt : project.dueAt) ?? Infinity);
       const factor = luck ? ownField(s, project)![luck]!.price : late ? BIG.late : 1;
+      const payout = payoutOf(s, { ...project, price: project.price * factor });
+      creditProject(s, project, payout.price);
       s.projects = s.projects.filter((p) => p !== project);
       s.goods.design += design;
       s.goods.code += code;
@@ -2794,7 +3091,7 @@ function apply(s: FarmState, a: FarmAction): void {
         id: nextId(s, 'i'),
         staffId: project.crew[0]!,
         kind: project.kind,
-        ...payoutOf(s, { ...project, price: project.price * factor }),
+        ...payout,
         dueAt: now + Math.round(wait),
         ...(luck && { luck }),
         ...(big && { big: true }),
@@ -2840,7 +3137,7 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!canStartProduct(s) || crewBlock(s, a.crew) || !pay(s, 'launch', PRODUCT.price)) return;
       const idea = s.idea?.field === a.field ? s.idea : undefined;
       delete s.idea;
-      for (const p of s.staff) if (a.crew.includes(p.id)) p.joinedAt = now;
+      for (const p of s.staff) if (a.crew.includes(p.id)) join(s, p);
       s.product = {
         name: a.name,
         domain: a.field,
@@ -2860,6 +3157,7 @@ function apply(s: FarmState, a: FarmAction): void {
         bet: a.bet,
         spent: PRODUCT.price,
         earned: 0,
+        wages: 0,
       };
       return;
     }
@@ -2872,19 +3170,19 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     case 'JOIN_PRODUCT': {
       const p = s.staff.find((x) => x.id === a.id);
-      if (p && !joinBlock(s, p)) p.joinedAt = now;
+      if (p && !joinBlock(s, p)) join(s, p);
       return;
     }
     case 'LEAVE_PRODUCT': {
       const p = s.staff.find((x) => x.id === a.id);
-      if (p?.joinedAt && now >= p.joinedAt + PRODUCT.stay) delete p.joinedAt;
+      if (p?.joinedAt && now >= p.joinedAt + PRODUCT.stay) part(p);
       return;
     }
     case 'CLOSE_PRODUCT':
       if (!s.product) return;
       collectProduct(s);
       cheer(s, (p) => (p.joinedAt ? MORALE.closed : MORALE.closedOthers));
-      for (const p of s.staff) delete p.joinedAt;
+      s.staff.forEach(part);
       delete s.product;
       return;
     case 'COLLECT_PRODUCT':
@@ -2919,8 +3217,8 @@ function apply(s: FarmState, a: FarmAction): void {
       const seat = freeDesk(s);
       if (!c || !seat || !pay(s, 'hiring', hireCost(s, c))) return;
       s.candidates = s.candidates.filter((p) => p !== c);
-      s.staff.push({ ...c, ...seat, energy: 100, energyAt: now, coffeeAt: 0, tasks: 0, task: null });
-      if (s.product && PRODUCT_ROLES.includes(c.role) && teamOf(s).length < PRODUCT.team) s.staff.at(-1)!.joinedAt = now;
+      s.staff.push({ ...c, ...seat, energy: 100, energyAt: now, coffeeAt: 0, tasks: 0, task: null, offAt: now });
+      if (s.product && PRODUCT_ROLES.includes(c.role) && teamOf(s).length < PRODUCT.team) join(s, s.staff.at(-1)!);
       return;
     }
     case 'REFRESH_CANDIDATES':
@@ -2933,6 +3231,11 @@ function apply(s: FarmState, a: FarmAction): void {
       if (!p || !canLetGo(s, p)) return;
       s.staff = s.staff.filter((x) => x !== p);
       cheer(s, (x) => (isNear(x, p) ? MORALE.firedNear : MORALE.fired));
+      return;
+    }
+    case 'LEAVE': {
+      const p = s.staff.find((x) => x.id === a.id);
+      if (p) answerLeave(s, p, a.choice);
       return;
     }
     case 'PROMISE': {
@@ -2982,7 +3285,7 @@ function apply(s: FarmState, a: FarmAction): void {
     case 'BUY_DESK': {
       const offer = deskOffer(s);
       const room = s.rooms.find((r) => r.desks < HOMES[homeOf(s)]!.desks);
-      if (!room || offer.needLevel || !pay(s, 'office', offer.cost)) return;
+      if (!room || offer.needLevel || !pay(s, 'desks', offer.cost)) return;
       room.desks += 1;
       return;
     }
@@ -3122,6 +3425,7 @@ export function farmReducer(state: FarmState, action: FarmAction & { at: number 
   settleDiplomas(s);
   settleMasters(s);
   settleMeetings(s);
+  if (levelOf(s) >= LEAVE.level) s.leaveAt ??= s.now + leaveEvery(s);
   if (debtOf(s)) {
     payDebt(s);
     if (!debtOf(s)) note(s, 'debtPaid');

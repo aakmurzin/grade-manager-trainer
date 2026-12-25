@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { wearOf } from '@/components/farm/farmUi';
+import { LeaveSoon } from '@/components/farm/LeaveDialog';
 import { needLines, Needs } from '@/components/farm/Needs';
 import { Face, TierTag } from '@/components/play/Face';
 import { roleLabel } from '@/components/play/format';
@@ -76,6 +77,7 @@ function Pick({
                   {t('farm.pick.energy', { n: Math.round(energyOf(state, p, now)) })}
                   {best && <span className="fit">{t('farm.pick.best')}</span>}
                 </span>
+                <LeaveSoon p={p} now={now} />
               </span>
             </button>
           ))}
