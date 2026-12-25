@@ -180,7 +180,7 @@ export function OfficeShell({
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- tiny pixel sprite */}
-              <img className="px" src={pxUrl(`ui/nav_${id}`)} alt="" />
+              <img className="px" src={pxUrl(`ui/nav_${id === 'build' ? 'office' : id}`)} alt="" />
               {t(`nav.${id}`)}
               {!!badges[id] && <span className="badge">{badges[id]}</span>}
             </button>
