@@ -18,7 +18,7 @@ import {
   type KitchenItem,
   type KitchenKind,
 } from '@/game/farm/catalog';
-import { heldBy, homeOf, isBurnt, isTired, kitchenOf, teamZone, wallOf, type FarmState } from '@/game/farm/engine';
+import { deskSpots, heldBy, homeOf, isBurnt, isFloorFree, isTired, kitchenOf, teamZone, wallOf, type FarmState } from '@/game/farm/engine';
 import { roleLabel } from '@/components/play/format';
 import type { AppLocale } from '@/i18n/archetypes';
 import { moneyLocale } from '@/i18n/uiCatalog';
@@ -65,7 +65,7 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
     const seats = zone?.roomId === roomId ? zone.seats : [];
     if (!gone.length && !seats.length) return null;
     const at = seats[0] && { gx: seats[0].gx - 1, gy: seats[0].gy - 1 };
-    const free = at && !s.decor.some((d) => d.roomId === roomId && at.gx >= d.gx && at.gx < d.gx + DECOR[d.kind].w && at.gy >= d.gy && at.gy < d.gy + DECOR[d.kind].h);
+    const free = at && isFloorFree(s, roomId, at.gx, at.gy);
     return { team: { gone, seats, ...(free && { sign: at }) } };
   };
   return {
@@ -78,10 +78,11 @@ export function farmScene(s: FarmState, now: number): OfficeScene {
         const id = s.staff.find((p) => p.roomId === r.id && p.desk === i)?.id;
         return id && !zone?.seats.some((d) => d.id === id) ? id : null;
       }),
+      spots: deskSpots(r),
       ...apart(r.id),
       decor: s.decor
         .filter((d) => d.roomId === r.id)
-        .map((d) => (isKitchen(d.kind) ? { ...d, sprites: kitchenSprites(d.kind, kitchenOf(s)) } : d)),
+        .map((d) => (isKitchen(d.kind) ? { ...d, sprites: kitchenSprites(d.kind, kitchenOf(s)).map((k) => (d.turn ? `${k}_turn` : k)) } : d)),
     })),
     people: s.staff.map((p) => {
       const held = heldBy(s, p.id);

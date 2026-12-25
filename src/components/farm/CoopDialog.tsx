@@ -7,12 +7,13 @@ import { Needs } from '@/components/farm/Needs';
 import { useFarmText } from '@/components/farm/farmPanels';
 import { fetchInvite } from '@/components/farm/remote';
 import type { CoopDesk } from '@/components/farm/useCoop';
-import { COOP, COOP_SIZES, GIFT, PROJECTS, TREATS, WELCOME, type Present } from '@/game/farm/catalog';
+import { COOP, COOP_SIZES, GIFT, TREATS, WELCOME, projectLevel, type Present } from '@/game/farm/catalog';
 import type { CoopError, CoopInvite, CoopRequest } from '@/game/farm/coop';
 import {
   canEnjoy,
   crewFor,
   giftPrice,
+  giftsLeft,
   invitedHalf,
   jointBonus,
   jointOffers,
@@ -83,14 +84,14 @@ export function CoopCards({ state, now, act, desk, account, onOpen, onCrew }: Pr
                 <span className="meta">{t(`farm.field.names.${g.project.domain}`)}</span>
                 <span className="fit">{say('gift', { name: g.from })}</span>
               </div>
-              <span className="money">{fmt(giftPrice(g.project))}</span>
+              <span className="money">{fmt(giftPrice(state, g.project))}</span>
             </div>
-            <span className="meta">{say('giftLeft', { time: time(g.until - now) })}</span>
+            <span className="meta">{giftsLeft(state, now) > 0 ? say('giftLeft', { time: time(g.until - now) }) : say('giftFull', { n: GIFT.perDay })}</span>
             <div className="row tight">
               <button
                 type="button"
                 className="btn grow"
-                disabled={!!state.moving}
+                disabled={!!state.moving || giftsLeft(state, now) < 1}
                 onClick={() => act({ type: 'TAKE_GIFT', id: g.id, project: g.project })}
               >
                 {say('takeGift')}
@@ -485,15 +486,17 @@ export function GiveDialog({
     onClose();
   };
   const sum = fmt(partnerPays(project));
-  // A project above the level of a friend would be lost.
-  const friends = desk.coop?.friends.filter((f) => f.level >= PROJECTS[project.kind].level) ?? [];
+  // Strong companies do not pull beginners up: a project waits until the friend could get one like it.
+  const level = projectLevel(project);
+  const all = desk.coop?.friends ?? [];
+  const friends = all.filter((f) => f.level >= level);
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label={say('giveTitle')} onClick={onClose}>
       <div className="dialog small coop-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{say('giveTitle')}</h2>
         <p>{say(ownField(state, project) ? 'giveFame' : 'give', { sum, share: Math.round(GIFT.share * 100) })}</p>
         <p className="meta">{t('farm.partner.left', { n: partnerLeft(state, now) })}</p>
-        {!friends.length && <p>{say(!account ? 'friend.guest' : desk.coop?.friends.length ? 'giveLevel' : 'giveHint')}</p>}
+        {!friends.length && <p>{say(!account ? 'friend.guest' : all.length ? 'giveLevel' : 'giveHint', { level })}</p>}
         {!friends.length &&
           (account ? (
             <button type="button" className="btn block" onClick={onInvite}>
@@ -509,6 +512,7 @@ export function GiveDialog({
             {f.name}
           </button>
         ))}
+        {friends.length > 0 && friends.length < all.length && <p className="meta">{say('giveSome', { level })}</p>}
         <button type="button" className="btn-ghost block" onClick={() => give()}>
           {say('studio')}
         </button>

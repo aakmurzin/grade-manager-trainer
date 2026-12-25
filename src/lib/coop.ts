@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb } from '@/db/client';
 import { farmCoop, farmSaves, trainerUsers } from '@/db/schema';
-import { COOP, COOP_SIZES, FARM_DOMAINS, GIFT, PROJECTS, TREAT, WELCOME, type FarmField } from '@/game/farm/catalog';
+import { COOP, COOP_SIZES, FARM_DOMAINS, GIFT, TREAT, WELCOME, projectLevel, type FarmField } from '@/game/farm/catalog';
 import type { Coop, CoopError, CoopInvite } from '@/game/farm/coop';
 import { fieldsOf, jointSize, levelOf, otherHalf, type FarmState, type JointOffer, type JointTerms } from '@/game/farm/engine';
 import { isRude } from '@/game/farm/rude';
@@ -87,7 +87,7 @@ export async function confirmed(me: string, state: FarmState, actions: TimedActi
     const r = rows.get(a.type === 'JOINT_START' ? a.joint.id : (a as { id: string }).id);
     if (!r) return [];
     if (a.type === 'TAKE_GIFT') {
-      const fits = r.kind === 'gift' && r.guestId === me && isOpen(r, now) && PROJECTS[r.project!.kind].level <= levelOf(state);
+      const fits = r.kind === 'gift' && r.guestId === me && isOpen(r, now) && projectLevel(r.project!) <= levelOf(state);
       return fits ? [{ ...a, project: r.project! }] : [];
     }
     if (a.type === 'TAKE_TREAT') return r.kind === 'treat' && r.guestId === me && isOpen(r, now) ? [{ ...a, treat: r.treat! }] : [];
@@ -219,7 +219,7 @@ export async function coopOf(me: string): Promise<Coop | null> {
       ? { terms: sides.terms, theirs: sides.theirs, mineDone: sides.mineAt != null, theirsDone: sides.theirsAt != null, both: resultOf(sides, now) }
       : null,
     gifts: open
-      .filter((r) => r.kind === 'gift' && r.guestId === me && PROJECTS[r.project!.kind].level <= levelIn(self) && !self.state!.gifts?.includes(r.id))
+      .filter((r) => r.kind === 'gift' && r.guestId === me && projectLevel(r.project!) <= levelIn(self) && !self.state!.gifts?.includes(r.id))
       .slice(0, MAX_GIFTS)
       .map((r) => ({ id: r.id, from: nameOf(r.hostName), project: r.project!, until: r.createdAt.getTime() + GIFT.wait })),
     treats: open

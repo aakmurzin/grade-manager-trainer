@@ -1,7 +1,7 @@
 import type { DomainId, SkillTier } from '@/game/decisionLog/types';
 import { starsFor } from '@/game/farm/barista';
 import { rngFloat, rngInt, rngPick, initRngState } from '@/game/engine/rng';
-import { isDeskTile, officeGrid, teamSlots } from '@/game/layout';
+import { DESK_SIZE, deskSpot, officeGrid, teamSlots, type DeskSpot } from '@/game/layout';
 import {
   BARISTA,
   FUND,
@@ -17,6 +17,9 @@ import {
   DEAL,
   DECOR,
   DECOR_REFUND,
+  DESKS_PER_ROOM,
+  canTurn,
+  sizeOf,
   ENERGY,
   FIX,
   EVENTS,
@@ -62,6 +65,7 @@ import {
   ASK_KINDS,
   DEMAND,
   demandPrice,
+  projectLevel,
   DEMAND_HINT,
   LEADS,
   LEAVE,
@@ -278,6 +282,7 @@ export interface DecorItem {
   roomId: string;
   gx: number;
   gy: number;
+  turn?: boolean;
 }
 
 export type News = { won: number; lost: number; done: number; trained: number; leads: number; bills?: number; met?: number; left?: number };
@@ -471,6 +476,8 @@ export interface FarmState {
   fund?: { day: number; trust: number; back?: number };
   /** The last projects and presents taken from others, so that none comes twice. */
   gifts?: string[];
+  /** Projects taken from friends today. */
+  given?: { day: number; n: number };
   /** Experience from projects in this field, see STARS. */
   fame?: number;
   /** The free change of mind is used up. */
@@ -510,7 +517,8 @@ export interface FarmState {
   money: number;
   xp: number;
   goods: Goods;
-  rooms: { id: string; desks: number }[];
+  /** `spots`: where the desks stand once the player has moved one. */
+  rooms: { id: string; desks: number; spots?: DeskSpot[] }[];
   staff: Staff[];
   leads: Lead[];
   /** null while the queue is full. */
@@ -925,6 +933,14 @@ export function handPicked(s: FarmState, project: Lead, ids: string[], now: numb
 const atHome = (project: Lead, p: Person) => p.domain === project.domain || p.domain === project.also;
 const riskOf = (tier: SkillTier, home: boolean) => TIER[tier].bugs * (home ? MATCH_BUGS_FACTOR : 1);
 
+/** The usual chance of bugs in the main industry with everybody's grade as it is, without and with paid software. */
+export function softwareRisk(s: FarmState): { from: number; to: number } {
+  const makers = s.staff.filter((p) => isMaker(p.role));
+  const own = s.field && ownField(s, { domain: s.field });
+  const from = Math.min(1, mean(makers.map((p) => riskOf(p.tier, p.domain === s.field))) * ((own && own.bugs) ?? 1) * (1 - supportOf(s, 'qa')));
+  return { from, to: from * TOOLS[1]!.bugs };
+}
+
 /** The chance that the client finds bugs after this crew. */
 export function bugChance(s: FarmState, project: Lead, crew: Staff[]): number {
   if (s.stats.released < LUCKY_START) return 0;
@@ -1030,8 +1046,55 @@ export function roomOffer(s: FarmState) {
   return { cost: ROOM.cost[n]!, needLevel: levelOf(s) < ROOM.level[n]! ? ROOM.level[n]! : null };
 }
 
-const overlaps = (kind: DecorKind, gx: number, gy: number, x: number, y: number, w: number, h: number) =>
-  gx < x + w && x < gx + DECOR[kind].w && gy < y + h && y < gy + DECOR[kind].h;
+type Area = { gx: number; gy: number; w: number; h: number };
+const overlap = (a: Area, b: Area) => a.gx < b.gx + b.w && b.gx < a.gx + a.w && a.gy < b.gy + b.h && b.gy < a.gy + a.h;
+const decorArea = (d: Pick<DecorItem, 'kind' | 'gx' | 'gy' | 'turn'>): Area => ({ gx: d.gx, gy: d.gy, ...sizeOf(d.kind, d.turn) });
+const deskArea = ({ gx, gy }: DeskSpot): Area => ({ gx, gy, w: DESK_SIZE, h: DESK_SIZE });
+type Room = FarmState['rooms'][number];
+
+export const deskSpots = (room: Room): DeskSpot[] => Array.from({ length: room.desks }, (_, i) => room.spots?.[i] ?? deskSpot(i));
+
+/** What stands in a room, without the thing in the player's hands. */
+const standing = (s: FarmState, room: Room, skip: { decor?: string; desk?: number } = {}): Area[] => [
+  ...s.decor.filter((d) => d.roomId === room.id && d.id !== skip.decor).map(decorArea),
+  ...deskSpots(room).filter((_, i) => i !== skip.desk).map(deskArea),
+];
+
+export function isFloorFree(s: FarmState, roomId: string, gx: number, gy: number): boolean {
+  const room = s.rooms.find((r) => r.id === roomId);
+  return !!room && !standing(s, room).some((o) => overlap(o, { gx, gy, w: 1, h: 1 }));
+}
+
+/** Places for the desks the room can still get, or null when they do not all fit. */
+function freeSpots(s: FarmState, room: Room, taken: Area[]): DeskSpot[] | null {
+  const grid = officeGrid(homeOf(s), room.desks);
+  const left = HOMES[homeOf(s)]!.desks - room.desks;
+  const busy = new Set(taken.flatMap((a) => Array.from({ length: a.w * a.h }, (_, i) => (a.gy + Math.floor(i / a.w)) * grid + a.gx + (i % a.w))));
+  const spots: DeskSpot[] = [];
+  const take = ({ gx, gy }: DeskSpot) => {
+    const tiles = [gy * grid + gx, gy * grid + gx + 1, (gy + 1) * grid + gx, (gy + 1) * grid + gx + 1];
+    if (gx + DESK_SIZE > grid || gy + DESK_SIZE > grid || tiles.some((x) => busy.has(x))) return;
+    for (const x of tiles) busy.add(x);
+    spots.push({ gx, gy });
+  };
+  for (let i = 0; i < DESKS_PER_ROOM && spots.length < left; i++) take(deskSpot(i));
+  for (let gy = 0; gy < grid && spots.length < left; gy++) for (let gx = 0; gx < grid && spots.length < left; gx++) take({ gx, gy });
+  return spots.length < left ? null : spots;
+}
+/** Where the next desks of a room will stand. */
+export const nextSpots = (s: FarmState, room: Room) => freeSpots(s, room, standing(s, room)) ?? [];
+
+function fits(s: FarmState, room: Room, area: Area, skip?: { decor?: string; desk?: number }): boolean {
+  const { gx, gy, w, h } = area;
+  const grid = officeGrid(homeOf(s), room.desks);
+  if (gx < 0 || gy < 0 || gx + w > grid || gy + h > grid) return false;
+  const others = standing(s, room, skip);
+  if (others.some((o) => overlap(o, area))) return false;
+  const zone = teamZone(s);
+  if (zone?.roomId === room.id && zone.seats.some((d) => overlap(deskArea({ gx: d.gx, gy: d.gy - 1 }), area))) return false;
+  // Whatever stands here, the desks that are not bought yet still need a place.
+  return !!freeSpots(s, room, [...others, area]);
+}
 
 /**
  * Where the product team sits: the first room with space for all of it, or else the one with the most.
@@ -1041,9 +1104,9 @@ export function teamZone(s: FarmState): { roomId: string; seats: { id: string; g
   const team = s.product ? teamOf(s) : [];
   if (!team.length) return null;
   const rooms = s.rooms.map((r) => {
-    const here = s.decor.filter((d) => d.roomId === r.id);
+    const here = standing(s, r);
     // A desk with the chair behind it.
-    const slots = teamSlots(officeGrid(homeOf(s), r.desks)).filter(({ gx, gy }) => !here.some((d) => overlaps(d.kind, d.gx, d.gy, gx, gy - 1, 2, 2)));
+    const slots = teamSlots(officeGrid(homeOf(s), r.desks)).filter(({ gx, gy }) => !here.some((d) => overlap(d, deskArea({ gx, gy: gy - 1 }))));
     return { roomId: r.id, slots };
   });
   const most = Math.max(...rooms.map((r) => r.slots.length));
@@ -1051,20 +1114,13 @@ export function teamZone(s: FarmState): { roomId: string; seats: { id: string; g
   return slots.length ? { roomId, seats: slots.slice(0, team.length).map((at, i) => ({ id: team[i]!.id, ...at })) } : null;
 }
 
-export function canPlaceDecor(s: FarmState, kind: DecorKind, roomId: string, gx: number, gy: number, ignoreId?: string): boolean {
+export function canPlaceDecor(s: FarmState, kind: DecorKind, roomId: string, gx: number, gy: number, ignoreId?: string, turn?: boolean): boolean {
   const room = s.rooms.find((r) => r.id === roomId);
-  if (!room) return false;
-  const { w, h } = DECOR[kind];
-  const grid = officeGrid(homeOf(s), room.desks);
-  if (gx < 0 || gy < 0 || gx + w > grid || gy + h > grid) return false;
-  for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) if (isDeskTile(x, y)) return false;
-  const zone = teamZone(s);
-  if (zone?.roomId === roomId && zone.seats.some((d) => overlaps(kind, gx, gy, d.gx, d.gy - 1, 2, 2))) return false;
-  return !s.decor.some((d) => {
-    if (d.roomId !== roomId || d.id === ignoreId) return false;
-    const o = DECOR[d.kind];
-    return gx < d.gx + o.w && d.gx < gx + w && gy < d.gy + o.h && d.gy < gy + h;
-  });
+  return !!room && fits(s, room, decorArea({ kind, gx, gy, turn }), { decor: ignoreId });
+}
+export function canPlaceDesk(s: FarmState, roomId: string, desk: number, gx: number, gy: number): boolean {
+  const room = s.rooms.find((r) => r.id === roomId);
+  return !!room && desk < room.desks && fits(s, room, deskArea({ gx, gy }), { desk });
 }
 export const decorRefund = (kind: DecorKind) => Math.round(DECOR[kind].cost * DECOR_REFUND);
 
@@ -1465,7 +1521,12 @@ export function invitedHalf(s: FarmState, offer: JointOffer) {
   return { kind, field, price: jointPrice(s, { kind, load, domain: field }) };
 }
 export const jointBonus = (j: Pick<Joint, 'price'>) => Math.round(j.price * COOP.bonus);
-export const giftPrice = (p: GiftProject) => Math.round(p.price * GIFT.share);
+/** A friend's client pays no more than the same client would pay this company: a famous studio cannot make a small one rich. */
+export function giftPrice(s: FarmState, p: GiftProject) {
+  const own = priceOf(s, p.kind, p.domain, 100) * (p.need ? demandPrice(p.need, p.ask) : 1);
+  return Math.round(Math.min(p.price, own) * GIFT.share);
+}
+export const giftsLeft = (s: FarmState, now: number) => GIFT.perDay - (s.given?.day === dayOf(now) ? s.given.n : 0);
 
 /** Today's presents; yesterday's are forgotten. */
 export const treatsOf = (s: FarmState, now: number) => (s.treats?.day === dayOf(now) ? s.treats : { day: dayOf(now), sent: [], got: 0 });
@@ -1685,12 +1746,14 @@ function placeKitchen(s: FarmState) {
 
 /** Along the window wall first, from the far end: nothing stands in front of it there. */
 function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]) {
-  if (old && canPlaceDecor(s, kind, old.roomId, old.gx, old.gy, old.id)) return { roomId: old.roomId, gx: old.gx, gy: old.gy };
-  for (const { id: roomId, desks } of s.rooms) {
-    const grid = officeGrid(homeOf(s), desks);
+  if (old && canPlaceDecor(s, kind, old.roomId, old.gx, old.gy, old.id, old.turn)) return { roomId: old.roomId, gx: old.gx, gy: old.gy, turn: old.turn };
+  for (const room of s.rooms) {
+    const grid = officeGrid(homeOf(s), room.desks);
+    const kept = nextSpots(s, room).map(deskArea);
     for (let gy = 0; gy < grid; gy++) {
       for (let gx = grid - DECOR[kind].w; gx >= 0; gx--) {
-        if (canPlaceDecor(s, kind, roomId, gx, gy, old?.id)) return { roomId, gx, gy };
+        const area = decorArea({ kind, gx, gy });
+        if (!kept.some((k) => overlap(k, area)) && fits(s, room, area, { decor: old?.id })) return { roomId: room.id, gx, gy, turn: undefined };
       }
     }
   }
@@ -1700,11 +1763,14 @@ function spotFor(s: FarmState, kind: DecorKind, old?: FarmState['decor'][number]
 /** By the wall with the sign, from the near end: the window wall is for the kitchen. */
 function placeTree(s: FarmState) {
   let at = { roomId: s.rooms[0]!.id, gx: 0, gy: officeGrid(homeOf(s), s.rooms[0]!.desks) - 1 };
-  search: for (const { id: roomId, desks } of s.rooms) {
-    const grid = officeGrid(homeOf(s), desks);
+  search: for (const room of s.rooms) {
+    const { id: roomId } = room;
+    const grid = officeGrid(homeOf(s), room.desks);
+    const kept = nextSpots(s, room).map(deskArea);
     for (let gx = 0; gx < grid; gx++) {
       for (let gy = grid - 1; gy >= 0; gy--) {
-        if (!canPlaceDecor(s, 'xmas', roomId, gx, gy)) continue;
+        const area = decorArea({ kind: 'xmas', gx, gy });
+        if (kept.some((k) => overlap(k, area)) || !fits(s, room, area)) continue;
         at = { roomId, gx, gy };
         break search;
       }
@@ -2801,8 +2867,9 @@ export type FarmAction =
   | { type: 'BUY_ROOM' }
   | { type: 'START_WORKS' }
   | { type: 'MOVE'; movers: boolean }
-  | { type: 'PLACE_DECOR'; kind: DecorKind; roomId: string; gx: number; gy: number }
-  | { type: 'MOVE_DECOR'; id: string; roomId: string; gx: number; gy: number }
+  | { type: 'PLACE_DECOR'; kind: DecorKind; roomId: string; gx: number; gy: number; turn?: boolean }
+  | { type: 'MOVE_DECOR'; id: string; roomId: string; gx: number; gy: number; turn?: boolean }
+  | { type: 'MOVE_DESK'; roomId: string; desk: number; gx: number; gy: number; turn?: boolean }
   | { type: 'SELL_DECOR'; id: string }
   | { type: 'CLAIM_GOAL' }
   | { type: 'SET_PERK'; perk: Perk; value: number }
@@ -2968,10 +3035,11 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     }
     case 'TAKE_GIFT': {
-      if (s.gifts?.includes(a.id)) return;
+      if (s.gifts?.includes(a.id) || projectLevel(a.project) > levelOf(s) || giftsLeft(s, now) < 1) return;
       s.gifts = [...(s.gifts ?? []), a.id].slice(-50);
+      s.given = { day: dayOf(now), n: GIFT.perDay - giftsLeft(s, now) + 1 };
       const { kind, domain, need, ask } = a.project;
-      s.projects.push({ id: nextId(s, 'l'), kind, domain, price: giftPrice(a.project), ...(need && { need }), ...(ask && { ask }), gift: true, status: 'ready', crew: [], commission: 0, bugs: 0 });
+      s.projects.push({ id: nextId(s, 'l'), kind, domain, price: giftPrice(s, a.project), ...(need && { need }), ...(ask && { ask }), gift: true, status: 'ready', crew: [], commission: 0, bugs: 0 });
       return;
     }
     case 'SEND_TREAT': {
@@ -3286,6 +3354,10 @@ function apply(s: FarmState, a: FarmAction): void {
       const offer = deskOffer(s);
       const room = s.rooms.find((r) => r.desks < HOMES[homeOf(s)]!.desks);
       if (!room || offer.needLevel || !pay(s, 'desks', offer.cost)) return;
+      const [next] = nextSpots(s, room);
+      const own = deskSpot(room.desks);
+      // Its usual place may be taken by now.
+      if (next && (room.spots || next.gx !== own.gx || next.gy !== own.gy)) room.spots = [...deskSpots(room), next];
       room.desks += 1;
       return;
     }
@@ -3310,13 +3382,21 @@ function apply(s: FarmState, a: FarmAction): void {
       return;
     }
     case 'PLACE_DECOR':
-      if (!SHOP_DECOR.includes(a.kind) || !canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy) || !pay(s, 'office', DECOR[a.kind].cost)) return;
-      s.decor.push({ id: nextId(s, 'd'), kind: a.kind, roomId: a.roomId, gx: a.gx, gy: a.gy });
+      if (!SHOP_DECOR.includes(a.kind) || !canPlaceDecor(s, a.kind, a.roomId, a.gx, a.gy, undefined, a.turn) || !pay(s, 'office', DECOR[a.kind].cost)) return;
+      s.decor.push({ id: nextId(s, 'd'), kind: a.kind, roomId: a.roomId, gx: a.gx, gy: a.gy, ...(a.turn && canTurn(a.kind) && { turn: true }) });
       return;
+    case 'MOVE_DESK': {
+      const room = s.rooms.find((r) => r.id === a.roomId);
+      if (!room || !canPlaceDesk(s, a.roomId, a.desk, a.gx, a.gy)) return;
+      room.spots = deskSpots(room).map((d, i) => (i === a.desk ? { gx: a.gx, gy: a.gy, ...(a.turn && { turn: true }) } : d));
+      return;
+    }
     case 'MOVE_DECOR': {
       const d = s.decor.find((x) => x.id === a.id);
-      if (!d || !canPlaceDecor(s, d.kind, a.roomId, a.gx, a.gy, d.id)) return;
+      if (!d || !canPlaceDecor(s, d.kind, a.roomId, a.gx, a.gy, d.id, a.turn)) return;
       Object.assign(d, { roomId: a.roomId, gx: a.gx, gy: a.gy });
+      if (a.turn && canTurn(d.kind)) d.turn = true;
+      else delete d.turn;
       placeKitchen(s);
       return;
     }

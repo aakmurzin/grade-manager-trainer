@@ -45,6 +45,7 @@ import {
   WELCOME,
   levelReward,
   NEW_YEAR,
+  canTurn,
   isGiven,
   isKitchen,
   xpFor,
@@ -54,6 +55,10 @@ import {
 import {
   canEnjoy,
   canPlaceDecor,
+  canPlaceDesk,
+  deskSpots,
+  nextSpots,
+  type DecorItem,
   comfortOf,
   crewFor,
   currentGoal,
@@ -90,6 +95,8 @@ import type { Earned } from '@/render/scene';
 
 const TABS = ['leads', 'projects', 'orders', 'team', 'office'] as const;
 type Tab = (typeof TABS)[number];
+/** What the player is finding a place for. */
+type Held = { turn?: boolean } & ({ kind: DecorKind; movingId?: string } | { desk: { roomId: string; n: number } });
 const TAB_ICON: Record<Tab, string> = {
   leads: 'nav_sales',
   projects: 'nav_tasks',
@@ -216,7 +223,9 @@ export function FarmShell({
   /** The project a friend or the studio may take. */
   const [giving, setGiving] = useState<string | null>(null);
   const given = state.projects.find((p) => p.id === giving && p.status === 'ready');
-  const [placing, setPlacing] = useState<{ kind: DecorKind; movingId?: string } | null>(null);
+  const [placing, setPlacing] = useState<Held | null>(null);
+  /** The desk that was tapped. */
+  const [deskAt, setDeskAt] = useState<{ roomId: string; n: number } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** The free place for a desk was tapped. */
   const [spot, setSpot] = useState(false);
@@ -321,14 +330,22 @@ export function FarmShell({
     const invoice = state.invoices.find((i) => i.staffId === id && i.dueAt <= now);
     if (invoice) collect(invoice.id);
   };
+  const mayPlace = (x: Held, roomId: string, gx: number, gy: number) =>
+    'desk' in x ? roomId === x.desk.roomId && canPlaceDesk(state, roomId, x.desk.n, gx, gy) : canPlaceDecor(state, x.kind, roomId, gx, gy, x.movingId, x.turn);
   const placeAt = (roomId: string, gx: number, gy: number) => {
-    if (!placing || !canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId)) return;
-    if (placing.movingId) {
-      act({ type: 'MOVE_DECOR', id: placing.movingId, roomId, gx, gy });
+    if (!placing || !mayPlace(placing, roomId, gx, gy)) return;
+    const { turn } = placing;
+    if ('desk' in placing) {
+      act({ type: 'MOVE_DESK', roomId, desk: placing.desk.n, gx, gy, turn });
       setPlacing(null);
       return;
     }
-    act({ type: 'PLACE_DECOR', kind: placing.kind, roomId, gx, gy });
+    if (placing.movingId) {
+      act({ type: 'MOVE_DECOR', id: placing.movingId, roomId, gx, gy, turn });
+      setPlacing(null);
+      return;
+    }
+    act({ type: 'PLACE_DECOR', kind: placing.kind, roomId, gx, gy, turn });
     // Stay in placement mode while the player can afford another one.
     if (state.money < DECOR[placing.kind].cost * 2) setPlacing(null);
   };
@@ -337,6 +354,18 @@ export function FarmShell({
   const next = xpFor(level + 1);
   const panel = { state, now, act };
   const lastWeek = weekToShow(state, now);
+  const deskRoom = deskAt && !placing && !moving ? state.rooms.find((r) => r.id === deskAt.roomId) : undefined;
+  const deskOf = deskRoom && deskSpots(deskRoom)[deskAt!.n];
+  const sitter = deskAt && state.staff.find((p) => p.roomId === deskAt.roomId && p.desk === deskAt.n);
+  /** Turns the piece where it stands, or lets the player look for a place when it does not fit there. */
+  const turnDecor = (d: DecorItem) => {
+    if (canPlaceDecor(state, d.kind, d.roomId, d.gx, d.gy, d.id, !d.turn)) {
+      act({ type: 'MOVE_DECOR', id: d.id, roomId: d.roomId, gx: d.gx, gy: d.gy, turn: !d.turn });
+      return;
+    }
+    setPlacing({ kind: d.kind, movingId: d.id, turn: !d.turn });
+    setSelectedId(null);
+  };
   const buying = spot && !!roomy && !moving && !placing && !selected;
 
   return (
@@ -418,20 +447,22 @@ export function FarmShell({
             wear={wearOf(state.look)}
             placing={
               placing && {
-                movingId: placing.movingId,
-                allowed: (roomId, gx, gy) =>
-                  canPlaceDecor(state, placing.kind, roomId, gx, gy, placing.movingId),
+                ...('desk' in placing ? { desk: placing.desk } : { movingId: placing.movingId }),
+                turn: placing.turn,
+                allowed: (roomId, gx, gy) => mayPlace(placing, roomId, gx, gy),
               }
             }
             topInset={topInset}
             earned={earned}
             onTile={placeAt}
-            spots={roomy ? { roomId: roomy.id, from: roomy.desks, to: HOMES[homeOf(state)]!.desks } : null}
+            spots={roomy ? { roomId: roomy.id, at: nextSpots(state, roomy) } : null}
             onSpot={() => setSpot(true)}
             onDecor={(id) => {
               setSelectedId(id);
               setSpot(false);
+              setDeskAt(null);
             }}
+            onDesk={(roomId, n) => setDeskAt({ roomId, n })}
             onPerson={tapPerson}
             onWall={() => setAwards(true)}
           />
@@ -531,14 +562,14 @@ export function FarmShell({
           )}
           <RoomChips count={moving ? 0 : state.rooms.length} value={focusRoom} onPick={setFocusRoom} />
         </div>
-        {!placing && !selected && !buying && (
+        {!placing && !selected && !buying && !deskOf && (
           <button type="button" className="chip city-open" onClick={() => setCity(true)}>
             <img className="px" src={pxUrl('city/icon')} alt="" />
             {t('farm.city.title')}
           </button>
         )}
         {/* After the first project, so it does not get in the way of the first steps. */}
-        {!placing && !selected && !buying && state.stats.released > 0 && (mates.coop || !account) && (
+        {!placing && !selected && !buying && !deskOf && state.stats.released > 0 && (mates.coop || !account) && (
           <button type="button" className="chip city-open friend-open" onClick={() => setBefriending(true)}>
             <img className="px" src={pxUrl('ui/nav_recruit')} alt="" />
             <span>
@@ -550,7 +581,12 @@ export function FarmShell({
         <div className="scene-bottom">
           {placing ? (
             <div className="popup">
-              <span>{t('build.place', { name: decorName(placing.kind) })}</span>
+              <span>{t('build.place', { name: 'desk' in placing ? t('build.oneDesk') : decorName(placing.kind) })}</span>
+              {('desk' in placing || canTurn(placing.kind)) && (
+                <button type="button" className="btn-ghost" onClick={() => setPlacing({ ...placing, turn: !placing.turn })}>
+                  {t('build.turn')}
+                </button>
+              )}
               <button type="button" className="btn" onClick={() => setPlacing(null)}>
                 {t('build.done')}
               </button>
@@ -571,6 +607,23 @@ export function FarmShell({
                 {desk.needLevel ? t('farm.needLevel', { level: desk.needLevel }) : `${t('build.desk')} · ${fmt(desk.cost)}`}
               </button>
             </div>
+          ) : deskOf ? (
+            <div className="popup">
+              <span>{sitter ? `${t('build.oneDesk')} · ${sitter.name}` : t('build.oneDesk')}</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setPlacing({ desk: deskAt!, turn: deskOf.turn });
+                  setDeskAt(null);
+                }}
+              >
+                {t('build.move')}
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => act({ type: 'MOVE_DESK', roomId: deskAt!.roomId, desk: deskAt!.n, gx: deskOf.gx, gy: deskOf.gy, turn: !deskOf.turn })}>
+                {t('build.turn')}
+              </button>
+            </div>
           ) : (
             selected && (
               <div className="popup">
@@ -582,12 +635,17 @@ export function FarmShell({
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setPlacing({ kind: selected.kind, movingId: selected.id });
+                    setPlacing({ kind: selected.kind, movingId: selected.id, turn: selected.turn });
                     setSelectedId(null);
                   }}
                 >
                   {t('build.move')}
                 </button>
+                {canTurn(selected.kind) && (
+                  <button type="button" className="btn-ghost" onClick={() => turnDecor(selected)}>
+                    {t('build.turn')}
+                  </button>
+                )}
                 {!isGiven(selected.kind) && (
                 <button
                   type="button"

@@ -75,6 +75,15 @@ export class Scene {
     return { w, h, c, ox: this.cx - x0, oy: this.cy - y0 };
   }
 }
+/** The same drawing seen along the other wall: a and b change places, while the light still comes from the left. */
+export class TurnedScene extends Scene {
+  P(a, b, z = 0) { return super.P(b, a, z); }
+  box(a0, b0, z0, a1, b1, z1, col, tex) {
+    super.box(b0, a0, z0, b1, a1, z1, col, tex && ((f, u, v, ...tones) => (f === 't' ? tex(f, v, u, ...tones) : tex(f === 'l' ? 'r' : 'l', u, v, ...tones))));
+  }
+  blob(a, b, z, ox, ...rest) { super.blob(a, b, z, -ox, ...rest); }
+  shadow(rects) { return super.shadow(rects.map(([a0, b0, a1, b1]) => [b0, a0, b1, a1])); }
+}
 export function png(file, w, h, c, scale, bg) {
   const W = w * scale, H = h * scale, raw = Buffer.alloc(H * (W * 4 + 1));
   for (let y = 0; y < H; y++) { let o = y * (W * 4 + 1) + 1; for (let x = 0; x < W; x++) { const k = c[((y / scale) | 0) * w + ((x / scale) | 0)] ?? (bg ? bg((x / scale) | 0, (y / scale) | 0) : null); if (k) { raw[o] = k[0]; raw[o + 1] = k[1]; raw[o + 2] = k[2]; raw[o + 3] = k[3] ?? 255; } o += 4; } }

@@ -537,6 +537,11 @@ button {
   background: var(--paper);
   box-shadow: var(--frame);
 }
+/* The name of the thing goes above its buttons. */
+.scene-bottom .popup > span:first-child {
+  flex-basis: 100%;
+  text-align: center;
+}
 
 .goal {
   width: min(100%, 420px);

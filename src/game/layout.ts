@@ -30,6 +30,17 @@ export function teamSlots(grid: number): { gx: number; gy: number }[] {
   return slots;
 }
 
+/** Where a desk stands on the farm: the back corner of 2x2 tiles with the chair. `turn`: along the other wall. */
+export type DeskSpot = { gx: number; gy: number; turn?: boolean };
+export const DESK_SIZE = 2;
+/** The place a desk gets by itself. */
+export function deskSpot(index: number): DeskSpot {
+  const { gx, gy } = deskSlot(index);
+  return { gx, gy: gy - 1 };
+}
+/** Back tiles of the desk and of the chair. */
+export const deskTiles = ({ gx, gy, turn }: DeskSpot) => ({ desk: turn ? { gx: gx + 1, gy } : { gx, gy: gy + 1 }, chair: { gx, gy } });
+
 const RESERVED = new Set<string>();
 for (let i = 0; i < MAX_DESK_SLOTS; i++) {
   const { gx, gy } = deskSlot(i);

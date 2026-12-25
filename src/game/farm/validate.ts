@@ -61,6 +61,7 @@ import type { TimedAction } from '@/game/farm/sync';
 const id = z.string().min(1).max(24);
 const cell = z.number().int().min(0).max(100);
 const at = z.number().finite();
+const deskSpot = z.object({ gx: cell, gy: cell, turn: z.boolean().optional() });
 const keysOf = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as [K, ...K[]];
 const decorKind = z.enum(DECOR_KINDS);
 const kitchenItem = z.enum(keysOf(KITCHEN));
@@ -142,8 +143,9 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('COLLECT'), at, invoiceId: id }),
   z.object({ type: z.literal('DELIVER'), at, slot: cell }),
   z.object({ type: z.literal('SKIP_ORDER'), at, slot: cell }),
-  z.object({ type: z.literal('PLACE_DECOR'), at, kind: decorKind, roomId: id, gx: cell, gy: cell }),
-  z.object({ type: z.literal('MOVE_DECOR'), at, id, roomId: id, gx: cell, gy: cell }),
+  z.object({ type: z.literal('PLACE_DECOR'), at, kind: decorKind, roomId: id, gx: cell, gy: cell, turn: z.boolean().optional() }),
+  z.object({ type: z.literal('MOVE_DECOR'), at, id, roomId: id, gx: cell, gy: cell, turn: z.boolean().optional() }),
+  z.object({ type: z.literal('MOVE_DESK'), at, roomId: id, desk: z.number().int().min(0).max(DESKS_PER_ROOM - 1), gx: cell, gy: cell, turn: z.boolean().optional() }),
 ]) satisfies z.ZodType<TimedAction>;
 
 const MAX_ROOMS = HOMES.at(-1)!.rooms;
@@ -329,7 +331,7 @@ export function importSchema(now: number) {
     money: sum.min(0),
     xp: count,
     goods,
-    rooms: z.array(z.object({ id, desks: z.number().int().min(1).max(DESKS_PER_ROOM) })).min(1).max(MAX_ROOMS),
+    rooms: z.array(z.object({ id, desks: z.number().int().min(1).max(DESKS_PER_ROOM), spots: z.array(deskSpot).max(DESKS_PER_ROOM).optional() })).min(1).max(MAX_ROOMS),
     staff: z
       .array(
         z.object({
@@ -391,7 +393,7 @@ export function importSchema(now: number) {
         }),
       )
       .length(ORDERS.slots),
-    decor: z.array(z.object({ id, kind: decorKind, roomId: id, gx: cell, gy: cell })).max(400),
+    decor: z.array(z.object({ id, kind: decorKind, roomId: id, gx: cell, gy: cell, turn: z.boolean().optional() })).max(400),
     goalsClaimed: count,
     ledger: z.array(
       z.object({
