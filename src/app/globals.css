@@ -1853,6 +1853,77 @@ button.field-card:focus-visible {
   line-height: 1.4;
 }
 
+.swap img {
+  display: block;
+  width: 28px;
+}
+
+.help-install:empty {
+  display: none;
+}
+
+.help-install {
+  margin-top: 14px;
+}
+
+.install-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.install-head h2 {
+  margin: 0;
+}
+
+.install-head img {
+  flex: none;
+  box-shadow: var(--frame);
+}
+
+.install ol {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.install li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  line-height: 1.4;
+  counter-increment: step;
+}
+
+.install li::before {
+  content: counter(step);
+  flex: none;
+  width: 28px;
+  font-weight: 800;
+  line-height: 28px;
+  text-align: center;
+  background: #ffefbf;
+}
+
+.install li span {
+  flex: 1;
+}
+
+.install li svg {
+  flex: none;
+  color: var(--blue);
+}
+
+.install .wait {
+  margin-bottom: 16px;
+}
+
+.install .wait .btn-ghost {
+  margin: 10px 0 4px;
+}
+
 .title-foot {
   grid-area: foot;
   z-index: 1;

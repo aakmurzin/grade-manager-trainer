@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { gradeUrl } from '@/components/GradeLink';
+import { InstallApp, StartLastMode } from '@/components/InstallApp';
 import { LocaleSelect } from '@/components/LocaleSelect';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { pxUrl } from '@/render/pixelArt';
@@ -11,8 +12,8 @@ import { pxUrl } from '@/render/pixelArt';
 const TitleOffice = dynamic(() => import('@/components/play/TitleOffice'), { ssr: false });
 
 const MODES = [
-  { id: 'trainer', href: '/play', icon: 'ui/nav_tasks' },
-  { id: 'free', href: '/play?mode=free', icon: 'ui/nav_build' },
+  { id: 'trainer', href: '/play', icon: 'ui/mode_trainer' },
+  { id: 'free', href: '/play?mode=free', icon: 'ui/mode_free' },
 ] as const;
 
 export default function HomePage() {
@@ -22,6 +23,7 @@ export default function HomePage() {
 
   return (
     <main className="title-screen">
+      <StartLastMode />
       <header className="title-bar">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/assets/ui/grade_logo_sm.png?v=2" alt={t('home.brand')} width={60} height={60} />
@@ -49,6 +51,7 @@ export default function HomePage() {
             <span>{t(`mode.${id}Hint`)}</span>
           </Link>
         ))}
+        <InstallApp className="btn-ghost title-install" />
       </nav>
       <footer className="title-foot">
         <Link href="/history">{t('home.history')}</Link>
