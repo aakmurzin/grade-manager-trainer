@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 /** Static browser env — avoids Pixi dynamic `import('./browserAll')` which breaks under Next webpack (`.split` on undefined chunk id). */
 import 'pixi.js/browser';
 import { Application, Container, Graphics, Sprite } from 'pixi.js';
-import { DECOR, frameOf, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
-import { deskSlot, roomGridSize } from '@/game/layout';
+import { canTurn, frameOf, sizeOf, type DecorKind, type OfficeStyle } from '@/game/farm/catalog';
+import { deskSpot, deskTiles, roomGridSize, type DeskSpot } from '@/game/layout';
 import type { Earned, OfficeScene, OfficeTier, ScenePerson } from '@/render/scene';
 import { useLocale } from '@/i18n/LocaleProvider';
 import { findPath, isoToScreen, screenToIso, tileCorner, type Point } from '@/render/iso';
@@ -27,6 +27,9 @@ const TAP_SLACK = 8;
 /** Furniture being placed: where it may go, and the item being moved, if any. */
 export type Placing = {
   movingId?: string;
+  /** Or the desk being moved. */
+  desk?: { roomId: string; n: number };
+  turn?: boolean;
   allowed: (roomId: string, gx: number, gy: number) => boolean;
 };
 
@@ -36,8 +39,8 @@ export type Placing = {
  */
 const OWN_ONLY = { removeView: true, releaseGlobalResources: false };
 
-/** Where desks can still go: marked on the floor from desk `from` up to `to`. */
-export type Spots = { roomId: string; from: number; to: number };
+/** Where the next desks of a room will stand: marked on the floor. */
+export type Spots = { roomId: string; at: DeskSpot[] };
 
 /** The player's own look at the office: times closer than when it fits, and the drawn point in the middle. */
 type Look = { zoom: number; x: number; y: number };
@@ -57,19 +60,21 @@ type View = {
   topInset: number;
 };
 
+const spotKey = (d: DeskSpot) => `${d.gx},${d.gy}${d.turn ? 't' : ''}`;
+
 function sceneKey(v: View, w: number, h: number): string {
   const rooms = v.scene.rooms
     .map((r) => {
       // The kitchen stays in place but looks different with every purchase.
-      const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}:${d.sprites ?? d.kind}`).join(',');
+      const decor = r.decor.map((d) => `${d.id}:${d.gx},${d.gy}${d.turn ? 't' : ''}:${d.sprites ?? d.kind}`).join(',');
       const wall = r.wall?.map((d) => d.kind + d.step).join(',') ?? '';
       const team = r.team ? `${r.team.gone}:${r.team.seats.map((d) => `${d.id}@${d.gx},${d.gy}`)}:${!!r.team.sign}` : '';
-      return `${r.id}:${r.grid}:${r.desks.map((d) => d ?? '-').join(',')}:${team}:${decor}:${wall}`;
+      return `${r.id}:${r.grid}:${r.desks.map((d) => d ?? '-').join(',')}:${r.spots?.map(spotKey) ?? ''}:${team}:${decor}:${wall}`;
     })
     .join('|');
   // Allowed tiles depend on the layout above and on which item is in hand.
-  const placing = v.placing ? (v.placing.movingId ?? 'new') : '';
-  const spots = v.spots ? `${v.spots.roomId}:${v.spots.from}-${v.spots.to}` : '';
+  const placing = v.placing ? `${v.placing.movingId ?? (v.placing.desk ? `${v.placing.desk.roomId}/${v.placing.desk.n}` : 'new')}${v.placing.turn ? 't' : ''}` : '';
+  const spots = v.spots ? `${v.spots.roomId}:${v.spots.at.map(spotKey)}` : '';
   return [rooms, placing, spots, v.scene.home, v.focusRoom, v.style ?? v.tier, v.topInset, w, h].join('#');
 }
 
@@ -85,6 +90,7 @@ export function OfficeCanvas({
   earned,
   onTile,
   onDecor,
+  onDesk,
   onPerson,
   onWall,
   onSpot,
@@ -103,6 +109,8 @@ export function OfficeCanvas({
   onTile?: (roomId: string, gx: number, gy: number) => void;
   /** Tapped decor item, or null when the tap hit nothing. */
   onDecor?: (decorId: string | null) => void;
+  /** Tapped a desk. */
+  onDesk?: (roomId: string, desk: number) => void;
   /** Tapped somebody with a bubble. */
   onPerson?: (id: string) => void;
   /** Tapped a diploma. */
@@ -294,14 +302,21 @@ export function OfficeCanvas({
       return;
     }
     onDecor?.(hit?.id ?? null);
-    if (hit || !spots || !onSpot) return;
-    const at = built.rooms.find((r) => r.id === spots.roomId);
-    const { gx, gy } = screenToIso(x, y);
-    for (let i = spots.from; at && i < spots.to; i++) {
-      const slot = deskSlot(i);
-      const cx = Math.round(gx - at.ox) - slot.gx;
-      if ((cx === 0 || cx === 1) && Math.round(gy) === slot.gy) onSpot();
+    if (hit) return;
+    const on = (spot: DeskSpot, ox: number, up: number) => {
+      // Table tops are above the floor, so the finger lands behind the tiles the desk stands on.
+      const { gx, gy } = screenToIso(x, y + up);
+      const cx = Math.round(gx - ox) - spot.gx;
+      const cy = Math.round(gy) - spot.gy;
+      return cx >= 0 && cx < 2 && cy >= 0 && cy < 2;
+    };
+    const desk = onDesk && built.desks.filter((d) => on(d.spot, d.ox, 14)).sort((a, b) => b.spot.gx + b.spot.gy - a.spot.gx - a.spot.gy)[0];
+    if (desk) {
+      onDesk(desk.roomId, desk.n);
+      return;
     }
+    const at = spots && built.rooms.find((r) => r.id === spots.roomId);
+    if (at && spots.at.some((d) => on(d, at.ox, 0))) onSpot?.();
   };
 
   return (
@@ -336,6 +351,8 @@ type CharNode = {
   bubble: Sprite;
   id: string;
   seat: Point;
+  /** Sits facing the other wall. */
+  turn: boolean;
   seatZ: number;
   /** Tile next to the chair where one sits down and gets up. */
   door: Tile;
@@ -361,6 +378,7 @@ type Scene = {
   chars: CharNode[];
   props: Prop[];
   decor: { id: string; sprite: Sprite; box: { x: number; y: number; w: number; h: number } }[];
+  desks: { roomId: string; n: number; ox: number; spot: DeskSpot }[];
   wall: { x: number; y: number; w: number; h: number }[];
   rooms: { id: string; ox: number; grid: number }[];
   shells: { x: number; y: number; w: number; h: number }[];
@@ -409,7 +427,7 @@ function build(
   things.sortableChildren = true;
   world.addChild(shells, highlights, things);
 
-  const scene: Scene = { chars: [], props: [], decor: [], wall: [], rooms: [], shells: [] };
+  const scene: Scene = { chars: [], props: [], decor: [], desks: [], wall: [], rooms: [], shells: [] };
   const now = performance.now();
   const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
 
@@ -449,30 +467,31 @@ function build(
       scene.wall.push(prop(shells, key, ox, (WALL_FROM - n * WALL_STEP) / 12, 0).box);
     });
     if (v.spots?.roomId === room.id && !v.placing) {
-      for (let n = v.spots.from; n < v.spots.to; n++) {
-        const { gx, gy } = deskSlot(n);
-        prop(shells, `ui/${n === v.spots.from ? 'spot_next' : 'spot'}`, ox + gx, gy, 0);
-      }
+      v.spots.at.forEach((spot, n) => {
+        const { gx, gy } = deskTiles(spot).desk;
+        prop(shells, `ui/${n ? 'spot' : 'spot_next'}`, ox + gx, gy, 0);
+      });
     }
     highlights.addChild(buildHighlights(v, info));
 
     const blocked = new Set<string>();
-    const put = (kind: DecorKind, gx: number, gy: number, sprites?: string[]) => {
-      const { w, h } = DECOR[kind];
+    const put = (kind: DecorKind, gx: number, gy: number, turn?: boolean, sprites?: string[]) => {
+      const { w, h } = sizeOf(kind, turn);
       for (let x = gx; x < gx + w; x++) for (let y = gy; y < gy + h; y++) blocked.add(`${x}:${y}`);
-      if (sprites) return sprites.map((key, n) => prop(things, key, ox + gx + n, gy, 12));
-      return [prop(things, decorKey(kind), ox + gx, gy, (w + h) * 6)];
+      if (sprites) return sprites.map((key, n) => prop(things, key, ox + gx + (turn ? 0 : n), gy + (turn ? n : 0), 12));
+      return [prop(things, `${decorKey(kind)}${turn && canTurn(kind) ? '_turn' : ''}`, ox + gx, gy, (w + h) * 6)];
     };
     for (const item of room.decor) {
-      for (const placed of put(item.kind, item.gx, item.gy, item.sprites)) {
+      for (const placed of put(item.kind, item.gx, item.gy, item.turn, item.sprites)) {
         if (v.placing?.movingId === item.id) placed.sprite.alpha = 0.45;
         scene.decor.push({ id: item.id, ...placed });
       }
     }
 
-    const seats = room.desks
-      .map((id, di) => ({ id, ...deskSlot(di), look: di }))
+    const seats: { id: string | null; spot: DeskSpot; look: number; held?: boolean }[] = room.desks
+      .map((id, di) => ({ id, spot: room.spots?.[di] ?? deskSpot(di), look: di, held: v.placing?.desk?.roomId === room.id && v.placing.desk.n === di }))
       .filter(({ look }) => !room.team?.gone.includes(look));
+    for (const { spot, look } of seats) scene.desks.push({ roomId: room.id, n: look, ox, spot });
     if (room.team?.seats.length) {
       const { seats: apart, sign } = room.team;
       const from = apart[0]!.gy - 1;
@@ -482,18 +501,24 @@ function build(
         blocked.add(`${sign.gx}:${sign.gy}`);
         prop(things, 'decor/team_sign', ox + sign.gx, sign.gy, 12);
       }
-      apart.forEach((d, n) => seats.push({ ...d, look: n + 1 }));
+      apart.forEach((d, n) => seats.push({ id: d.id, spot: { gx: d.gx, gy: d.gy - 1 }, look: n + 1 }));
     }
 
-    seats.forEach(({ gx, gy, look: di }) => {
-      blocked.add(`${gx}:${gy}`).add(`${gx + 1}:${gy}`);
-      prop(things, `decor/chair${(di + index) % CHAIR_LOOKS}`, ox + gx, gy - 1, 14);
-      prop(things, `decor/desk${(di * 5 + index) % DESK_LOOKS}`, ox + gx, gy, 18);
+    seats.forEach(({ spot, look: di, held }) => {
+      const { desk, chair } = deskTiles(spot);
+      const side = spot.turn ? '_turn' : '';
+      blocked.add(`${desk.gx}:${desk.gy}`).add(spot.turn ? `${desk.gx}:${desk.gy + 1}` : `${desk.gx + 1}:${desk.gy}`);
+      const parts = [
+        prop(things, `decor/chair${(di + index) % CHAIR_LOOKS}${side}`, ox + chair.gx, chair.gy, 14),
+        prop(things, `decor/desk${(di * 5 + index) % DESK_LOOKS}${side}`, ox + desk.gx, desk.gy, 18),
+      ];
+      if (held) for (const { sprite } of parts) sprite.alpha = 0.45;
     });
 
-    seats.forEach(({ id, gx, gy }) => {
+    seats.forEach(({ id, spot }) => {
       if (!id) return;
-      const seat = tileCorner(ox + gx, gy - 1, 12, 5, 13);
+      const { gx, gy, turn = false } = spot;
+      const seat = turn ? tileCorner(ox + gx, gy, 5, 12, 13) : tileCorner(ox + gx, gy, 12, 5, 13);
       const seen = prevById.get(id);
       // Switching rooms moves the origin — only keep positions from the same layout.
       const prev = seen?.roomOx === ox && seen.grid === grid ? seen : undefined;
@@ -510,7 +535,7 @@ function build(
       bubble.visible = false;
       things.addChild(sprite, bar, stress, bubble);
       scene.props.push({ sprite: stress, key: 'ui/stress' });
-      const door: Tile = [gx, gy - 1];
+      const door: Tile = [gx, gy];
       scene.chars.push({
         sprite,
         bar,
@@ -519,14 +544,15 @@ function build(
         bubble,
         id,
         seat,
-        seatZ: tileCorner(ox + gx, gy - 1).y + 17,
+        turn,
+        seatZ: tileCorner(ox + gx, gy).y + 17,
         door,
         tile: prev?.tile ?? door,
         path: [],
         goal: prev?.seated === false ? 'walk' : 'seat',
         seated: prev?.seated ?? true,
-        x: prev?.x ?? seat.x,
-        y: prev?.y ?? seat.y,
+        x: prev && !prev.seated ? prev.x : seat.x,
+        y: prev && !prev.seated ? prev.y : seat.y,
         walked: 0,
         back: prev?.back ?? false,
         flip: prev?.flip ?? false,
@@ -537,7 +563,7 @@ function build(
         blocked,
       });
       // The desk moved: get up and walk over to it.
-      if (prev?.seated && (prev.door[0] !== gx || prev.door[1] !== gy - 1)) {
+      if (prev?.seated && (prev.door[0] !== gx || prev.door[1] !== gy)) {
         const c = scene.chars.at(-1)!;
         const from = isoToScreen(ox + prev.door[0], prev.door[1]);
         Object.assign(c, { seated: false, goal: 'seat', tile: prev.door, x: from.x, y: from.y });
@@ -685,7 +711,7 @@ function animate(
 
     const tex = textures.person(person.role, person.name, wear)?.[frame];
     if (tex && c.sprite.texture !== tex) c.sprite.texture = tex;
-    c.sprite.scale.x = c.flip ? -1 : 1;
+    c.sprite.scale.x = (c.seated ? c.turn : c.flip) ? -1 : 1;
     c.sprite.position.set(Math.round(c.x), Math.round(c.y));
     c.sprite.zIndex = c.seated ? c.seatZ : c.y;
 

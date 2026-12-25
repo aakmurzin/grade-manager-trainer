@@ -66,6 +66,7 @@ import {
   levelOf,
   nextBill,
   bugChance,
+  softwareRisk,
   canTake,
   growFor,
   makersFor,
@@ -1016,6 +1017,7 @@ function CostsCard({ state, now, act }: PanelProps) {
   const taxLocked = tax.trick && perkLock(state, 'tax') > now;
   const pct = (n: number) => Math.round(n * 1000) / 10;
   const makers = state.staff.filter((p) => isMaker(p.role)).length;
+  const risk = softwareRisk(state);
   return (
     <>
       <h3>{t('farm.costs.title')}</h3>
@@ -1059,9 +1061,9 @@ function CostsCard({ state, now, act }: PanelProps) {
               ))}
             </div>
             <span className="meta">
-              {t('farm.costs.tools1')}:{' '}
               {t('farm.costs.toolsHint', {
-                bugs: Math.round((1 - TOOLS[1]!.bugs) * 100),
+                from: Math.round(risk.from * 100),
+                to: Math.round(risk.to * 100),
                 price: Math.round(TOOLS[1]!.price * 100),
               })}
             </span>

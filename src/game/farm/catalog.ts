@@ -140,8 +140,10 @@ export const BARISTA = { guests: 10, stars: [5, 7, 9], mood: [0, 3, 6, 10] };
  * `grace` more the fund gives it to somebody else.
  */
 export const FUND = { offer: 85, limit: 95, steps: 5, step: 5, main: 15, second: 10, near: 10, patience: 5, lines: 2, top: 150, trust: 3, time: DAY, grace: DAY, closed: 3 };
-/** A project from a friend: their share of the price, and how long it can be taken. */
-export const GIFT = { share: 0.7, wait: DAY };
+/** A project from a friend: their share of the price, how long it can be taken, and how many a company takes in a day. */
+export const GIFT = { share: 0.7, wait: DAY, perDay: 3 };
+/** The level a company needs for a project: for its kind, and for the people the client asks for. */
+export const projectLevel = (p: { kind: ProjectKind; need?: NeedTier }) => Math.max(PROJECTS[p.kind].level, p.need ? DEMAND[p.need].level : 0);
 /** The most a project can cost compared with PROJECTS, before a marketer or a hit. */
 export const TOP_PRICE = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].price)) * (1 + STAR_PRICE * (STARS.length - 1));
 export const TOP_HIT = Math.max(...FARM_DOMAINS.map((f) => FIELDS[f].hit?.price ?? 1));
@@ -843,6 +845,11 @@ export const NEW_YEAR = {
   to: Date.UTC(2027, 0, 9, 6),
   mood: 3,
 };
+
+/** What looks different along the other wall; plants do not. */
+const TURNING: DecorKind[] = ['cooler', 'coffee', 'bookshelf', 'sofa', 'server', 'arcade', 'conference'];
+export const canTurn = (kind: DecorKind) => isKitchen(kind) || TURNING.includes(kind);
+export const sizeOf = (kind: DecorKind, turn?: boolean) => ({ w: DECOR[kind][turn ? 'h' : 'w'], h: DECOR[kind][turn ? 'w' : 'h'] });
 
 export const DECOR_KINDS = Object.keys(DECOR) as DecorKind[];
 /** The kitchen does their job now. Whoever has them keeps them. */

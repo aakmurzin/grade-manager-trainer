@@ -1,7 +1,7 @@
 // npm run assets:pixel — draws every sprite of the game into public/assets/px and src/render/pixelAtlas.json
 import { FUND_ART } from './fund.mjs'; import { appIcon } from './icon.mjs';
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { png } from './lib.mjs'; import { personSheet, NAMES, ROLES, FRAMES, CELL, MERCH_ATLAS } from './people.mjs'; import { DECOR_ART, DESK_ART, CHAIR_ART, KITCHEN_ART, TEAM_SIGN, mat } from './decor.mjs'; import { room, STYLES } from './rooms.mjs'; import { SPOTS, view } from './views.mjs'; import { UI_ART } from './ui.mjs'; import { HOME_ART } from './homes.mjs'; import { AWARD_ART } from './awards.mjs'; import { CAFE_ART } from './cafe.mjs'; import { CARS, CITY, CITY_ART } from './city.mjs';
+import { png } from './lib.mjs'; import { personSheet, NAMES, ROLES, FRAMES, CELL, MERCH_ATLAS } from './people.mjs'; import { DECOR_ART, DESK_ART, CHAIR_ART, KITCHEN_ART, TEAM_SIGN, TURNING, mat, turn } from './decor.mjs'; import { room, STYLES } from './rooms.mjs'; import { SPOTS, view } from './views.mjs'; import { UI_ART } from './ui.mjs'; import { HOME_ART } from './homes.mjs'; import { AWARD_ART } from './awards.mjs'; import { CAFE_ART } from './cafe.mjs'; import { CARS, CITY, CITY_ART } from './city.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.join(root, 'public/assets/px');
 for (const d of ['people', 'decor', 'rooms', 'ui', 'homes', 'city', 'awards', 'cafe', 'fund']) fs.mkdirSync(path.join(out, d), { recursive: true });
 const sprites = {}, save = (key, s) => { png(path.join(out, `${key}.png`), s.w, s.h, s.c, 1); if (s.ox !== undefined) sprites[key] = [s.ox, s.oy, s.w, s.h]; };
@@ -9,6 +9,9 @@ for (const role of Object.keys(ROLES)) { save(`people/${role}`, personSheet(role
 for (const [k, f] of Object.entries(DECOR_ART)) save(`decor/${k}`, f());
 for (const [k, f] of Object.entries(KITCHEN_ART)) save(`decor/k_${k}`, f());
 DESK_ART.forEach((f, i) => save(`decor/desk${i}`, f())); CHAIR_ART.forEach((f, i) => save(`decor/chair${i}`, f()));
+// The same furniture along the other wall.
+for (const k of TURNING) save(`decor/${k}_turn`, turn(DECOR_ART[k])); for (const [k, f] of Object.entries(KITCHEN_ART)) save(`decor/k_${k}_turn`, turn(f));
+DESK_ART.forEach((f, i) => save(`decor/desk${i}_turn`, turn(f))); CHAIR_ART.forEach((f, i) => save(`decor/chair${i}_turn`, turn(f)));
 save('decor/team_sign', TEAM_SIGN()); for (const h of [3, 6, 9, 11]) for (const w of [2, 4]) save(`decor/mat${w}_${h}`, mat(w, h));
 for (let g = 8; g <= 12; g++) for (const t of [1, 2, 3]) save(`rooms/t${t}_${g}`, room(g, t));
 // The farm: rooms with holes for windows and what each building has outside. Only a garage is smaller than 12.

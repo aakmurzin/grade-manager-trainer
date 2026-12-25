@@ -63,6 +63,7 @@ function guestScene(s: FarmState, now: number): OfficeScene {
       grid: r.grid,
       wall: r.wall,
       desks: r.desks.map((id) => seat.get(id ?? '') ?? null),
+      spots: r.spots,
       ...(r.team && {
         team: {
           gone: r.team.gone,

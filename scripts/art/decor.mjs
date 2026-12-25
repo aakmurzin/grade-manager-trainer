@@ -1,6 +1,11 @@
-import { Scene, hex, lite, dark, hash } from './lib.mjs';
+import { Scene, TurnedScene, hex, lite, dark, hash } from './lib.mjs';
 // Furniture. Every item is drawn from its tile corner (a=b=0); a runs down-right, b down-left, 12 units per tile.
-const make = (shade, draw) => { const s = new Scene(320, 260, 160, 150); draw(s); return s.finish().shadow([shade]).crop(); };
+let turned = false;
+/** Draws an item turned to the other wall. */
+export const turn = (art) => { turned = true; try { return art(); } finally { turned = false; } };
+/** What looks the same from both walls stays out. */
+export const TURNING = ['cooler', 'coffee', 'bookshelf', 'sofa', 'server', 'arcade', 'conference'];
+const make = (shade, draw) => { const s = new (turned ? TurnedScene : Scene)(320, 260, 160, 150); draw(s); return s.finish().shadow([shade]).crop(); };
 const pot = (s, a, b, r, h, c) => { s.group(); s.box(a - r, b - r, 0, a + r, b + r, h, c, (f, u, v) => (f === 't' ? (u > 0 && v > 0 && u < 2 * r - 1 && v < 2 * r - 1 ? '#5b3630' : undefined) : v > h - 3 ? lite(hex(c), .15) : undefined)); };
 const leaves = (s, a, b, list) => list.forEach(([x, y, rx, ry, c]) => { s.group(); s.blob(a, b, 0, x, y, rx, ry, c, 8); });
 const chairAt = (s, a, b, c, dir) => { s.group(); s.box(a + 1, b + 1, 0, a + 7, b + 7, 8, dark(hex(c), .3), (f, u) => (f !== 't' && u > 0 && u < 5 ? null : undefined)); s.box(a, b, 8, a + 8, b + 8, 11, c); if (dir === 'n') s.box(a, b, 11, a + 8, b + 2, 23, c); if (dir === 'w') s.box(a, b, 11, a + 2, b + 8, 23, c); };

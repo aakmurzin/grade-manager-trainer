@@ -490,6 +490,156 @@
    36,
    46
   ],
+  "decor/cooler_turn": [
+   24,
+   31,
+   42,
+   55
+  ],
+  "decor/coffee_turn": [
+   30,
+   35,
+   54,
+   62
+  ],
+  "decor/bookshelf_turn": [
+   30,
+   50,
+   46,
+   73
+  ],
+  "decor/sofa_turn": [
+   54,
+   23,
+   82,
+   64
+  ],
+  "decor/server_turn": [
+   32,
+   49,
+   56,
+   76
+  ],
+  "decor/arcade_turn": [
+   30,
+   43,
+   52,
+   69
+  ],
+  "decor/conference_turn": [
+   50,
+   15,
+   96,
+   64
+  ],
+  "decor/k_empty_turn": [
+   23,
+   20,
+   49,
+   44
+  ],
+  "decor/k_kettle_turn": [
+   23,
+   23,
+   49,
+   47
+  ],
+  "decor/k_cookies_turn": [
+   23,
+   20,
+   49,
+   44
+  ],
+  "decor/k_both_turn": [
+   23,
+   23,
+   49,
+   47
+  ],
+  "decor/k_coffee_turn": [
+   23,
+   32,
+   49,
+   56
+  ],
+  "decor/k_fruit_turn": [
+   23,
+   21,
+   49,
+   45
+  ],
+  "decor/k_fridge_turn": [
+   22,
+   45,
+   48,
+   69
+  ],
+  "decor/k_lunch_turn": [
+   22,
+   31,
+   48,
+   55
+  ],
+  "decor/k_bar_turn": [
+   23,
+   31,
+   49,
+   55
+  ],
+  "decor/desk0_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/desk1_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/desk2_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/desk3_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/desk4_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/desk5_turn": [
+   52,
+   30,
+   74,
+   68
+  ],
+  "decor/chair0_turn": [
+   32,
+   19,
+   36,
+   46
+  ],
+  "decor/chair1_turn": [
+   32,
+   19,
+   36,
+   46
+  ],
+  "decor/chair2_turn": [
+   32,
+   19,
+   36,
+   46
+  ],
   "decor/team_sign": [
    14,
    36,
